@@ -138,6 +138,7 @@ function buildScanCategoryStatusHelp() {
       true: "Enables the scan category for the asset",
       false: "Disables the scan category for the asset",
     },
+    note: "Works when Advanced Security (if_premium) is off too; changes are stored and only affect Continuous Security once Advanced Security is on.",
     example_status_list: [
       {
         category_slug: "dns-controls",
@@ -1561,7 +1562,8 @@ Pass asset_id directly when known, or pass asset name/domain/IP in asset and the
   {
     name: "update_asset_scan_categories",
     description: `Toggle scan categories on/off for a single asset (continuous-scan configuration).
-status_list is a list of {category_slug, status} entries; status=true enables a category for the asset, false disables.`,
+status_list is a list of {category_slug, status} entries; status=true enables a category for the asset, false disables.
+Works when Advanced Security (if_premium) is off too; changes are stored and only affect Continuous Security once Advanced Security is on.`,
     schema: z.object({
       asset_id: z.number().describe("Numeric asset id (from list_assets / get_asset_detail)"),
       asset: z.string().optional().describe("Asset name (optional, for clarity)"),
@@ -1588,20 +1590,9 @@ status_list is a list of {category_slug, status} entries; status=true enables a 
         });
       }
 
+      // Categories are kept whatever if_premium is; CS only runs on Advanced Security assets (K16).
       const detailAsset = detailResult.data;
-      if (!detailAsset.if_premium) {
-        return createToolResult({
-          success: false,
-          message: "Advanced Security is not enabled for this asset",
-          error: "Enable Advanced Security for the asset before updating scan categories.",
-          info: {
-            asset_id: assetId,
-            asset: detailAsset.asset,
-            advanced_security_enabled: false,
-            asset_manager_url: `${APP_ORIGIN}/asset-manager`,
-          },
-        });
-      }
+      const advancedSecurityEnabled = Boolean(detailAsset.if_premium);
 
       if (!statusList || statusList.length === 0) {
         return createToolResult({
@@ -1610,7 +1601,7 @@ status_list is a list of {category_slug, status} entries; status=true enables a 
           info: {
             asset_id: assetId,
             asset: detailAsset.asset,
-            advanced_security_enabled: true,
+            advanced_security_enabled: advancedSecurityEnabled,
             ...buildScanCategoryStatusHelp(),
           },
         });
@@ -1621,14 +1612,17 @@ status_list is a list of {category_slug, status} entries; status=true enables a 
         status_list: statusList,
       });
       if (result.success) {
+        const ifPremium = result.data?.if_premium ?? advancedSecurityEnabled;
         return createToolResult({
           success: true,
-          message: "Scan categories updated",
+          message: result.message || "Scan categories updated",
           data: result.data,
           info: {
             asset_id: assetId,
             asset: detailAsset.asset,
-            advanced_security_enabled: true,
+            if_premium: ifPremium,
+            advanced_security_enabled: ifPremium,
+            ...(ifPremium ? {} : { asset_manager_url: `${APP_ORIGIN}/asset-manager` }),
           },
         });
       }
