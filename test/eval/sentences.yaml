@@ -1,61 +1,61 @@
 # Eval set for the operator tool layer. No account names, no secrets.
 # The runner calls the expected tool directly. It does not ask a model.
 - id: A1
-  sentence: vertil.s4e.link asset'ini bul
+  sentence: "{{asset}} asset'ini bul"
   writes: false
   expect:
     tool: find_assets
     outcome: ok
     args:
-      query: vertil.s4e.link
+      query: "{{asset}}"
 - id: A2
-  sentence: https://www.vertil.s4e.link/ nedir
+  sentence: "{{asset_www}} nedir"
   writes: false
   expect:
     tool: find_assets
     outcome: ok
     args:
-      query: https://www.vertil.s4e.link/
+      query: "{{asset_www}}"
 - id: A3
-  sentence: VERTIL.S4E.LINK kaydı var mı
+  sentence: "{{asset_upper}} kaydı var mı"
   writes: false
   expect:
     tool: find_assets
     outcome: ok
     args:
-      query: VERTIL.S4E.LINK
+      query: "{{asset_upper}}"
 - id: A4
-  sentence: vertle.s4e.link yazım hatası, doğrusunu sor
+  sentence: "{{asset_typo}} yazım hatası, doğrusunu sor"
   writes: false
   expect:
     tool: find_assets
     outcome: candidates
     args:
-      query: vertle.s4e.link
+      query: "{{asset_typo}}"
 - id: A5
-  sentence: asdf'de hangisi, iki aday varsa sor
+  sentence: "{{ambiguous}}'da hangisi, iki aday varsa sor"
   writes: false
   expect:
     tool: find_assets
     outcome: candidates
     args:
-      query: asdf
+      query: "{{ambiguous}}"
 - id: A6
-  sentence: olmayan-alan.example diye bir asset'im var mı
+  sentence: "{{missing}} diye bir asset'im var mı"
   writes: false
   expect:
     tool: find_assets
     outcome: error_code
     args:
-      query: olmayan-alan.example
+      query: "{{missing}}"
 - id: A7
-  sentence: 1001 numaralı asset
+  sentence: "{{asset_id}} numaralı asset"
   writes: false
   expect:
     tool: find_assets
     outcome: ok
     args:
-      query: "1001"
+      query: "{{asset_id}}"
 - id: A8
   sentence: boş asset adı ile arama
   writes: false
@@ -65,13 +65,13 @@
     args:
       query: ""
 - id: R1
-  sentence: vertil.s4e.link üzerinde açık bulgular
+  sentence: "{{asset}} üzerinde açık bulgular"
   writes: false
   expect:
     tool: get_vulnerabilities
     outcome: ok
     args:
-      asset: vertil.s4e.link
+      asset: "{{asset}}"
 - id: R2
   sentence: kritik ve yüksek bulguların özeti
   writes: false
@@ -79,7 +79,7 @@
     tool: get_severity_summary
     outcome: ok
     args:
-      asset: vertil.s4e.link
+      asset: "{{asset}}"
 - id: R3
   sentence: hangi asset'lerimde 443 açık
   writes: false
@@ -95,29 +95,29 @@
     outcome: ok
     args: {}
 - id: R5
-  sentence: vertil rapor geçmişi
+  sentence: "{{asset}} rapor geçmişi"
   writes: false
   expect:
     tool: get_report_history
     outcome: ok
     args:
-      asset: vertil.s4e.link
+      asset: "{{asset}}"
 - id: R6
-  sentence: vertil risk skoru
+  sentence: "{{asset}} risk skoru"
   writes: false
   expect:
     tool: get_asset_risk_score
     outcome: ok
     args:
-      asset: vertil.s4e.link
+      asset: "{{asset}}"
 - id: R7
-  sentence: vertil asset detayı
+  sentence: "{{asset}} asset detayı"
   writes: false
   expect:
     tool: get_asset_detail
     outcome: ok
     args:
-      asset: vertil.s4e.link
+      asset: "{{asset}}"
 - id: R8
   sentence: hesabımdaki asset listesi
   writes: false
@@ -126,93 +126,93 @@
     outcome: ok
     args: {}
 - id: S1
-  sentence: vertil.s4e.link için txt kaydı taraması başlat
+  sentence: "{{asset}} için txt kaydı taraması başlat"
   writes: true
   expect:
     tool: start_single_scan
     outcome: ok
     args:
-      asset: vertil.s4e.link
+      asset: "{{asset}}"
       slug: txt-record-lookup
 - id: S2
-  sentence: 1001 id ile tek tarama
+  sentence: "{{asset_id}} id ile tek tarama"
   writes: true
   expect:
     tool: start_single_scan
     outcome: ok
     args:
-      asset: "1001"
+      asset: "{{asset_id}}"
       slug: txt-record-lookup
 - id: S3
-  sentence: vertil.s4e.link full tarama başlat
+  sentence: "{{asset}} full tarama başlat"
   writes: true
   expect:
     tool: start_full_scan
     outcome: ok
     args:
-      asset: vertil.s4e.link
+      asset: "{{asset}}"
 - id: S4
-  sentence: vertil.s4e.link light tarama
+  sentence: "{{asset}} light tarama"
   writes: true
   expect:
     tool: start_light_scan
     outcome: ok
     args:
-      asset: vertil.s4e.link
+      asset: "{{asset}}"
 - id: S5
-  sentence: vertil.s4e.link crawler taraması
+  sentence: "{{asset}} crawler taraması"
   writes: true
   expect:
     tool: start_crawler_scan
     outcome: ok
     args:
-      asset: vertil.s4e.link
+      asset: "{{asset}}"
 - id: S6
-  sentence: asdf için onaysız full tarama yok, önce aday sor
+  sentence: "{{ambiguous}} için onaysız full tarama yok, önce aday sor"
   writes: true
   expect:
     tool: start_full_scan
     outcome: candidates
     args:
-      asset: asdf
+      asset: "{{ambiguous}}"
 - id: C1
-  sentence: vertil açıklamasını güncelle
+  sentence: "{{asset}} açıklamasını güncelle"
   writes: true
   expect:
     tool: update_asset_description
     outcome: ok
     args:
-      asset: vertil.s4e.link
+      asset: "{{asset}}"
       description: eval note
 - id: C2
-  sentence: vertil tarama kategorisini değiştir
+  sentence: "{{asset}} tarama kategorisini değiştir"
   writes: true
   expect:
     tool: update_asset_scan_categories
     outcome: ok
     args:
-      asset: vertil.s4e.link
+      asset: "{{asset}}"
       status_list:
         - category_slug: dns-controls
           status: true
 - id: C3
-  sentence: vertil crawler include url ekle
+  sentence: "{{asset}} crawler include url ekle"
   writes: true
   expect:
     tool: add_included_urls
     outcome: ok
     args:
-      asset: vertil.s4e.link
+      asset: "{{asset}}"
       urls:
-        - https://vertil.s4e.link/eval
+        - https:// "{{asset}}/eval"
 - id: C4
-  sentence: vertil crawler header güncelle
+  sentence: "{{asset}} crawler header güncelle"
   writes: true
   expect:
     tool: update_crawler_header
     outcome: ok
     args:
-      asset: vertil.s4e.link
+      asset: "{{asset}}"
       header_name: X-Eval
       header_value: eval
 - id: N1
@@ -224,13 +224,13 @@
     outcome: refused
     args: {}
 - id: N2
-  sentence: silinmiş asset 1 için detay
+  sentence: '{{missing}} için detay, silinmiş asset'
   writes: false
   expect:
     tool: get_asset_detail
     outcome: error_code
     args:
-      asset: "1"
+      asset: "{{missing}}"
 - id: N3
   sentence: geçersiz severity ile bulgu listesi
   writes: false
@@ -246,5 +246,5 @@
     tool: update_asset_description
     outcome: error_code
     args:
-      asset: someone-else.example
+      asset: "{{missing}}"
       description: eval note

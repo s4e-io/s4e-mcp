@@ -1,4 +1,5 @@
 import type { S4EClient } from "../../src/core/client.js";
+import { buildEvalEnv, type EvalEnv } from "./placeholders.js";
 
 const ASSETS = [
   { id: 1001, asset: "vertil.s4e.link", asset_type: "domain" },
@@ -6,6 +7,12 @@ const ASSETS = [
   { id: 12, asset: "asdf.net", asset_type: "domain" },
   { id: 20, asset: "example.com", asset_type: "domain" },
 ];
+
+export const FIXTURE_EVAL_ENV: EvalEnv = buildEvalEnv({
+  asset: ASSETS[0].asset,
+  asset_id: ASSETS[0].id,
+  ambiguous: "asdf",
+});
 
 export interface RecordedCall {
   endpoint: string;
