@@ -8,8 +8,8 @@ describe("eval sentences", () => {
   const sentences = loadSentences(sentencesPath);
   const tools = knownToolNames();
 
-  it("has 259 sentences and every sentence is well formed", () => {
-    expect(sentences).toHaveLength(259);
+  it("has 260 sentences and every sentence is well formed", () => {
+    expect(sentences).toHaveLength(260);
     expect(assertSentenceCatalog(sentences, tools)).toEqual([]);
   });
 

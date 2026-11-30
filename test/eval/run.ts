@@ -32,7 +32,7 @@ export async function runSentence(rawSentence: EvalSentence): Promise<SentenceRu
     return { ...base, actual: "error_code", detail: "no tool and not declined" };
   }
   if (sentence.sentence.length > MAX_INPUT_LENGTH) {
-    return { ...base, actual: "error_code", detail: "input over the 2048 character limit" };
+    return { ...base, actual: "runner", detail: "input over the 2048 character limit" };
   }
 
   const tool = getToolByName(sentence.expect.tool);

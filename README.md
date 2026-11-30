@@ -60,7 +60,7 @@ S4E MCP Server starting...
   Env:     local
   API URL: https://api.s4e.io/api
   Listen:  http://0.0.0.0:8000
-Registered 55 tools
+Registered 56 tools
 MCP endpoint: http://0.0.0.0:8000/mcp
 ```
 
@@ -70,7 +70,7 @@ Quick health check:
 
 ```bash
 curl http://localhost:8787/health
-# → {"status":"ok","env":"local","apiUrl":"...","tools":55}
+# → {"status":"ok","env":"local","apiUrl":"...","tools":56}
 ```
 
 ### Platform Notes
@@ -200,7 +200,7 @@ After adding the client, try simple prompts:
 - "Show my asset list"
 - "Start a full scan for example.com"
 
-If the first request doesn't return `/health` 200 + `tools: 55`, see **Troubleshooting** below.
+If the first request doesn't return `/health` 200 + `tools: 56`, see **Troubleshooting** below.
 
 ---
 
@@ -272,7 +272,7 @@ src/
 │   └── index.ts           # Barrel export
 │
 ├── tools/                 # Domain modules
-│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (55 tools)
+│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (56 tools)
 │   ├── user/              # Token verify, user info
 │   ├── scans/             # Full / light / crawler scan
 │   ├── assets/            # Domain, IP, CIDR asset management
@@ -362,7 +362,7 @@ calling a write tool.
 
 ## Eval
 
-`npm test` runs the unit tests plus the 259-sentence eval set in fixture mode.
+`npm test` runs the unit tests plus the 260-sentence eval set in fixture mode.
 The sentences in `test/eval/sentences.yaml` use placeholders (`{{asset}}`,
 `{{asset_id}}`, `{{asset_www}}`, `{{asset_upper}}`, `{{asset_typo}}`,
 `{{ambiguous}}`, `{{missing}}`, `{{other_asset}}`, `{{asset_ip}}`, `{{hex}}`,

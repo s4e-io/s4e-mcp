@@ -136,16 +136,15 @@ export type {
 // Risk tools
 export {
   getAssetRiskScoreV2,
-  getAssetScoreHistory,
+  listRiskyAssets,
 } from "./risk/index.js";
 export type {
   AssetRiskItem,
   AssetRiskParameters,
   AssetRiskScoreV2Response,
   GetAssetRiskScoreV2Params,
-  AssetScoreHistoryItem,
-  AssetScoreHistoryResponse,
-  GetAssetScoreHistoryParams,
+  RiskyAssetsResponse,
+  ListRiskyAssetsParams,
 } from "./risk/index.js";
 
 // Action tools

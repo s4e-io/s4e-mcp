@@ -248,28 +248,54 @@ export class FixtureClient {
       ];
     }
     if (endpoint === "/scan/history-group-scan") {
+      const rows = [
+        { slug: "group-full", asset_id: 1001, asset: ASSETS[0].asset, scan_type: 1, scan_status: 1, finished_at: 1, queued_at: 1 },
+        { slug: "group-light", asset_id: 1001, asset: ASSETS[0].asset, scan_type: 2, scan_status: 1, finished_at: 2, queued_at: 2 },
+        { slug: "group-full-2", asset_id: 11, asset: ASSETS[1].asset, scan_type: 1, scan_status: 1, finished_at: 3, queued_at: 3 },
+      ];
+      const assetIds = Array.isArray(body.asset_ids) ? new Set(body.asset_ids as number[]) : null;
+      const typeFilter = Array.isArray(body.scan_type) ? new Set(body.scan_type as number[]) : null;
+      const filtered = rows.filter(
+        (row) =>
+          (!assetIds || assetIds.has(row.asset_id)) &&
+          (!typeFilter || typeFilter.has(row.scan_type))
+      );
+      return { data: filtered, total_count: filtered.length, page: body.page ?? 1, per_page: body.per_page ?? 10 };
+    }
+    if (endpoint === "/scan/history-single-scan") {
       return {
         data: [
-          { asset: ASSETS[0].asset, scan_type: "full", scan_status: 1, finished_at: 1 },
-          { asset: ASSETS[0].asset, scan_type: "light", scan_status: 1, finished_at: 2 },
-          { asset: ASSETS[0].asset, scan_type: "crawler", scan_status: 1, finished_at: 3 },
+          { slug: "single-xss", asset_id: 1001, asset: ASSETS[0].asset, scan_type: 0, scan_status: 1, finished_at: 4, queued_at: 4 },
         ],
+        total_count: 1,
+      };
+    }
+    if (endpoint === "/scan/history-crawler") {
+      return {
+        data: [
+          { slug: "crawler-alpha", asset_id: 1001, asset: ASSETS[0].asset, scan_type: 5, scan_status: 1, finished_at: 5, queued_at: 5 },
+        ],
+        total_count: 1,
       };
     }
     if (endpoint === "/scan/get-activity-logs") {
       return [{ desc: "scan started", level: "info", timestamp: 1 }];
     }
     if (endpoint === "/scan/list") {
-      return {
-        scans: [
-          { slug: "xss", name: "XSS check" },
-          { slug: "sql-injection", name: "SQL injection check" },
-          { slug: "dns", name: "DNS records check" },
-          { slug: "ping", name: "Ping check" },
-          { slug: "clickjacking", name: "Clickjacking check" },
-        ],
-        total_count: 5,
-      };
+      const scans = [
+        { slug: "xss", name: "xss" },
+        { slug: "sql-injection", name: "sql injection" },
+        { slug: "dns-a-record", name: "dns" },
+        { slug: "ping", name: "ping" },
+        { slug: "ssl-certificate", name: "ssl certificate" },
+      ];
+      const query = typeof body.query === "string" ? body.query.trim().toLowerCase() : "";
+      const filtered = !query
+        ? scans
+        : scans.filter((scan) =>
+            `${scan.slug} ${scan.name}`.toLowerCase().includes(query)
+          );
+      return { scans: filtered, total_count: filtered.length };
     }
     if (endpoint === "/scan/start-single-scan") {
       if (body.slug === "no-such-check") {
@@ -289,8 +315,14 @@ export class FixtureClient {
     if (endpoint === "/risk/asset-score") {
       return { asset_risk: [{ asset_id: 1001, risk_score: 80, parameters: null }], count: 1 };
     }
-    if (endpoint === "/risk/get-asset-score-history") {
-      return { data: [{ asset_id: 1001, risk_score: 80, calculated_at: 1 }], count: 1 };
+    if (endpoint === "/risk/risky-assets") {
+      return {
+        risky_assets: [
+          { asset_id: 1001, asset: "alpha.example.test", risk_score: 80, calculated_at: 1, parameters: null },
+          { asset_id: 11, asset: "beta.example.test", risk_score: 62, calculated_at: 1, parameters: null },
+        ],
+        count: 2,
+      };
     }
     if (endpoint === "/risk/user-score") {
       return { user_risk: [], count: 0 };

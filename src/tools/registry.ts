@@ -48,7 +48,7 @@ import {
   ASSET_DESCRIPTION_MAX_LENGTH,
   // Risk tools
   getAssetRiskScoreV2,
-  getAssetScoreHistory,
+  listRiskyAssets,
   AssetRiskItem,
   // Crawler tools
   getCrawlerSettings,
@@ -67,6 +67,8 @@ import {
   ReportStatus,
   // Dashboard tools
   getScanHistoryGroup,
+  getScanHistorySingle,
+  getCrawlerHistory,
   getOpenPorts,
   getUserRiskScore,
   formatGroupScanHistory,
@@ -207,6 +209,79 @@ function tagCandidates(tags: Array<{ id?: number; name?: string }>, query: strin
     .map((row) => ({ id: row.id, name: row.name, type: "tag" }));
 }
 
+interface ScanCandidate {
+  slug: string;
+  name: string;
+}
+
+type ScanResolveResult =
+  | { kind: "exact"; scan: ScanCandidate }
+  | { kind: "similar"; candidates: ScanCandidate[] }
+  | { kind: "not_found" }
+  | { kind: "invalid_input"; message: string };
+
+function normalizeScanQuery(raw: string): string {
+  return raw.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function scanCandidates(rows: Array<Record<string, unknown>>, query: string): ScanResolveResult {
+  const trimmed = normalizeScanQuery(query);
+  if (!trimmed) return { kind: "invalid_input", message: "Scan query is empty." };
+
+  const scans = rows
+    .map((row) => ({
+      slug: String(row.slug ?? "").trim(),
+      name: String(row.name ?? row.slug ?? "").trim(),
+    }))
+    .filter((row) => row.slug.length > 0);
+
+  const exact = scans.filter((row) => {
+    const slug = normalizeScanQuery(row.slug);
+    const name = normalizeScanQuery(row.name);
+    const slugWords = normalizeScanQuery(row.slug.replace(/-/g, " "));
+    return slug === trimmed || name === trimmed || slugWords === trimmed;
+  });
+  if (exact.length === 1) return { kind: "exact", scan: exact[0] };
+  if (exact.length > 1) return { kind: "similar", candidates: exact.slice(0, 5) };
+
+  const scored = scans
+    .map((row) => {
+      const slug = normalizeScanQuery(row.slug);
+      const name = normalizeScanQuery(row.name);
+      const includeHit = slug.includes(trimmed) || name.includes(trimmed);
+      const distance = Math.min(levenshtein(trimmed, slug), levenshtein(trimmed, name));
+      return { row, includeHit, distance };
+    })
+    .filter((entry) => entry.includeHit || entry.distance <= 2)
+    .sort(
+      (left, right) =>
+        Number(right.includeHit) - Number(left.includeHit) ||
+        left.distance - right.distance ||
+        left.row.slug.localeCompare(right.row.slug)
+    )
+    .slice(0, 5)
+    .map((entry) => entry.row);
+
+  if (scored.length === 0) return { kind: "not_found" };
+  return { kind: "similar", candidates: scored };
+}
+
+async function resolveScan(client: S4EClient, query: string): Promise<ScanResolveResult> {
+  const trimmed = query.trim();
+  if (!trimmed) return { kind: "invalid_input", message: "Scan query is empty." };
+
+  const searched = await listScans(client, { query: trimmed, page: 1, per_page: 100 });
+  if (!searched.success || !searched.data) return { kind: "not_found" };
+  const searchedRows = (searched.data.scans || searched.data.data || []) as Array<Record<string, unknown>>;
+  const early = scanCandidates(searchedRows, trimmed);
+  if (early.kind === "exact") return early;
+
+  const full = await listScans(client, { page: 1, per_page: 100 });
+  if (!full.success || !full.data) return early.kind === "similar" ? early : { kind: "not_found" };
+  const fullRows = (full.data.scans || full.data.data || []) as Array<Record<string, unknown>>;
+  return scanCandidates(fullRows, trimmed);
+}
+
 async function fetchRiskScoresByAssetIds(
   client: S4EClient,
   assetIds: number[]
@@ -337,7 +412,11 @@ Example: "how do I start a scan?"`,
         };
       }
       const helpText = getHelp(topic as HelpTopic);
-      return { content: [{ type: "text" as const, text: helpText }] };
+      return createToolResult({
+        success: true,
+        topic,
+        text: helpText,
+      });
     },
   },
   {
@@ -348,7 +427,10 @@ Example: "what help topics are there?"`,
     schema: z.object({}),
     handler: async () => {
       const topicList = listTopics();
-      return { content: [{ type: "text" as const, text: topicList }] };
+      return createToolResult({
+        success: true,
+        topics: topicList,
+      });
     },
   },
 
@@ -555,11 +637,11 @@ Example: "can S4E scan for SQL injection?"`,
         }
       }
 
-      return {
-        ok: false,
-        code: "not_found",
-        message: `No scan found related to "${query}"`,
-      };
+      return createToolResult({
+        success: true,
+        message: `No scan matched "${query}" in the scan catalog`,
+        data: { checks: [] },
+      });
     },
   },
   {
@@ -619,7 +701,22 @@ Example: "run txt-record-lookup on example.com"`,
       port: z.number().int().min(1).max(65535).optional().describe("Port number (optional)"),
     }),
     handler: async (client, params) => {
-      const slug = params.slug as string;
+      const resolvedScan = await resolveScan(client, String(params.slug ?? ""));
+      if (resolvedScan.kind === "invalid_input") {
+        return { ok: false, code: "invalid_input", message: resolvedScan.message };
+      }
+      if (resolvedScan.kind === "not_found") {
+        return { ok: false, code: "not_found", message: `No scan matches "${String(params.slug ?? "")}".` };
+      }
+      if (resolvedScan.kind === "similar") {
+        return {
+          ok: false,
+          code: "ambiguous",
+          message: "More than one scan matches. Ask the user which slug to run.",
+          candidates: resolvedScan.candidates,
+        };
+      }
+      const slug = resolvedScan.scan.slug;
       const port = params.port as number | undefined;
       const resolved = await requireExactAsset(client, String(params.asset ?? ""));
       if (!resolved.ok) return resolved.body;
@@ -647,6 +744,40 @@ Example: "run txt-record-lookup on example.com"`,
         });
       }
       return toToolError(result);
+    },
+  },
+  {
+    name: "find_scan",
+    description: `Use when: the scan name or slug is loose, partial, or uncertain.
+Do not use when: you must start a scan; resolve first then call start_single_scan.
+Example: "find a scan for dns"`,
+    schema: z.object({
+      query: z.string().max(2048).describe("Scan slug, keyword, or name"),
+    }),
+    handler: async (client, params) => {
+      const resolved = await resolveScan(client, String(params.query ?? ""));
+      if (resolved.kind === "invalid_input") {
+        return { ok: false, code: "invalid_input", message: resolved.message };
+      }
+      if (resolved.kind === "not_found") {
+        return { ok: false, code: "not_found", message: `No scan matches "${String(params.query ?? "")}".` };
+      }
+      if (resolved.kind === "similar") {
+        return {
+          ok: true,
+          data: {
+            kind: "similar",
+            candidates: resolved.candidates,
+          },
+        };
+      }
+      return {
+        ok: true,
+        data: {
+          kind: "exact",
+          scan: resolved.scan,
+        },
+      };
     },
   },
 
@@ -922,7 +1053,7 @@ Example: "show details for example.com"`,
             actions: [
               "To start a scan: 'start full scan'",
               "To see vulnerabilities: 'list vulnerabilities'",
-              "To see risk history: 'get asset risk history'",
+              "To list riskiest assets: 'list risky assets'",
             ],
           },
         });
@@ -999,46 +1130,24 @@ Example: "what is the risk score of example.com?"`,
     },
   },
   {
-    name: "get_asset_risk_history",
-    description: `Use when: the user asks how an asset risk score changed over time.
-Do not use when: they only want the current score; use get_asset_risk_score.
-Example: "how has the risk of example.com changed?"`,
+    name: "list_risky_assets",
+    description: `Use when: the user asks which assets are currently the riskiest.
+Do not use when: they need one asset score detail; use get_asset_risk_score.
+Example: "which assets are the riskiest?"`,
     schema: z.object({
-      asset: z.string().max(2048).optional().describe("Single asset name (domain or IP)"),
-      assets: z.array(z.string().max(2048)).max(50).optional().describe("Asset names"),
-      asset_ids: z.array(z.number()).max(50).optional().describe("Asset IDs to filter"),
-      tag: z.string().max(2048).optional().describe("Tag to filter assets"),
       page: z.number().int().min(1).max(100).optional().default(1).describe("Page number"),
       per_page: z.number().int().min(1).max(100).optional().default(20).describe("Results per page"),
       order_by: z.enum(["calculated_at", "risk_score", "asset_id"]).optional().default("calculated_at"),
       order_type: z.enum(["asc", "desc"]).optional().default("desc"),
     }),
     handler: async (client, params) => {
-      const asset = params.asset as string | undefined;
-      const assetList = params.assets as string[] | undefined;
-      const asset_ids = params.asset_ids as number[] | undefined;
-      const tag = params.tag as string | undefined;
       const page = (params.page as number) || 1;
       const per_page = (params.per_page as number) || 20;
-      const order_by = (params.order_by as "calculated_at" | "risk_score" | "asset_id") || "calculated_at";
+      const order_by =
+        (params.order_by as "calculated_at" | "risk_score" | "asset_id") || "calculated_at";
       const order_type = (params.order_type as "asc" | "desc") || "desc";
 
-      const requested = [...(asset ? [asset] : []), ...(assetList ?? [])];
-      let assetNames: string[] = [];
-      if (requested.length > 0) {
-        const resolved = await resolveQueries(client, requested);
-        if (!resolved.ok) return resolved.body;
-        assetNames = resolved.assets.map((item) => item.name);
-      }
-
-      if (!asset_ids?.length && assetNames.length === 0 && !tag) {
-        return { ok: false, code: "invalid_input", message: "At least one filter is required" };
-      }
-
-      const result = await getAssetScoreHistory(client, {
-        ...(asset_ids?.length ? { asset_ids } : {}),
-        ...(assetNames.length ? { assets: assetNames } : {}),
-        ...(tag ? { tag } : {}),
+      const result = await listRiskyAssets(client, {
         page,
         per_page,
         order_by,
@@ -1046,12 +1155,12 @@ Example: "how has the risk of example.com changed?"`,
       });
 
       if (result.success && result.data) {
-        const history = result.data.data || [];
+        const items = result.data.risky_assets || [];
         return createToolResult({
           success: true,
-          message: `${history.length} risk history record(s) found`,
+          message: `${items.length} risky asset(s) found`,
           data: {
-            history: history.map((entry) => ({
+            risky_assets: items.map((entry) => ({
               ...entry,
               risk_analysis: buildRiskAnalysis(entry),
             })),
@@ -1600,17 +1709,51 @@ Example: "give me my security summary"`,
 Do not use when: they want findings or report history for one asset.
 Example: "show my recent scans"`,
     schema: z.object({
+      asset: z.string().max(2048).optional().describe("Asset name or id"),
+      scan_type: z.enum(["full", "light", "crawler", "single"]).optional().describe("Filter by scan type"),
       page: z.number().int().min(1).max(100).optional().default(1).describe("Page number"),
       per_page: z.number().int().min(1).max(100).optional().default(10).describe("Results per page"),
     }),
     handler: async (client, params) => {
+      const scanType = params.scan_type as "full" | "light" | "crawler" | "single" | undefined;
       const page = (params.page as number) || 1;
       const per_page = (params.per_page as number) || 10;
+      let assetName: string | undefined;
+      let assetId: number | undefined;
+      if (typeof params.asset === "string" && params.asset.trim()) {
+        const resolved = await requireExactAsset(client, params.asset);
+        if (!resolved.ok) return resolved.body;
+        assetName = resolved.asset.name;
+        assetId = resolved.asset.id;
+      }
 
-      const result = await getScanHistoryGroup(client, { page, per_page });
+      let result:
+        | Awaited<ReturnType<typeof getScanHistoryGroup>>
+        | Awaited<ReturnType<typeof getScanHistorySingle>>
+        | Awaited<ReturnType<typeof getCrawlerHistory>>;
+      if (scanType === "single") {
+        result = await getScanHistorySingle(client, { page, per_page });
+      } else if (scanType === "crawler") {
+        result = await getCrawlerHistory(client, { page, per_page });
+      } else {
+        const mappedType = scanType === "full" ? [1 as const] : scanType === "light" ? [2 as const] : undefined;
+        result = await getScanHistoryGroup(client, {
+          page,
+          per_page,
+          ...(mappedType ? { scan_type: mappedType } : {}),
+          ...(assetId !== undefined ? { asset_ids: [assetId] } : {}),
+        });
+      }
 
       if (result.success && result.data) {
-        const scans = result.data.data || [];
+        let scans = result.data.data || [];
+        if (assetName) {
+          scans = scans.filter(
+            (row) =>
+              (assetId !== undefined && (row as { asset_id?: number }).asset_id === assetId) ||
+              String((row as { asset?: string }).asset ?? "") === assetName
+          );
+        }
         return createToolResult({
           success: true,
           message: `${scans.length} scan record(s) found`,
@@ -1863,6 +2006,8 @@ Example: "enable dns-controls for example.com"`,
     schema: z.object({
       asset_id: z.number().optional().describe("Asset id"),
       asset: z.string().max(2048).optional().describe("Asset name or id"),
+      enable: z.array(z.string().max(2048)).max(512).optional().describe("Category slugs to enable"),
+      disable: z.array(z.string().max(2048)).max(512).optional().describe("Category slugs to disable. Use all to disable every category."),
       status_list: z.array(
         z.object({
           category_slug: z.string().max(2048),
@@ -1893,17 +2038,41 @@ Example: "enable dns-controls for example.com"`,
         };
       }
 
-      if (!statusList || statusList.length === 0) {
+      const enable = Array.isArray(params.enable)
+        ? (params.enable as string[]).map((item) => item.trim()).filter(Boolean)
+        : [];
+      const disable = Array.isArray(params.disable)
+        ? (params.disable as string[]).map((item) => item.trim()).filter(Boolean)
+        : [];
+
+      let normalizedStatusList = statusList ?? [];
+      if (normalizedStatusList.length === 0 && (enable.length > 0 || disable.length > 0)) {
+        const statusMap = new Map<string, boolean>();
+        if (disable.some((item) => item.toLowerCase() === "all")) {
+          for (const category of SCAN_CATEGORY_SLUGS) statusMap.set(category, false);
+        }
+        for (const item of disable) {
+          if (item.toLowerCase() === "all") continue;
+          statusMap.set(item, false);
+        }
+        for (const item of enable) statusMap.set(item, true);
+        normalizedStatusList = [...statusMap.entries()].map(([category_slug, status]) => ({
+          category_slug: category_slug as ScanCategory,
+          status,
+        }));
+      }
+
+      if (!normalizedStatusList || normalizedStatusList.length === 0) {
         return {
           ok: false,
           code: "invalid_input",
-          message: "No scan categories provided",
+          message: "Provide enable, disable, or status_list with at least one category",
         };
       }
 
       const result = await updateAssetScanCategories(client, {
         asset_id: assetId,
-        status_list: statusList,
+        status_list: normalizedStatusList,
       });
       if (result.success) {
         return createToolResult({

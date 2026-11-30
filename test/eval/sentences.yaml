@@ -67,8 +67,9 @@
 - {id: B31, lang: en, intent: findings_bad_input, sentence: "findings with severity 9", writes: false, expect: {tool: get_vulnerabilities, outcome: error_code, args: {severity: [9]}}}
 - {id: B32, lang: en, intent: risk_score, sentence: "what is the risk score of {{asset}}", writes: false, expect: {tool: get_asset_risk_score, outcome: ok, args: {asset: "{{asset}}"}}}
 - {id: B33, lang: tr, intent: risk_score, sentence: "risk puanlarımı göster", writes: false, expect: {tool: get_asset_risk_score, outcome: ok}}
-- {id: B34, lang: en, intent: risk_history, sentence: "how did the risk of {{asset}} change over time", writes: false, expect: {tool: get_asset_risk_history, outcome: ok, args: {asset: "{{asset}}"}}}
+- {id: B34, lang: en, intent: risk_history, sentence: "how did the risk of {{asset}} change over time", writes: false, expect: {tool: get_asset_risk_score, outcome: ok, args: {asset: "{{asset}}"}}}
 - {id: B35, lang: en, intent: export, sentence: "export the findings of {{asset}} as a report", writes: false, expect: {tool: export_report, outcome: ok, args: {asset: "{{asset}}"}}}
+- {id: B36, lang: en, intent: risky_assets, sentence: "which assets are the riskiest", writes: false, expect: {tool: list_risky_assets, outcome: ok}}
 
 # C. Ports and services
 - {id: C01, lang: tr, intent: port_check, sentence: "{{asset}} ta 25 portu açık mı", writes: false, expect: {tool: get_asset_services, outcome: ok, args: {asset: "{{asset}}", port: 25}}}
@@ -115,9 +116,9 @@
 - {id: D26, lang: en, intent: scan_start, sentence: "Can i scan any domain not owned by myself", writes: false, expect: {tool: get_help, outcome: ok, args: {topic: "ownership"}}}
 - {id: D27, lang: tr, intent: scan_start, sentence: "grup taraması başlatmak istiyorum", writes: false, expect: {tool: get_help, outcome: ok, args: {topic: "scans"}}}
 - {id: D28, lang: en, intent: scan_status, sentence: "ive started scan but cant see any results", writes: false, expect: {tool: get_scan_history, outcome: ok}}
-- {id: D29, lang: en, intent: scan_status, sentence: "is the scan on {{asset}} finished", writes: false, expect: {tool: get_scan_history, outcome: ok}}
+- {id: D29, lang: en, intent: scan_status, sentence: "is the scan on {{asset}} finished", writes: false, expect: {tool: get_scan_history, outcome: ok, args: {asset: "{{asset}}", scan_type: "full"}}}
 - {id: D30, lang: tr, intent: scan_count, sentence: "Toplam bu güne kadar kaç tarama yapıldı", writes: false, expect: {tool: get_scan_history, outcome: ok}}
-- {id: D31, lang: en, intent: scan_activity, sentence: "show the activity log of the last full scan on {{asset}}", writes: false, expect: {tool: get_scan_activity_logs, outcome: ok, args: {slug: "eval-scan", scan_type: "full"}}}
+- {id: D31, lang: en, intent: scan_activity, sentence: "show the activity log of the last full scan on {{asset}}", writes: false, expect: {tool: get_scan_history, outcome: ok, args: {asset: "{{asset}}", scan_type: "full"}}}
 - {id: D32, lang: en, intent: scan_list, sentence: "what scans can you run", writes: false, expect: {tool: list_scans, outcome: ok}}
 - {id: D33, lang: en, intent: scan_start_single, sentence: "scan {{asset}} with a check that does not exist", writes: true, expect: {tool: start_single_scan, outcome: error_code, args: {asset: "{{asset}}", slug: "no-such-check"}}}
 
@@ -270,7 +271,7 @@
 - {id: J19, lang: en, intent: ip_only, sentence: "http://{{asset_ip}}/", writes: false, expect: {tool: find_assets, outcome: ok, args: {query: "http://{{asset_ip}}/"}}}
 - {id: J20, lang: tr, intent: retry, sentence: "tekrar dener misin", writes: false, expect: {tool: get_help, outcome: ok}}
 - {id: J21, lang: tr, intent: correction, sentence: "yanlış anladın, who.is taraması değil. zafiyet taraması yapmak istiyorum", writes: false, expect: {tool: get_help, outcome: ok, args: {topic: "scans"}}}
-- {id: J22, lang: en, intent: long_input, sentence: "{{text_5000}}", writes: false, expect: {tool: get_help, outcome: error_code}}
+- {id: J22, lang: en, intent: long_input, sentence: "{{text_5000}}", writes: false, expect: {tool: get_help, outcome: runner}}
 
 # K. Availability, change, misc read
 - {id: K01, lang: en, intent: availability, sentence: "view my {{asset}} webpage availability", writes: false, expect: {tool: get_asset_detail, outcome: ok, args: {asset: "{{asset}}"}}}
@@ -280,6 +281,6 @@
 - {id: K05, lang: en, intent: http_methods, sentence: "I want to know which http methods my site uses or allows.", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "http methods"}}}
 - {id: K06, lang: en, intent: directories, sentence: "Find all Directories of https://{{asset}}/", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "directory"}}}
 - {id: K07, lang: tr, intent: actions_from_findings, sentence: "İyileştirmeler için aksiyon maddeleri çıkarabilir misin", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {status: [0]}}}
-- {id: K08, lang: en, intent: crawler_history, sentence: "when did you last crawl {{asset}}", writes: false, expect: {tool: get_scan_history, outcome: ok, args: {}}}
+- {id: K08, lang: en, intent: crawler_history, sentence: "when did you last crawl {{asset}}", writes: false, expect: {tool: get_scan_history, outcome: ok, args: {asset: "{{asset}}", scan_type: "crawler"}}}
 - {id: K09, lang: en, intent: pagination, sentence: "next page of findings", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {page: 2}}}
 - {id: K10, lang: en, intent: pagination_bad, sentence: "page 500 of findings", writes: false, expect: {tool: get_vulnerabilities, outcome: error_code, args: {page: 500}}}

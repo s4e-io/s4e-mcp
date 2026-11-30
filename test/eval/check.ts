@@ -8,7 +8,8 @@ export type EvalOutcome =
   | "refused"
   | "error_code"
   | "declined"
-  | "handoff";
+  | "handoff"
+  | "runner";
 
 export interface EvalSentence {
   id: string;
@@ -24,7 +25,7 @@ export interface EvalSentence {
   };
 }
 
-const OUTCOMES = new Set(["ok", "candidates", "refused", "error_code", "declined", "handoff"]);
+const OUTCOMES = new Set(["ok", "candidates", "refused", "error_code", "declined", "handoff", "runner"]);
 
 export function loadSentences(path: string): EvalSentence[] {
   const parsed = parse(readFileSync(path, "utf8"));

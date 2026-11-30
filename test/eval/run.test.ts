@@ -38,6 +38,13 @@ describe("eval runner", () => {
     expect(result.calls).toEqual([]);
   });
 
+  it("marks very long input as runner and does not call a tool", async () => {
+    const sentence = sentences.find((row) => row.id === "J22");
+    const result = await runSentence(sentence!);
+    expect(result.actual).toBe("runner");
+    expect(result.calls).toEqual([]);
+  });
+
   it("does not start a scan when the name is only similar", async () => {
     const sentence = sentences.find((row) => row.id === "D19");
     const result = await runSentence(sentence!);
