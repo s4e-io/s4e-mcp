@@ -52,10 +52,10 @@ export function levenshtein(left: string, right: string): number {
   return row[right.length];
 }
 
-function labels(name: string): string[] {
-  return normalizeAssetQuery(name)
-    .split(/[.\-]/)
-    .filter((part) => part.length >= 3);
+function hostLabel(name: string): string {
+  const normalized = normalizeAssetQuery(name);
+  const dot = normalized.indexOf(".");
+  return dot >= 0 ? normalized.slice(0, dot) : normalized;
 }
 
 function candidate(asset: AssetRef): AssetRef {
@@ -94,15 +94,15 @@ export function matchAssets(query: string, assets: AssetRef[]): ResolveResult {
     };
   }
 
-  const queryLabels = labels(trimmed);
+  const queryHead = hostLabel(trimmed);
   const scored = assets
     .map((asset) => {
       const normalizedName = normalizeAssetQuery(asset.name);
       const distance = levenshtein(normalizedQuery, normalizedName);
-      const assetLabels = labels(asset.name);
+      const assetHead = hostLabel(asset.name);
       const tokenHit =
-        queryLabels.some((part) => assetLabels.includes(part)) ||
-        assetLabels.includes(normalizedQuery);
+        assetHead.length >= 3 &&
+        (assetHead === normalizedQuery || assetHead === queryHead);
       return { asset, distance, tokenHit };
     })
     .filter((row) => row.distance <= 2 || row.tokenHit);

@@ -59,6 +59,25 @@ describe("matchAssets", () => {
     }
   });
 
+  it("does not treat a shared parent domain as a match", () => {
+    const fleet: AssetRef[] = [
+      asset(1, "vestel.s4e.link"),
+      asset(2, "test.s4e.link"),
+      asset(3, "harbor.s4e.link"),
+      asset(4, "static.s4e.io"),
+      asset(5, "api.s4e.io"),
+      asset(795997, "vertil.s4e.link"),
+    ];
+    const exact = matchAssets("https://www.vertil.s4e.link/", fleet);
+    expect(exact).toEqual({ kind: "exact", asset: asset(795997, "vertil.s4e.link") });
+
+    const typo = matchAssets("vertle.s4e.link", fleet);
+    expect(typo.kind).toBe("similar");
+    if (typo.kind === "similar") {
+      expect(typo.candidates.map((item) => item.name)).toEqual(["vertil.s4e.link"]);
+    }
+  });
+
   it("returns not_found when nothing is close", () => {
     expect(matchAssets("qqq-no-such-host.invalid", catalog)).toEqual({ kind: "not_found" });
   });
