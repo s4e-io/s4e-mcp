@@ -18,6 +18,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 
 import { S4EClient, resolveApiConfig, warnOnceIfS4eTlsInsecure } from "./core/index.js";
+import { logToolCall } from "./core/tool-log.js";
 import { TOOL_DEFINITIONS } from "./tools/registry.js";
 
 const DEFAULT_PORT = 8000;
@@ -137,7 +138,27 @@ function buildServer(token: string): McpServer {
       tool.description,
       schemaShape,
       async (params: Record<string, unknown>) => {
-        const result = await tool.handler(client, params);
+        const startedAt = Date.now();
+        let result: unknown;
+        try {
+          result = await tool.handler(client, params);
+        } catch (error) {
+          logToolCall({
+            tool: tool.name,
+            token,
+            params,
+            result: { ok: false, code: "upstream" },
+            ms: Date.now() - startedAt,
+          });
+          throw error;
+        }
+        logToolCall({
+          tool: tool.name,
+          token,
+          params,
+          result,
+          ms: Date.now() - startedAt,
+        });
 
         if (result && typeof result === "object" && "content" in result) {
           return result as { content: { type: "text"; text: string }[] };
