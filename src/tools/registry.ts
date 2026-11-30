@@ -635,11 +635,20 @@ Example: "list my assets"`,
           risk: riskMap.get(row.id)?.risk_score ?? null,
           last_scan: row.last_scan ?? null,
         }));
+        const total = result.data.count ?? assets.length;
+        const rangeStart = assets.length === 0 ? 0 : (page - 1) * per_page + 1;
+        const rangeEnd = (page - 1) * per_page + assets.length;
+        const pagingLine =
+          `Showing ${rangeStart}-${rangeEnd} of ${total}.` +
+          (rangeEnd < total ? ` Pass page=${page + 1} for more.` : "");
         return createToolResult({
           success: true,
           message: `${assets.length} asset(s) found`,
-          formatted: formatAssetList(assets),
+          formatted: `${pagingLine}\n${formatAssetList(assets)}`,
           data: compact,
+          total,
+          page,
+          per_page,
           info: {
             total_count: result.data.count,
             page,
