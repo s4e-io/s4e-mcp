@@ -95,6 +95,34 @@ export async function exportReport(
   });
 }
 
+export async function exportReportBinary(
+  client: S4EClient,
+  params: ExportReportParams
+): Promise<
+  | { kind: "binary"; contentType: string; bytes: Uint8Array; filename?: string }
+  | { kind: "json"; response: S4EApiResponse<unknown> }
+> {
+  const {
+    asset,
+    asset_id,
+    severity,
+    report_status,
+    output_type,
+    template = "short",
+    delimiter = ",",
+  } = params;
+
+  return client.requestBinary("/report/export", {
+    ...(asset && { asset }),
+    ...(asset_id && { asset_id }),
+    ...(severity && { severity }),
+    ...(report_status && { report_status }),
+    output_type,
+    template,
+    delimiter,
+  });
+}
+
 /**
  * Get report history for a single scan / asset.
  * Surfaces the timeline of finished reports — when a scan was run, its severity

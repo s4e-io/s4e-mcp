@@ -14,6 +14,8 @@ export const FIXTURE_EVAL_ENV: EvalEnv = buildEvalEnv({
   asset_id: ASSETS[0].id,
   ambiguous: "beta",
   asset_ip: ASSETS[4].asset,
+  tag: "prod",
+  tag_other: "test",
 });
 
 export const FIXTURE_FINDINGS = [
@@ -159,6 +161,42 @@ export class FixtureClient {
     error?: string;
   }> {
     return this.request<T>(endpoint, body);
+  }
+
+  async requestBinary(
+    endpoint: string,
+    body: Record<string, unknown> = {}
+  ): Promise<
+    | { kind: "binary"; contentType: string; bytes: Uint8Array; filename?: string }
+    | { kind: "json"; response: { success: boolean; data?: unknown; message?: string; error?: string } }
+  > {
+    this.calls.push({ endpoint, body });
+    if (endpoint === "/report/export") {
+      if (body.output_type === "json") {
+        return {
+          kind: "json",
+          response: {
+            success: false,
+            message: "Parameter error: output_type json is not valid for binary export",
+            error: "Parameter error: output_type json is not valid for binary export",
+          },
+        };
+      }
+      return {
+        kind: "binary",
+        contentType: "application/pdf",
+        bytes: new TextEncoder().encode("%PDF-1.4\n%fixture-report\n"),
+        filename: "fixture-report.pdf",
+      };
+    }
+    return {
+      kind: "json",
+      response: {
+        success: false,
+        message: `fixture has no binary ${endpoint}`,
+        error: `fixture has no binary ${endpoint}`,
+      },
+    };
   }
 
   private answer(endpoint: string, body: Record<string, unknown>): unknown {

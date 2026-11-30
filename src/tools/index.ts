@@ -109,6 +109,7 @@ export {
   getVulnerabilities,
   getSeveritySummary,
   exportReport,
+  exportReportBinary,
   getReportHistory,
   formatVulnerabilityList,
   formatSeveritySummary,

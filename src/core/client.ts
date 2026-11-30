@@ -85,13 +85,19 @@ export class S4EClient {
     };
   }
 
+  private buildPostBody(endpoint: string, body: Record<string, unknown>): string {
+    const supportsExtension = S4EClient.EXTENSION_ENDPOINTS.includes(endpoint);
+    return JSON.stringify({
+      ...body,
+      token: this.token,
+      ...(supportsExtension ? { is_extension: true } : {}),
+    });
+  }
+
   async request<T>(
     endpoint: string,
     body: Record<string, unknown> = {}
   ): Promise<S4EApiResponse<T>> {
-    // Only send is_extension to supported endpoints
-    const supportsExtension = S4EClient.EXTENSION_ENDPOINTS.includes(endpoint);
-
     const url = `${this.apiUrl}${endpoint}`;
     try {
       const dispatcher = getTlsInsecureDispatcher();
@@ -100,11 +106,7 @@ export class S4EClient {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          ...body,
-          token: this.token,
-          ...(supportsExtension ? { is_extension: true } : {}),
-        }),
+        body: this.buildPostBody(endpoint, body),
         ...(dispatcher ? { dispatcher } : {}),
       });
 
@@ -113,6 +115,54 @@ export class S4EClient {
     } catch (err) {
       console.error(
         "[mcp] S4E API request threw (network/parse):",
+        endpoint,
+        "|",
+        url,
+        "|",
+        describeFetchFailure(err)
+      );
+      throw err;
+    }
+  }
+
+  async requestBinary(
+    endpoint: string,
+    body: Record<string, unknown> = {}
+  ): Promise<
+    | { kind: "binary"; contentType: string; bytes: Uint8Array; filename?: string }
+    | { kind: "json"; response: S4EApiResponse<unknown> }
+  > {
+    const url = `${this.apiUrl}${endpoint}`;
+    try {
+      const dispatcher = getTlsInsecureDispatcher();
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: this.buildPostBody(endpoint, body),
+        ...(dispatcher ? { dispatcher } : {}),
+      });
+
+      const contentType = response.headers.get("content-type")?.toLowerCase() || "";
+      if (contentType.includes("application/json")) {
+        const raw = (await response.json()) as S4ERawApiResponse<unknown>;
+        return { kind: "json", response: this.normalizeResponse(raw) };
+      }
+
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const disposition = response.headers.get("content-disposition") || "";
+      const filenameMatch = /filename\*?=(?:UTF-8''|")?([^\";]+)/i.exec(disposition);
+      const filename = filenameMatch?.[1]?.replace(/"/g, "").trim();
+      return {
+        kind: "binary",
+        contentType: contentType || "application/octet-stream",
+        bytes,
+        ...(filename ? { filename } : {}),
+      };
+    } catch (err) {
+      console.error(
+        "[mcp] S4E API requestBinary threw (network/parse):",
         endpoint,
         "|",
         url,

@@ -4,6 +4,7 @@
  */
 
 import { z } from "zod";
+import { createHash } from "node:crypto";
 import { S4EClient } from "../core/client.js";
 import { APP_ORIGIN } from "../core/config.js";
 import { createToolResult } from "../core/index.js";
@@ -12,6 +13,7 @@ import { levenshtein, resolveAsset } from "../core/resolve.js";
 import { assetQuery, requireAssetId, requireExactAsset, resolveQueries } from "./asset-gate.js";
 import { toToolError } from "./errors.js";
 import { explainOwnership, ownershipMessage } from "./ownership.js";
+import { buildPaging } from "./paging.js";
 import {
   // User tools
   verifyToken,
@@ -59,7 +61,7 @@ import {
   // Report tools
   getVulnerabilities,
   getSeveritySummary,
-  exportReport,
+  exportReportBinary,
   getReportHistory,
   formatVulnerabilityList,
   formatSeveritySummary,
@@ -670,14 +672,22 @@ Example: "list the DNS scans"`,
 
       if (result.success && result.data) {
         const scans = result.data.scans || result.data.data || [];
+        const paging = buildPaging({
+          total: result.data.total_count ?? scans.length,
+          page,
+          perPage: per_page,
+          shown: scans.length,
+        });
         return createToolResult({
           success: true,
           message: `${scans.length} scan type(s) found`,
-          formatted: formatScanList(scans),
+          formatted: `${paging.line}\n${formatScanList(scans)}`,
           data: scans,
+          total: paging.total,
+          page: paging.page,
+          per_page: paging.per_page,
           info: {
             total_count: result.data.total_count,
-            page,
             categories: [
               "dns-controls", "ssl-controls", "misconfiguration",
               "network-vulnerabilities", "web-vulnerabilities",
@@ -871,20 +881,20 @@ Example: "list my assets"`,
           risk: riskMap.get(row.id)?.risk_score ?? null,
           last_scan: row.last_scan ?? null,
         }));
-        const total = result.data.count ?? assets.length;
-        const rangeStart = assets.length === 0 ? 0 : (page - 1) * per_page + 1;
-        const rangeEnd = (page - 1) * per_page + assets.length;
-        const pagingLine =
-          `Showing ${rangeStart}-${rangeEnd} of ${total}.` +
-          (rangeEnd < total ? ` Pass page=${page + 1} for more.` : "");
+        const paging = buildPaging({
+          total: result.data.count ?? assets.length,
+          page,
+          perPage: per_page,
+          shown: assets.length,
+        });
         return createToolResult({
           success: true,
           message: `${assets.length} asset(s) found`,
-          formatted: `${pagingLine}\n${formatAssetList(assets)}`,
+          formatted: `${paging.line}\n${formatAssetList(assets)}`,
           data: compact,
-          total,
-          page,
-          per_page,
+          total: paging.total,
+          page: paging.page,
+          per_page: paging.per_page,
           info: {
             total_count: result.data.count,
             page,
@@ -925,12 +935,22 @@ Example: "which technologies do my assets use?" outdated_only filters client sid
         cve_count: (row.cve_count as number | undefined) ?? 0,
         score: (row.score as number | undefined) ?? null,
       }));
+      const paging = buildPaging({
+        total: result.data.count ?? rows.length,
+        page,
+        perPage: per_page,
+        shown: compact.length,
+      });
       return createToolResult({
         success: true,
         message: `${compact.length} technologie(s) found`,
+        formatted: `${paging.line}\n${compact.map((row) => `- ${row.vendor ?? "unknown"} / ${row.product ?? "unknown"} (cve_count: ${row.cve_count})`).join("\n") || "No technologies found."}`,
         data: compact,
+        total: paging.total,
+        page: paging.page,
+        per_page: paging.per_page,
         info: {
-          total_count: result.data.count ?? rows.length,
+          total_count: paging.total,
           ...(outdatedOnly ? { note: "outdated_only is filtered client side using cve_count > 0" } : {}),
         },
       });
@@ -960,14 +980,33 @@ Example: "assets running wordpress"`,
         product: (row.product as string | undefined) ?? null,
         version: (row.version as string | undefined) ?? null,
       }));
+      const paging = buildPaging({
+        total: result.data.count ?? rows.length,
+        page,
+        perPage: per_page,
+        shown: compact.length,
+      });
       return createToolResult({
         success: true,
         message:
           compact.length > 0
             ? `${compact.length} asset(s) matched technology "${technology}"`
             : `No assets matched technology "${technology}"`,
+        formatted:
+          `${paging.line}\n` +
+          (compact.length === 0
+            ? "No assets found."
+            : compact
+                .map(
+                  (row) =>
+                    `- ${row.asset ?? "unknown"} (#${row.asset_id ?? "?"}) ${row.vendor ?? ""} ${row.product ?? ""} ${row.version ?? ""}`.trim()
+                )
+                .join("\n")),
         data: compact,
-        info: { total_count: result.data.count ?? rows.length, page, per_page },
+        total: paging.total,
+        page: paging.page,
+        per_page: paging.per_page,
+        info: { total_count: paging.total },
       });
     },
   },
@@ -1004,14 +1043,33 @@ Example: "assets affected by CVE-2024-3094"`,
           (row.published_at as string | undefined) ??
           null,
       }));
+      const paging = buildPaging({
+        total: result.data.count ?? rows.length,
+        page,
+        perPage: per_page,
+        shown: compact.length,
+      });
       return createToolResult({
         success: true,
         message:
           compact.length > 0
             ? `${compact.length} asset(s) matched ${code}`
             : `No assets matched ${code}`,
+        formatted:
+          `${paging.line}\n` +
+          (compact.length === 0
+            ? "No assets found."
+            : compact
+                .map(
+                  (row) =>
+                    `- ${row.asset ?? "unknown"} | ${row.cve ?? code} | base_score: ${row.base_score ?? "n/a"} | published: ${row.published_date ?? "n/a"}`
+                )
+                .join("\n")),
         data: compact,
-        info: { total_count: result.data.count ?? rows.length, page, per_page },
+        total: paging.total,
+        page: paging.page,
+        per_page: paging.per_page,
+        info: { total_count: paging.total },
       });
     },
   },
@@ -1156,9 +1214,22 @@ Example: "which assets are the riskiest?"`,
 
       if (result.success && result.data) {
         const items = result.data.risky_assets || [];
+        const paging = buildPaging({
+          total: result.data.count ?? items.length,
+          page,
+          perPage: per_page,
+          shown: items.length,
+        });
         return createToolResult({
           success: true,
           message: `${items.length} risky asset(s) found`,
+          formatted:
+            `${paging.line}\n` +
+            (items.length === 0
+              ? "No risky assets found."
+              : items
+                  .map((item) => `- ${item.asset} (#${item.asset_id}) risk_score=${item.risk_score}`)
+                  .join("\n")),
           data: {
             risky_assets: items.map((entry) => ({
               ...entry,
@@ -1166,6 +1237,9 @@ Example: "which assets are the riskiest?"`,
             })),
             count: result.data.count,
           },
+          total: paging.total,
+          page: paging.page,
+          per_page: paging.per_page,
           info: {
             risk_score_note: "High score = Secure (100 is best), Low score = Risky",
             dashboard_url: `${APP_ORIGIN}/asset-manager`,
@@ -1531,14 +1605,23 @@ Example: "any critical findings on example.com?"`,
               String((row as { name?: string }).name ?? "").toLowerCase().includes(name.toLowerCase())
             )
           : allReports;
+        const total = name ? reports.length : (result.data.total_count ?? reports.length);
+        const paging = buildPaging({
+          total,
+          page,
+          perPage: per_page,
+          shown: reports.length,
+        });
         return createToolResult({
           success: true,
           message: `${reports.length} vulnerability(ies) found`,
-          formatted: formatVulnerabilityList(reports),
+          formatted: `${paging.line}\n${formatVulnerabilityList(reports)}`,
           data: reports,
+          total: paging.total,
+          page: paging.page,
+          per_page: paging.per_page,
           info: {
             total_count: result.data.total_count,
-            page,
             reports_url: `${APP_ORIGIN}/scan-reports`,
             overview_url: `${APP_ORIGIN}/scan-report-overview`,
           },
@@ -1604,20 +1687,27 @@ Example: "export critical findings as csv"`,
         asset = resolved.asset.name;
       }
 
-      const result = await exportReport(client, {
+      const binary = await exportReportBinary(client, {
         output_type: format,
         ...(asset ? { asset } : {}),
         ...(severity?.length ? { severity } : {}),
       });
-      if (result.success && result.data) {
-        return createToolResult({
-          success: true,
-          message: `Report prepared in ${format.toUpperCase()} format`,
-          data: result.data,
-          info: { reports_url: `${APP_ORIGIN}/scan-reports` },
-        });
+      if (binary.kind === "json") {
+        return toToolError(binary.response);
       }
-      return toToolError(result);
+      const bytes = binary.bytes;
+      const filename = binary.filename || `report.${format}`;
+      const sha256 = createHash("sha256").update(bytes).digest("hex");
+      return {
+        ok: true,
+        message: `Report export prepared: ${filename} (${bytes.length} bytes)`,
+        data: {
+          content_type: binary.contentType,
+          size_bytes: bytes.length,
+          sha256,
+          filename,
+        },
+      };
     },
   },
 
@@ -1754,11 +1844,21 @@ Example: "show my recent scans"`,
               String((row as { asset?: string }).asset ?? "") === assetName
           );
         }
+        const total = assetName ? scans.length : (result.data.total_count ?? scans.length);
+        const paging = buildPaging({
+          total,
+          page,
+          perPage: per_page,
+          shown: scans.length,
+        });
         return createToolResult({
           success: true,
           message: `${scans.length} scan record(s) found`,
-          formatted: formatGroupScanHistory(scans),
+          formatted: `${paging.line}\n${formatGroupScanHistory(scans)}`,
           data: scans,
+          total: paging.total,
+          page: paging.page,
+          per_page: paging.per_page,
           info: {
             status_legend: Object.fromEntries(
               Object.entries(GROUP_SCAN_STATUS_LABELS)
@@ -1850,10 +1950,26 @@ Example: "what tags do I have?"`,
       });
       if (result.success) {
         const tags = result.data?.tags ?? [];
+        const page = (params.page as number) || 1;
+        const per_page = (params.per_page as number) || 20;
+        const paging = buildPaging({
+          total: result.data?.count ?? tags.length,
+          page,
+          perPage: per_page,
+          shown: tags.length,
+        });
         return createToolResult({
           success: true,
           message: `${tags.length} tag(s) found`,
+          formatted:
+            `${paging.line}\n` +
+            (tags.length === 0
+              ? "No tags found."
+              : tags.map((tag) => `- ${tag.name} (#${tag.id ?? "?"})`).join("\n")),
           data: { tags, count: result.data?.count ?? tags.length },
+          total: paging.total,
+          page: paging.page,
+          per_page: paging.per_page,
           info: {
             asset_manager_url: `${APP_ORIGIN}/asset-manager`,
           },
@@ -1899,13 +2015,24 @@ Example: "assets tagged prod"`,
         name: row.asset,
         type: row.asset_type,
       }));
+      const paging = buildPaging({
+        total: assetsResult.data.count ?? compact.length,
+        page,
+        perPage: per_page,
+        shown: compact.length,
+      });
       return createToolResult({
         success: true,
         message: `${compact.length} asset(s) tagged "${exact.name}"`,
+        formatted:
+          `${paging.line}\n` +
+          (compact.length === 0
+            ? "No assets found."
+            : compact.map((row) => `- ${row.name} (#${row.id}) [${row.type}]`).join("\n")),
         data: compact,
-        total: assetsResult.data.count ?? compact.length,
-        page,
-        per_page,
+        total: paging.total,
+        page: paging.page,
+        per_page: paging.per_page,
       });
     },
   },
@@ -2166,13 +2293,30 @@ Example: "when was example.com last reported on?"`,
       const result = await getReportHistory(client, historyParams);
       if (result.success && result.data) {
         const reports = result.data.report ?? [];
+        const page = result.data.page ?? ((historyParams.page as number | undefined) ?? 1);
+        const per_page = result.data.per_page ?? ((historyParams.per_page as number | undefined) ?? 20);
+        const paging = buildPaging({
+          total: result.data.total_count ?? reports.length,
+          page,
+          perPage: per_page,
+          shown: reports.length,
+        });
         return createToolResult({
           success: true,
           message: `${reports.length} report(s) in history`,
+          formatted:
+            `${paging.line}\n` +
+            (reports.length === 0
+              ? "No report history found."
+              : reports
+                  .map((row) => `- ${(row as { name?: string }).name ?? "report"} | ${(row as { asset?: string }).asset ?? "unknown"}`)
+                  .join("\n")),
           data: reports,
+          total: paging.total,
+          page: paging.page,
+          per_page: paging.per_page,
           info: {
             total_count: result.data.total_count,
-            page: result.data.page,
             reports_url: `${APP_ORIGIN}/scan-reports`,
           },
         });
@@ -2410,6 +2554,12 @@ Example: "is port 443 open on example.com?"`,
         last_seen_at: row.last_seen_at,
         seen_count: row.seen_count,
       }));
+      const paging = buildPaging({
+        total: result.data.count ?? compact.length,
+        page: 1,
+        perPage: 100,
+        shown: compact.length,
+      });
       const message =
         port === undefined
           ? `${compact.length} open service(s) found on ${resolved.asset.name}`
@@ -2419,8 +2569,18 @@ Example: "is port 443 open on example.com?"`,
       return createToolResult({
         success: true,
         message,
+        formatted:
+          `${paging.line}\n` +
+          (compact.length === 0
+            ? "No services found."
+            : compact
+                .map((row) => `- ${resolved.asset.name}:${row.port} ${String(row.protocol ?? "unknown")}`)
+                .join("\n")),
         data: compact,
-        info: { total_count: result.data.count ?? compact.length },
+        total: paging.total,
+        page: paging.page,
+        per_page: paging.per_page,
+        info: { total_count: paging.total },
       });
     },
   },
@@ -2459,18 +2619,24 @@ Example: "assets with 22, 80, or 443 open"`,
       const data = [...grouped.values()]
         .map((row) => ({ ...row, ports: row.ports.sort((left, right) => left - right) }))
         .sort((left, right) => left.asset.localeCompare(right.asset));
-      const formatted =
+      const paging = buildPaging({
+        total: result.data.count ?? rows.length,
+        page,
+        perPage: per_page,
+        shown: rows.length,
+      });
+      const rowsText =
         data.length === 0
           ? "No assets found."
           : data.map((row) => `- ${row.asset} (#${row.asset_id}): ${row.ports.join(", ")}`).join("\n");
       return createToolResult({
         success: true,
         message: `${data.length} asset(s) matched the requested port(s)`,
-        formatted,
+        formatted: `${paging.line}\n${rowsText}`,
         data,
-        total: result.data.count ?? rows.length,
-        page,
-        per_page,
+        total: paging.total,
+        page: paging.page,
+        per_page: paging.per_page,
       });
     },
   },

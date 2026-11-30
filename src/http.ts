@@ -103,6 +103,13 @@ export interface S4EClientLike {
     endpoint: string,
     params?: Record<string, unknown>
   ): Promise<{ success: boolean; data?: T; message?: string; error?: string }>;
+  requestBinary?(
+    endpoint: string,
+    body?: Record<string, unknown>
+  ): Promise<
+    | { kind: "binary"; contentType: string; bytes: Uint8Array; filename?: string }
+    | { kind: "json"; response: { success: boolean; data?: unknown; message?: string; error?: string } }
+  >;
 }
 
 interface Session {
