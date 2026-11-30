@@ -53,6 +53,13 @@ export function clientAssetCatalog(client: S4EClient): AssetCatalog {
           }
           break;
         }
+        if ((result.data as { scope?: string } | undefined)?.scope === "restricted_empty") {
+          return {
+            forbidden: true,
+            message: result.message || "This token is restricted and its assets are gone.",
+            assets: [],
+          };
+        }
         const rows = result.data?.asset ?? [];
         for (const row of rows) {
           const ref = toRef(row.id, row.asset, row.asset_type);

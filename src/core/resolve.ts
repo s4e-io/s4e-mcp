@@ -20,7 +20,7 @@ export interface AssetCatalog {
   list(
     limit: number,
     searchText?: string
-  ): Promise<{ forbidden?: boolean; invalidInput?: boolean; assets: AssetRef[] }>;
+  ): Promise<{ forbidden?: boolean; invalidInput?: boolean; message?: string; assets: AssetRef[] }>;
   getById?(id: number): Promise<AssetRef | null | "forbidden" | "invalid_input">;
 }
 
@@ -154,7 +154,7 @@ export async function resolveAsset(
 
   const searched = await catalog.list(MAX_CATALOG, normalizeAssetQuery(trimmed));
   if (searched.forbidden) {
-    return { kind: "forbidden", message: "This token cannot list assets." };
+    return { kind: "forbidden", message: searched.message || "This token cannot list assets." };
   }
   if (searched.invalidInput) {
     return { kind: "invalid_input", message: "The asset query is not valid." };
@@ -164,7 +164,7 @@ export async function resolveAsset(
 
   const listed = await catalog.list(MAX_CATALOG);
   if (listed.forbidden) {
-    return { kind: "forbidden", message: "This token cannot list assets." };
+    return { kind: "forbidden", message: listed.message || "This token cannot list assets." };
   }
   if (listed.invalidInput) {
     return { kind: "invalid_input", message: "The asset query is not valid." };

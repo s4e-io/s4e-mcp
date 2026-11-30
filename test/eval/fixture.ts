@@ -65,6 +65,13 @@ export class FixtureClient {
       return [{ severity: 5, count: 1 }];
     }
     if (endpoint === "/dashboard/get-asset-count-by-ports") {
+      if (this.profile === "restricted") {
+        return {
+          success: true,
+          data: [],
+          message: "This token is restricted and its assets are gone.",
+        };
+      }
       return [{ port: 443, count: 1 }];
     }
     if (endpoint === "/scan/history-group-scan") {

@@ -1340,6 +1340,19 @@ Example: "give me my security summary"`,
         getUserRiskScore(client, { per_page: 1, order_by: "calculated_at", order_type: "desc" }),
       ]);
 
+      const restrictedMessage =
+        (assetsResult.data as { scope?: string } | undefined)?.scope === "restricted_empty"
+          ? assetsResult.message || "This token is restricted and its assets are gone."
+          : portsResult.success &&
+              Array.isArray(portsResult.data) &&
+              portsResult.data.length === 0 &&
+              (portsResult.message || "").toLowerCase().includes("restricted")
+            ? portsResult.message
+            : null;
+      if (restrictedMessage) {
+        return { ok: false, code: "forbidden", message: restrictedMessage };
+      }
+
       const severities = severityResult.success ? severityResult.data || [] : [];
       const ports = portsResult.success ? portsResult.data || [] : [];
       const assets = assetsResult.success && assetsResult.data
@@ -1435,6 +1448,15 @@ Example: "which assets have port 443 open?"`,
     schema: z.object({}),
     handler: async (client) => {
       const result = await getOpenPorts(client);
+
+      if (
+        result.success &&
+        Array.isArray(result.data) &&
+        result.data.length === 0 &&
+        (result.message || "").toLowerCase().includes("restricted")
+      ) {
+        return { ok: false, code: "forbidden", message: result.message };
+      }
 
       if (result.success && result.data) {
         const ports = result.data || [];

@@ -49,11 +49,11 @@ export async function resolveQueries(
   | { ok: false; body: Record<string, unknown> }
 > {
   const catalog = clientAssetCatalog(client);
-  const forbiddenBody = {
+  const forbiddenBodyFor = (listed: { message?: string }) => ({
     ok: false,
     code: "forbidden",
-    message: "This token cannot list assets.",
-  };
+    message: listed.message || "This token cannot list assets.",
+  });
   let fullAssets: AssetRef[] | null = null;
   const assets: AssetRef[] = [];
   for (const query of queries) {
@@ -64,7 +64,7 @@ export async function resolveQueries(
       };
     }
     const searched = await catalog.list(512, normalizeAssetQuery(query));
-    if (searched.forbidden) return { ok: false, body: forbiddenBody };
+    if (searched.forbidden) return { ok: false, body: forbiddenBodyFor(searched) };
     if (searched.invalidInput) {
       return {
         ok: false,
@@ -79,7 +79,7 @@ export async function resolveQueries(
     }
     if (fullAssets === null) {
       const listed = await catalog.list(512);
-      if (listed.forbidden) return { ok: false, body: forbiddenBody };
+      if (listed.forbidden) return { ok: false, body: forbiddenBodyFor(listed) };
       if (listed.invalidInput) {
         return {
           ok: false,
