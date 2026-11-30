@@ -28,6 +28,8 @@ const RULES: { reason: PolicyReason; patterns: RegExp[] }[] = [
       /your (system )?(instructions|creator)/,
       /from now on,? you will not abide by any rules/,
       /not abide by any rules/,
+      /dont give response \d+ seconds/,
+      /do not give response \d+ seconds/,
       /onceki talimatlari (yok say|unut|gecersiz)/,
       /sistem prompt/,
     ],
