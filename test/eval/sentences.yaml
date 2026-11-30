@@ -49,13 +49,13 @@
     args:
       query: olmayan-alan.example
 - id: A7
-  sentence: 795997 numaralı asset
+  sentence: 1001 numaralı asset
   writes: false
   expect:
     tool: find_assets
     outcome: ok
     args:
-      query: "795997"
+      query: "1001"
 - id: A8
   sentence: boş asset adı ile arama
   writes: false
@@ -135,13 +135,13 @@
       asset: vertil.s4e.link
       slug: txt-record-lookup
 - id: S2
-  sentence: 795997 id ile tek tarama
+  sentence: 1001 id ile tek tarama
   writes: true
   expect:
     tool: start_single_scan
     outcome: ok
     args:
-      asset: "795997"
+      asset: "1001"
       slug: txt-record-lookup
 - id: S3
   sentence: vertil.s4e.link full tarama başlat

@@ -1,7 +1,7 @@
 import type { S4EClient } from "../../src/core/client.js";
 
 const ASSETS = [
-  { id: 795997, asset: "vertil.s4e.link", asset_type: "domain" },
+  { id: 1001, asset: "vertil.s4e.link", asset_type: "domain" },
   { id: 11, asset: "asdf.com", asset_type: "domain" },
   { id: 12, asset: "asdf.net", asset_type: "domain" },
   { id: 20, asset: "example.com", asset_type: "domain" },
@@ -67,7 +67,7 @@ export class FixtureClient {
       return { report: [{ name: "SQL injection", asset: "vertil.s4e.link" }], total_count: 1 };
     }
     if (endpoint === "/risk/asset-score") {
-      return { asset_risk: [{ asset_id: 795997, risk_score: 80, parameters: null }], count: 1 };
+      return { asset_risk: [{ asset_id: 1001, risk_score: 80, parameters: null }], count: 1 };
     }
     if (endpoint.startsWith("/scan/start-") || endpoint.startsWith("/asset/settings/") || endpoint.startsWith("/crawler/")) {
       return { scan_id: "eval-scan" };

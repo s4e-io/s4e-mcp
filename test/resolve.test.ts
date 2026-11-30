@@ -6,7 +6,7 @@ function asset(id: number, name: string, type = "domain"): AssetRef {
 }
 
 const catalog: AssetRef[] = [
-  asset(795997, "vertil.s4e.link"),
+  asset(1001, "vertil.s4e.link"),
   asset(11, "asdf.com"),
   asset(12, "asdf.net"),
   asset(20, "Example.COM"),
@@ -15,9 +15,9 @@ const catalog: AssetRef[] = [
 
 describe("matchAssets", () => {
   it("matches a numeric id", () => {
-    expect(matchAssets("795997", catalog)).toEqual({
+    expect(matchAssets("1001", catalog)).toEqual({
       kind: "exact",
-      asset: asset(795997, "vertil.s4e.link"),
+      asset: asset(1001, "vertil.s4e.link"),
     });
   });
 
@@ -47,7 +47,7 @@ describe("matchAssets", () => {
     const result = matchAssets("vertle.s4e.link", catalog);
     expect(result.kind).toBe("similar");
     if (result.kind === "similar") {
-      expect(result.candidates.map((item) => item.id)).toContain(795997);
+      expect(result.candidates.map((item) => item.id)).toContain(1001);
     }
   });
 
@@ -66,10 +66,10 @@ describe("matchAssets", () => {
       asset(3, "harbor.s4e.link"),
       asset(4, "static.s4e.io"),
       asset(5, "api.s4e.io"),
-      asset(795997, "vertil.s4e.link"),
+      asset(1001, "vertil.s4e.link"),
     ];
     const exact = matchAssets("https://www.vertil.s4e.link/", fleet);
-    expect(exact).toEqual({ kind: "exact", asset: asset(795997, "vertil.s4e.link") });
+    expect(exact).toEqual({ kind: "exact", asset: asset(1001, "vertil.s4e.link") });
 
     const typo = matchAssets("vertle.s4e.link", fleet);
     expect(typo.kind).toBe("similar");
@@ -121,6 +121,6 @@ describe("resolveAsset", () => {
         return null;
       },
     };
-    expect(await resolveAsset(source, "795997")).toEqual({ kind: "not_found" });
+    expect(await resolveAsset(source, "1001")).toEqual({ kind: "not_found" });
   });
 });
