@@ -6,7 +6,9 @@
 import { S4EClient } from "../core/client.js";
 import { clientAssetCatalog } from "../core/resolve-client.js";
 import {
+  findExactMatch,
   matchAssets,
+  normalizeAssetQuery,
   type AssetRef,
   type ResolveResult,
 } from "../core/resolve.js";
@@ -46,16 +48,35 @@ export async function resolveQueries(
   | { ok: true; assets: AssetRef[] }
   | { ok: false; body: Record<string, unknown> }
 > {
-  const listed = await clientAssetCatalog(client).list(512);
-  if (listed.forbidden) {
-    return {
-      ok: false,
-      body: { ok: false, code: "forbidden", message: "This token cannot list assets." },
-    };
-  }
+  const catalog = clientAssetCatalog(client);
+  const forbiddenBody = {
+    ok: false,
+    code: "forbidden",
+    message: "This token cannot list assets.",
+  };
+  let fullAssets: AssetRef[] | null = null;
   const assets: AssetRef[] = [];
   for (const query of queries) {
-    const resolved = matchAssets(query, listed.assets);
+    if (!query.trim()) {
+      return {
+        ok: false,
+        body: { ok: false, code: "invalid_input", message: "Asset query is empty." },
+      };
+    }
+    const searched = await catalog.list(512, normalizeAssetQuery(query));
+    if (searched.forbidden) return { ok: false, body: forbiddenBody };
+    const early = findExactMatch(query, searched.assets.slice(0, 512));
+    if (early) {
+      if (early.kind !== "exact") return { ok: false, body: unresolvedBody(early) };
+      assets.push(early.asset);
+      continue;
+    }
+    if (fullAssets === null) {
+      const listed = await catalog.list(512);
+      if (listed.forbidden) return { ok: false, body: forbiddenBody };
+      fullAssets = listed.assets;
+    }
+    const resolved = matchAssets(query, fullAssets);
     if (resolved.kind !== "exact") {
       return { ok: false, body: unresolvedBody(resolved) };
     }

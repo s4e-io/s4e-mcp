@@ -32,11 +32,15 @@ function toRef(id: number, name: string | undefined, type: string | undefined): 
 
 export function clientAssetCatalog(client: S4EClient): AssetCatalog {
   return {
-    async list(limit: number) {
+    async list(limit: number, searchText?: string) {
       const assets: AssetRef[] = [];
       const pageSize = 100;
       for (let page = 1; assets.length < limit && page <= 6; page++) {
-        const result = await listAssets(client, { page, per_page: pageSize });
+        const result = await listAssets(client, {
+          page,
+          per_page: pageSize,
+          ...(searchText ? { search_text: searchText } : {}),
+        });
         if (!result.success) {
           if (isForbidden(result.error || result.message)) {
             return { forbidden: true, assets: [] };

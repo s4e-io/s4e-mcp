@@ -17,7 +17,7 @@ export type ResolveResult =
   | { kind: "forbidden"; message: string };
 
 export interface AssetCatalog {
-  list(limit: number): Promise<{ forbidden?: boolean; assets: AssetRef[] }>;
+  list(limit: number, searchText?: string): Promise<{ forbidden?: boolean; assets: AssetRef[] }>;
   getById?(id: number): Promise<AssetRef | null | "forbidden">;
 }
 
@@ -62,17 +62,9 @@ function candidate(asset: AssetRef): AssetRef {
   return { id: asset.id, name: asset.name, ...(asset.type ? { type: asset.type } : {}) };
 }
 
-export function matchAssets(query: string, assets: AssetRef[]): ResolveResult {
+export function findExactMatch(query: string, assets: AssetRef[]): ResolveResult | null {
   const trimmed = query.trim();
-  if (!trimmed) {
-    return { kind: "invalid_input", message: "Asset query is empty." };
-  }
-
-  if (/^\d+$/.test(trimmed)) {
-    const id = Number(trimmed);
-    const hit = assets.find((asset) => asset.id === id);
-    return hit ? { kind: "exact", asset: candidate(hit) } : { kind: "not_found" };
-  }
+  if (!trimmed) return null;
 
   const exactName = assets.filter((asset) => asset.name === trimmed);
   if (exactName.length === 1) return { kind: "exact", asset: candidate(exactName[0]) };
@@ -93,6 +85,25 @@ export function matchAssets(query: string, assets: AssetRef[]): ResolveResult {
       candidates: normalizedHits.slice(0, MAX_CANDIDATES).map(candidate),
     };
   }
+  return null;
+}
+
+export function matchAssets(query: string, assets: AssetRef[]): ResolveResult {
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return { kind: "invalid_input", message: "Asset query is empty." };
+  }
+
+  if (/^\d+$/.test(trimmed)) {
+    const id = Number(trimmed);
+    const hit = assets.find((asset) => asset.id === id);
+    return hit ? { kind: "exact", asset: candidate(hit) } : { kind: "not_found" };
+  }
+
+  const exact = findExactMatch(trimmed, assets);
+  if (exact) return exact;
+
+  const normalizedQuery = normalizeAssetQuery(trimmed);
 
   const queryHead = hostLabel(trimmed);
   const scored = assets
@@ -134,6 +145,13 @@ export async function resolveAsset(
     if (row) return { kind: "exact", asset: candidate(row) };
     return { kind: "not_found" };
   }
+
+  const searched = await catalog.list(MAX_CATALOG, normalizeAssetQuery(trimmed));
+  if (searched.forbidden) {
+    return { kind: "forbidden", message: "This token cannot list assets." };
+  }
+  const early = findExactMatch(trimmed, searched.assets.slice(0, MAX_CATALOG));
+  if (early) return early;
 
   const listed = await catalog.list(MAX_CATALOG);
   if (listed.forbidden) {
