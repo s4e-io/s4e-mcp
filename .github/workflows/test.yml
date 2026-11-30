@@ -3,7 +3,7 @@ name: test
 on:
   pull_request:
   push:
-    branches: [development, mcp-v2]
+    branches: [development]
 
 jobs:
   unit:
