@@ -306,6 +306,7 @@ Pass either 'asset' (domain — resolved to asset_id) OR 'asset_id' directly to 
       const asset = params.asset as string | undefined;
       const assetId = params.asset_id as number | undefined;
       const result = await startFullScan(client, { asset, assetId });
+      if ("ok" in result) return result;
       const label = asset ?? `asset_id ${assetId}`;
       if (result.success && result.data) {
         const scanId = result.data.scan_id;
@@ -342,6 +343,7 @@ Pass either 'asset' (domain — resolved to asset_id) OR 'asset_id' directly to 
       const asset = params.asset as string | undefined;
       const assetId = params.asset_id as number | undefined;
       const result = await startLightScan(client, { asset, assetId });
+      if ("ok" in result) return result;
       const label = asset ?? `asset_id ${assetId}`;
       if (result.success && result.data) {
         const scanId = result.data.scan_id;
@@ -378,6 +380,7 @@ Pass either domain string in 'asset' (server resolves to asset_id) OR pass 'asse
       const asset = params.asset as string | undefined;
       const assetId = params.asset_id as number | undefined;
       const result = await startCrawlerScan(client, { asset, assetId });
+      if ("ok" in result) return result;
       const label = asset ?? `asset_id ${assetId}`;
       if (result.success && result.data) {
         const scanId = result.data.scan_id;

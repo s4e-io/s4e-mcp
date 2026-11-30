@@ -13,7 +13,8 @@
 
 import { S4EClient } from "../../core/client.js";
 import { clientAssetCatalog } from "../../core/resolve-client.js";
-import { resolveAsset } from "../../core/resolve.js";
+import { resolveAsset, type AssetRef } from "../../core/resolve.js";
+import { unresolvedBody } from "../asset-gate.js";
 import { S4EApiResponse } from "../../core/types.js";
 import {
   GroupScanParams,
@@ -44,28 +45,33 @@ export function buildGroupScanBody(
 /**
  * Resolve a domain or id. A similar match is not selected; the caller must ask.
  */
+export type StructuredError = {
+  ok: false;
+  code: "ambiguous" | "not_found" | "forbidden" | "invalid_input";
+  message: string;
+  candidates?: AssetRef[];
+};
+
+export type GroupScanStartResult = S4EApiResponse<GroupScanResponse> | StructuredError;
+
 async function resolveAssetId(
   client: S4EClient,
   input: { asset?: string; assetId?: number }
-): Promise<{ id: number } | { error: string }> {
+): Promise<{ id: number } | { body: StructuredError }> {
   const query = input.assetId !== undefined ? String(input.assetId) : input.asset;
   if (!query) {
-    return { error: "Either `asset` (domain) or `assetId` is required." };
+    return {
+      body: {
+        ok: false,
+        code: "invalid_input",
+        message: "Either `asset` (domain) or `assetId` is required.",
+      },
+    };
   }
 
   const resolved = await resolveAsset(clientAssetCatalog(client), query);
   if (resolved.kind === "exact") return { id: resolved.asset.id };
-  if (resolved.kind === "similar") {
-    const names = resolved.candidates
-      .map((item) => `${item.name} (${item.id})`)
-      .join(", ");
-    return {
-      error: `ambiguous: ask the user which asset to use. candidates: ${names}`,
-    };
-  }
-  if (resolved.kind === "forbidden") return { error: resolved.message };
-  if (resolved.kind === "invalid_input") return { error: resolved.message };
-  return { error: `not_found: no asset matches "${query}".` };
+  return { body: unresolvedBody(resolved) as StructuredError };
 }
 
 /**
@@ -98,20 +104,13 @@ async function startGroupScanByAsset(
   client: S4EClient,
   slug: ScanSlug,
   category_slugs: string[],
-  input: GroupScanInput,
-  failureLabel: string
-): Promise<S4EApiResponse<GroupScanResponse>> {
+  input: GroupScanInput
+): Promise<GroupScanStartResult> {
   const normalized =
     typeof input === "string" ? { asset: input } : input;
 
   const resolved = await resolveAssetId(client, normalized);
-  if ("error" in resolved) {
-    return {
-      success: false,
-      message: `${failureLabel} could not be started`,
-      error: resolved.error,
-    };
-  }
+  if ("body" in resolved) return resolved.body;
 
   return client.request<GroupScanResponse>(
     "/scan/start-group-scan",
@@ -126,14 +125,8 @@ async function startGroupScanByAsset(
 export async function startFullScan(
   client: S4EClient,
   input: GroupScanInput
-): Promise<S4EApiResponse<GroupScanResponse>> {
-  return startGroupScanByAsset(
-    client,
-    "full-scan",
-    FULL_SCAN_CATEGORIES,
-    input,
-    "Full scan"
-  );
+): Promise<GroupScanStartResult> {
+  return startGroupScanByAsset(client, "full-scan", FULL_SCAN_CATEGORIES, input);
 }
 
 /**
@@ -143,8 +136,8 @@ export async function startFullScan(
 export async function startLightScan(
   client: S4EClient,
   input: GroupScanInput
-): Promise<S4EApiResponse<GroupScanResponse>> {
-  return startGroupScanByAsset(client, "half-scan", [], input, "Light scan");
+): Promise<GroupScanStartResult> {
+  return startGroupScanByAsset(client, "half-scan", [], input);
 }
 
 /**
@@ -154,6 +147,6 @@ export async function startLightScan(
 export async function startCrawlerScan(
   client: S4EClient,
   input: GroupScanInput
-): Promise<S4EApiResponse<GroupScanResponse>> {
-  return startGroupScanByAsset(client, "crawl-only", [], input, "Crawler scan");
+): Promise<GroupScanStartResult> {
+  return startGroupScanByAsset(client, "crawl-only", [], input);
 }
