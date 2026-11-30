@@ -2,16 +2,16 @@ import type { S4EClient } from "../../src/core/client.js";
 import { buildEvalEnv, type EvalEnv } from "./placeholders.js";
 
 const ASSETS = [
-  { id: 1001, asset: "vertil.s4e.link", asset_type: "domain" },
-  { id: 11, asset: "asdf.com", asset_type: "domain" },
-  { id: 12, asset: "asdf.net", asset_type: "domain" },
-  { id: 20, asset: "example.com", asset_type: "domain" },
+  { id: 1001, asset: "alpha.example.test", asset_type: "domain" },
+  { id: 11, asset: "beta.example.test", asset_type: "domain" },
+  { id: 12, asset: "beta.other.test", asset_type: "domain" },
+  { id: 20, asset: "gamma.example.test", asset_type: "domain" },
 ];
 
 export const FIXTURE_EVAL_ENV: EvalEnv = buildEvalEnv({
   asset: ASSETS[0].asset,
   asset_id: ASSETS[0].id,
-  ambiguous: "asdf",
+  ambiguous: "beta",
 });
 
 export interface RecordedCall {
@@ -57,7 +57,7 @@ export class FixtureClient {
     }
     if (endpoint === "/report/list") {
       return {
-        report: [{ name: "SQL injection", asset: "vertil.s4e.link", severity: 5, report_status: 0 }],
+        report: [{ name: "SQL injection", asset: ASSETS[0].asset, severity: 5, report_status: 0 }],
         total_count: 1,
       };
     }
@@ -68,10 +68,10 @@ export class FixtureClient {
       return [{ port: 443, count: 1 }];
     }
     if (endpoint === "/scan/history-group-scan") {
-      return { data: [{ asset: "vertil.s4e.link", scan_type: 1, scan_status: 1, finished_at: 1 }] };
+      return { data: [{ asset: ASSETS[0].asset, scan_type: 1, scan_status: 1, finished_at: 1 }] };
     }
     if (endpoint === "/report/report-history") {
-      return { report: [{ name: "SQL injection", asset: "vertil.s4e.link" }], total_count: 1 };
+      return { report: [{ name: "SQL injection", asset: ASSETS[0].asset }], total_count: 1 };
     }
     if (endpoint === "/risk/asset-score") {
       return { asset_risk: [{ asset_id: 1001, risk_score: 80, parameters: null }], count: 1 };
