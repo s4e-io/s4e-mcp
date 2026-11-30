@@ -109,6 +109,46 @@ Once the server is running (Docker or remote deploy), connect your client using 
 
 Local URL for all clients: **`http://localhost:8787/mcp`** (Docker Compose default host port).
 
+### Connect Claude Desktop or Cursor
+
+- Hosted URL pattern: `https://<your-mcp-host>/mcp`
+- Required request header on every call: `S4E-API-Token: <YOUR_TOKEN>`
+
+Example config block for clients that support Streamable HTTP directly:
+
+```json
+{
+  "type": "http",
+  "url": "https://<your-mcp-host>/mcp",
+  "headers": {
+    "S4E-API-Token": "<YOUR_TOKEN>"
+  }
+}
+```
+
+If your client supports only stdio MCP transports, use an `mcp-remote` bridge:
+
+```json
+{
+  "command": "npx",
+  "args": [
+    "-y",
+    "mcp-remote",
+    "https://<your-mcp-host>/mcp",
+    "--header",
+    "S4E-API-Token: <YOUR_TOKEN>"
+  ]
+}
+```
+
+Local development variant (run MCP on `127.0.0.1` and point it at your API):
+
+```bash
+S4E_API_URL=https://<your-s4e-api-host>/api MCP_HOST=127.0.0.1 MCP_PORT=8787 npm run dev
+```
+
+Then set the client URL to `http://127.0.0.1:8787/mcp`.
+
 ---
 
 ### Cursor
@@ -365,9 +405,9 @@ calling a write tool.
 `npm test` runs the unit tests plus the 260-sentence eval set in fixture mode.
 The sentences in `test/eval/sentences.yaml` use placeholders (`{{asset}}`,
 `{{asset_id}}`, `{{asset_www}}`, `{{asset_upper}}`, `{{asset_typo}}`,
-`{{ambiguous}}`, `{{missing}}`, `{{other_asset}}`, `{{asset_ip}}`, `{{hex}}`,
-`{{list_600}}`, `{{text_5000}}`) that the fixture fills from a synthetic
-catalog, so no real asset name or id is stored in this repo.
+`{{ambiguous}}`, `{{missing}}`, `{{other_asset}}`, `{{asset_ip}}`, `{{tag}}`,
+`{{tag_other}}`, `{{hex}}`, `{{list_600}}`, `{{text_5000}}`) that the fixture
+fills from a synthetic catalog, so no real asset name or id is stored in this repo.
 
 Live mode runs only the read-only sentences against a deployed server and
 never runs a `writes: true` sentence:
@@ -377,8 +417,8 @@ MCP_URL=https://your-mcp-host/mcp MCP_TOKEN=<token> MCP_EVAL_ASSET=<asset-name> 
 ```
 
 `MCP_EVAL_ASSET_IP`, `MCP_EVAL_AMBIGUOUS` (a prefix matching two or more
-assets), and `MCP_TOKEN_RESTRICTED` (for restricted-token sentences) are
-optional;
+assets), `MCP_EVAL_TAG`, `MCP_EVAL_TAG_OTHER`, and `MCP_TOKEN_RESTRICTED`
+(for restricted-token sentences) are optional;
 sentences that need a missing value are reported as `skipped`. Each live run
 writes `test/eval/last-live-run.md` (gitignored) with the result table, the
 matched, mismatched, and skipped counts, the MCP tool count, and the date.
