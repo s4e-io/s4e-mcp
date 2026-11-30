@@ -1614,7 +1614,7 @@ Example: "enable dns-controls for example.com"`,
       asset: z.string().max(2048).optional().describe("Asset name or id"),
       status_list: z.array(
         z.object({
-          category_slug: z.enum(SCAN_CATEGORY_SLUGS),
+          category_slug: z.string().max(2048),
           status: z.boolean(),
         })
       ).max(512).optional().describe("Per-category enable/disable list"),
