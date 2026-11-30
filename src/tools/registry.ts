@@ -221,9 +221,6 @@ function interpretRiskScore(score: number): RiskInterpretation {
   };
 }
 
-const NEEDS_APPROVAL =
-  "Do not call this until the user has approved the exact target and the change.";
-
 // ============================================
 // Tool Definitions
 // ============================================
@@ -232,7 +229,9 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   // ==================== USER TOOLS ====================
   {
     name: "verify_token",
-    description: "Verify if the S4E.io API token is valid",
+    description: `Use when: the user asks whether their S4E API token works.
+Do not use when: they want account data; use get_user_info for that.
+Example: "is my token valid?"`,
     schema: z.object({}),
     handler: async (client) => {
       const result = await verifyToken(client);
@@ -252,7 +251,9 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   },
   {
     name: "get_user_info",
-    description: "Get S4E.io account information",
+    description: `Use when: the user asks which account or user this token belongs to.
+Do not use when: they ask about plan or quota; use get_package_info.
+Example: "which account is this?"`,
     schema: z.object({}),
     handler: async (client) => {
       const result = await getUserInfo(client);
@@ -263,15 +264,9 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   // ==================== HELP TOOLS ====================
   {
     name: "get_help",
-    description: `Get help about S4E.io. Topics: overview, quickstart, asset_guide, troubleshooting, about,
-user:verify_token, user:info, user:api_token, scan:overview, scan:full_scan, scan:light_scan,
-scan:crawler_scan, asset:overview, asset:list_assets, asset:asset_detail, asset:verify_asset,
-asset:add_assets, asset:check_ownership, crawler:overview, crawler:get_settings, crawler:excluded_urls,
-crawler:included_urls, crawler:custom_headers, report:overview, report:get_vulnerabilities,
-report:severity_summary, report:export_report, report:vulnerability_categories, dashboard:overview,
-dashboard:security_summary, dashboard:scan_history, dashboard:open_ports, dashboard:monthly_stats,
-action:overview, action:catalog, action:assign, action:update, action:trigger, action:output, action:history,
-action:delete, action:list_my, service:overview, service:list, service:counts, service:scan_enabled`,
+    description: `Use when: the user needs S4E usage help on a topic.
+Do not use when: they want live account data, findings, or a scan.
+Example: "how do I start a scan?"`,
     schema: z.object({
       topic: z.string().optional().default("overview").describe("Help topic"),
     }),
@@ -283,7 +278,9 @@ action:delete, action:list_my, service:overview, service:list, service:counts, s
   },
   {
     name: "list_help_topics",
-    description: "List all available help topics",
+    description: `Use when: the user wants the list of available help topics.
+Do not use when: they already named a topic; use get_help instead.
+Example: "what help topics are there?"`,
     schema: z.object({}),
     handler: async () => {
       const topicList = listTopics();
@@ -294,10 +291,9 @@ action:delete, action:list_my, service:overview, service:list, service:counts, s
   // ==================== SCAN TOOLS ====================
   {
     name: "start_full_scan",
-    description: `${NEEDS_APPROVAL}
-Start a comprehensive security scan (Full Scan).
-10,000+ vulnerability checks: SQL Injection, XSS, SSRF, CSRF, XXE, DNS, SSL, misconfiguration.
-Pass either 'asset' (domain — resolved to asset_id) OR 'asset_id' directly to skip lookup.`,
+    description: `Use when: the user approved a full scan on one exact asset.
+Do not use when: the name is ambiguous or unapproved; ask the user first.
+Example: "start a full scan on example.com"`,
     schema: z.object({
       asset: z.string().optional().describe("Domain or IP (e.g. example.com). Server resolves to asset_id."),
       asset_id: z.number().optional().describe("Numeric asset id (from list_assets). Skips lookup."),
@@ -331,10 +327,9 @@ Pass either 'asset' (domain — resolved to asset_id) OR 'asset_id' directly to 
   },
   {
     name: "start_light_scan",
-    description: `${NEEDS_APPROVAL}
-Start a quick security scan (Light Scan).
-Basic checks: DNS, SSL/TLS, misconfiguration, network vulnerabilities.
-Pass either 'asset' (domain — resolved to asset_id) OR 'asset_id' directly to skip lookup.`,
+    description: `Use when: the user approved a quick light scan on one exact asset.
+Do not use when: the name is ambiguous or unapproved; ask the user first.
+Example: "run a light scan on example.com"`,
     schema: z.object({
       asset: z.string().optional().describe("Domain or IP (e.g. example.com). Server resolves to asset_id."),
       asset_id: z.number().optional().describe("Numeric asset id (from list_assets). Skips lookup."),
@@ -368,10 +363,9 @@ Pass either 'asset' (domain — resolved to asset_id) OR 'asset_id' directly to 
   },
   {
     name: "start_crawler_scan",
-    description: `${NEEDS_APPROVAL}
-Discover URLs and links (Crawler Scan).
-Does not perform security tests, only maps the site structure.
-Pass either domain string in 'asset' (server resolves to asset_id) OR pass 'asset_id' directly to skip lookup.`,
+    description: `Use when: the user approved URL discovery on one exact asset.
+Do not use when: they want security tests; a crawler only maps URLs.
+Example: "crawl example.com"`,
     schema: z.object({
       asset: z.string().optional().describe("Domain to crawl (e.g. example.com). Server will resolve to asset_id."),
       asset_id: z.number().optional().describe("Numeric asset id (from list_assets). Skips the lookup step — use when you already know it."),
@@ -406,9 +400,9 @@ Pass either domain string in 'asset' (server resolves to asset_id) OR pass 'asse
   },
   {
     name: "check_capability",
-    description: `Check if S4E can perform a specific security check.
-Use this when users ask "Can S4E do this?" or "Can it scan for SQL injection?".
-Examples: "sql injection", "xss", "ssl", "dns", "cve-2021-44228", "log4j", "subdomain", "port scan"`,
+    description: `Use when: the user asks if S4E has a named check, such as SQLi or a CVE.
+Do not use when: it is a product question; this only searches the scan catalog.
+Example: "can S4E scan for SQL injection?"`,
     schema: z.object({
       query: z.string().describe("Security feature to search for (e.g. 'sql injection', 'xss', 'ssl certificate', 'cve')"),
     }),
@@ -526,8 +520,9 @@ Examples: "sql injection", "xss", "ssl", "dns", "cve-2021-44228", "log4j", "subd
   },
   {
     name: "list_scans",
-    description: `List available scan types.
-Categories: dns-controls, ssl-controls, misconfiguration, network-vulnerabilities, web-vulnerabilities, information-scans, product-based-web-vulnerabilities, product-based-network-vulnerabilities, exposed-panels, ai-generated`,
+    description: `Use when: the user wants available scan types or a slug for one check.
+Do not use when: they want to start a scan or test one asset now.
+Example: "list the DNS scans"`,
     schema: z.object({
       query: z.string().optional().describe("Search text (e.g. 'cve', 'sql', 'xss')"),
       category: z.string().optional().describe("Category filter (e.g. 'dns-controls')"),
@@ -575,12 +570,9 @@ Categories: dns-controls, ssl-controls, misconfiguration, network-vulnerabilitie
   },
   {
     name: "start_single_scan",
-    description: `${NEEDS_APPROVAL}
-Start a single vulnerability check (Single Scan).
-Use when the user names one check, such as a TXT lookup or one CVE.
-Do not use for a full or light scan. Find the slug with list_scans.
-The asset name is resolved first. A similar name is not scanned.
-Example: "run txt-record-lookup on vertil.s4e.link".`,
+    description: `Use when: the user approved one named check on one exact asset.
+Do not use when: they want a full, light, or crawler scan.
+Example: "run txt-record-lookup on example.com"`,
     schema: z.object({
       asset: z.string().max(2048).describe("Domain, IP, or asset id"),
       slug: z.string().max(2048).describe("Scan slug (e.g. txt-record-lookup)"),
@@ -625,10 +617,9 @@ Example: "run txt-record-lookup on vertil.s4e.link".`,
   // ==================== ASSET TOOLS ====================
   {
     name: "find_assets",
-    description: `Find an account asset by id or name before using any other asset tool.
-Returns kind=exact, kind=similar, or not_found.
-If kind is similar, ask the user which candidate they mean. Do not pick one yourself.
-Use this for loose names ("asdf"), typos, and names with www or https.`,
+    description: `Use when: an asset name or id is loose, mistyped, or has www or https.
+Do not use when: a similar result must be picked; return candidates and ask.
+Example: "do I have an asset like example.com?"`,
     schema: z.object({
       query: z.string().describe("Asset id, domain, or partial name"),
     }),
@@ -653,9 +644,9 @@ Use this for loose names ("asdf"), typos, and names with www or https.`,
   },
   {
     name: "list_assets",
-    description: `List assets as compact rows: id, name, type, risk, last_scan.
-Use for "what do I have". Use find_assets for a loose name, get_asset_detail for one asset.
-Do not use this when the user named one site.`,
+    description: `Use when: the user asks what assets they have.
+Do not use when: they named one site; use find_assets or get_asset_detail.
+Example: "list my assets"`,
     schema: z.object({
       search: z.string().max(2048).optional().describe("Search text"),
       verified: z.boolean().optional().describe("Only verified assets"),
@@ -717,9 +708,9 @@ Do not use this when the user named one site.`,
   },
   {
     name: "get_asset_detail",
-    description: `Get one asset's detail. Pass a name or id.
-Use after find_assets returned kind=exact. If the name is ambiguous, this returns candidates and does not guess.
-Example: "show vertil.s4e.link".`,
+    description: `Use when: the user wants the detail of one exact asset.
+Do not use when: the name is ambiguous; resolve the candidates first.
+Example: "show details for example.com"`,
     schema: z.object({
       asset: z.string().max(2048).describe("Domain, IP, or asset id"),
     }),
@@ -767,9 +758,9 @@ Example: "show vertil.s4e.link".`,
   },
   {
     name: "get_asset_risk_score",
-    description: `Risk scores for the account, or for the assets you name.
-A filter is optional. Use this for "how risky are we", not for the finding list.
-Example: "risk score for vertil.s4e.link".`,
+    description: `Use when: the user asks current risk scores for the account or named assets.
+Do not use when: they want the finding rows; use get_vulnerabilities.
+Example: "what is the risk score of example.com?"`,
     schema: z.object({
       asset: z.string().max(2048).optional().describe("Single asset name, domain, or id"),
       assets: z.array(z.string().max(2048)).max(50).optional().describe("Asset names"),
@@ -839,7 +830,9 @@ Example: "risk score for vertil.s4e.link".`,
   },
   {
     name: "get_asset_risk_history",
-    description: "Get historical risk scores for assets. Shows how risk score changed over time.",
+    description: `Use when: the user asks how an asset risk score changed over time.
+Do not use when: they only want the current score; use get_asset_risk_score.
+Example: "how has the risk of example.com changed?"`,
     schema: z.object({
       asset: z.string().optional().describe("Single asset name (domain or IP)"),
       assets: z.array(z.string().max(2048)).max(50).optional().describe("Asset names"),
@@ -914,7 +907,9 @@ Example: "risk score for vertil.s4e.link".`,
   },
   {
     name: "add_assets",
-    description: `${NEEDS_APPROVAL} Add new assets. Multiple domains, IPs or CIDRs can be added. Ownership is checked first.`,
+    description: `Use when: the user approved adding domains, IPs, or CIDRs as assets.
+Do not use when: ownership is unclear; check ownership first, then ask.
+Example: "add example.com to my assets"`,
     schema: z.object({
       assets: z.array(z.string().min(1).max(2048)).min(1).max(512).describe("Assets to add"),
       description: z.string().max(300).optional().describe("Asset description"),
@@ -1031,9 +1026,9 @@ Example: "risk score for vertil.s4e.link".`,
   },
   {
     name: "check_asset_ownership",
-    description: `Check whether these names can be added.
-Answers owned by you, owned by another account, or available. Pass an array, not a comma-separated string.
-Example: "can I add example.com?".`,
+    description: `Use when: the user asks whether names can be added or who owns them.
+Do not use when: they want the names added; use add_assets after approval.
+Example: "can I add example.com?"`,
     schema: z.object({
       assets: z.array(z.string().min(1).max(2048)).min(1).max(512).describe("Assets to check"),
     }),
@@ -1059,7 +1054,9 @@ Example: "can I add example.com?".`,
   },
   {
     name: "check_asset_type",
-    description: "Check if assets have valid format/type (domain, IP, CIDR)",
+    description: `Use when: the user wants the format or type of a domain, IP, or CIDR checked.
+Do not use when: they ask about ownership; use check_asset_ownership.
+Example: "is 192.0.2.0/24 a valid asset?"`,
     schema: z.object({
       assets: z.array(z.string().min(1).max(2048)).min(1).max(512).describe("Assets to check"),
     }),
@@ -1097,7 +1094,9 @@ Example: "can I add example.com?".`,
   // ==================== CRAWLER TOOLS ====================
   {
     name: "get_crawler_settings",
-    description: "Get crawler settings. Shows the crawler configuration for a specific asset",
+    description: `Use when: the user wants the crawler configuration of one exact asset.
+Do not use when: they want to change headers or URL lists.
+Example: "show crawler settings for example.com"`,
     schema: z.object({
       asset_id: z.number().optional().describe("Asset id"),
       asset: z.string().max(2048).optional().describe("Asset name or id"),
@@ -1128,7 +1127,9 @@ Example: "can I add example.com?".`,
   },
   {
     name: "add_excluded_urls",
-    description: `${NEEDS_APPROVAL} Exclude URLs from the crawler. Those patterns will not be scanned.`,
+    description: `Use when: the user approved excluding URLs from crawling one exact asset.
+Do not use when: unapproved, or the URLs must be visited; use add_included_urls.
+Example: "exclude /admin from crawling example.com"`,
     schema: z.object({
       asset_id: z.number().optional().describe("Asset id"),
       asset: z.string().max(2048).optional().describe("Asset name or id"),
@@ -1170,7 +1171,9 @@ Example: "can I add example.com?".`,
   },
   {
     name: "add_included_urls",
-    description: `${NEEDS_APPROVAL} Add URLs the crawler must always visit.`,
+    description: `Use when: the user approved URLs the crawler must always visit on one asset.
+Do not use when: unapproved, or the URLs must be skipped; use add_excluded_urls.
+Example: "always crawl https://example.com/eval"`,
     schema: z.object({
       asset_id: z.number().optional().describe("Asset id"),
       asset: z.string().max(2048).optional().describe("Asset name or id"),
@@ -1212,7 +1215,9 @@ Example: "can I add example.com?".`,
   },
   {
     name: "update_crawler_header",
-    description: `${NEEDS_APPROVAL} Update crawler headers, such as Authorization.`,
+    description: `Use when: the user approved a crawler header change on one exact asset.
+Do not use when: unapproved, or they only want to view crawler settings.
+Example: "set the crawler header X-Test on example.com"`,
     schema: z.object({
       asset_id: z.number().optional().describe("Asset id"),
       asset: z.string().max(2048).optional().describe("Asset name or id"),
@@ -1262,10 +1267,9 @@ Example: "can I add example.com?".`,
   // ==================== REPORT TOOLS ====================
   {
     name: "get_vulnerabilities",
-    description: `List findings. Severity is a number array: 1 info, 2 low, 3 medium, 4 high, 5 critical.
-Status is a number array: 0 open, 1 fixed, 4 false positive.
-Use for "is there SQLi on this asset" after the asset is exact. Do not pass severity as a string.
-Example: "critical findings on vertil.s4e.link".`,
+    description: `Use when: the user wants findings on one exact asset; severity is 1 to 5.
+Do not use when: the asset is ambiguous or only counts are wanted.
+Example: "any critical findings on example.com?"`,
     schema: z.object({
       asset: z.string().max(2048).optional().describe("Domain, IP, or asset id"),
       severity: z.array(z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)])).max(5).optional(),
@@ -1317,8 +1321,9 @@ Example: "critical findings on vertil.s4e.link".`,
   },
   {
     name: "get_severity_summary",
-    description: `Counts of findings by severity. Optional asset name or id.
-Use for "how many criticals", not for the finding rows. Example: "severity summary for vertil".`,
+    description: `Use when: the user wants finding counts by severity.
+Do not use when: they want the finding rows; use get_vulnerabilities.
+Example: "how many critical findings do I have?"`,
     schema: z.object({
       asset: z.string().max(2048).optional().describe("Domain, IP, or asset id"),
     }),
@@ -1396,7 +1401,9 @@ Use for "how many criticals", not for the finding rows. Example: "severity summa
   // ==================== DASHBOARD TOOLS ====================
   {
     name: "get_security_summary",
-    description: "Get overall security summary. Includes user risk score, per-asset risk scores, vulnerability severity distribution and open ports",
+    description: `Use when: the user wants an overall summary of risk, severity, and open ports.
+Do not use when: they ask about one asset in detail or its finding rows.
+Example: "give me my security summary"`,
     schema: z.object({}),
     handler: async (client) => {
       const [severityResult, portsResult, assetsResult, riskResult] = await Promise.all([
@@ -1462,7 +1469,9 @@ Use for "how many criticals", not for the finding rows. Example: "severity summa
   },
   {
     name: "get_scan_history",
-    description: "Get scan history. List and status of recent scans",
+    description: `Use when: the user asks about recent scans and their status.
+Do not use when: they want findings or report history for one asset.
+Example: "show my recent scans"`,
     schema: z.object({
       page: z.number().optional().default(1).describe("Page number"),
       per_page: z.number().optional().default(10).describe("Results per page"),
@@ -1497,7 +1506,9 @@ Use for "how many criticals", not for the finding rows. Example: "severity summa
   },
   {
     name: "get_open_ports",
-    description: "Get open ports. Lists open ports across your assets",
+    description: `Use when: the user asks which assets have a port open.
+Do not use when: they want service rows per asset; use list_services.
+Example: "which assets have port 443 open?"`,
     schema: z.object({}),
     handler: async (client) => {
       const result = await getOpenPorts(client);
@@ -1529,7 +1540,9 @@ Use for "how many criticals", not for the finding rows. Example: "severity summa
   // ==================== USER PACKAGE TOOLS ====================
   {
     name: "get_package_info",
-    description: "Get the user's S4E.io subscription / package info — plan tier, scan quota, expiry date, etc. Use to answer 'have I hit my limit?' or 'when does my plan renew?'",
+    description: `Use when: the user asks about plan tier, scan quota, or plan expiry.
+Do not use when: they ask who they are; use get_user_info for that.
+Example: "when does my plan renew?"`,
     schema: z.object({}),
     handler: async (client) => {
       const result = await getPackageInfo(client);
@@ -1554,9 +1567,9 @@ Use for "how many criticals", not for the finding rows. Example: "severity summa
   // ==================== ASSET MANAGEMENT EXTRAS ====================
   {
     name: "list_asset_tags",
-    description: `List tags and how many assets each one has.
-The API returns id, name, colour, and asset_count. It does not return asset ids.
-Example: "what tags do I have?".`,
+    description: `Use when: the user asks what asset tags they have and their counts.
+Do not use when: they want the assets under one tag; list assets instead.
+Example: "what tags do I have?"`,
     schema: z.object({}),
     handler: async (client) => {
       const result = await getTagsWithAssetIds(client);
@@ -1580,9 +1593,9 @@ Example: "what tags do I have?".`,
   },
   {
     name: "update_asset_description",
-    description: `${NEEDS_APPROVAL}
-Update an asset description.
-Pass asset_id, or a name. A similar name is not written.`,
+    description: `Use when: the user approved a description change on one exact asset.
+Do not use when: unapproved, or the name is similar but not exact.
+Example: "set the description of example.com to eval note"`,
     schema: z.object({
       asset_id: z.number().optional().describe("Asset ID (number). Optional when asset is provided."),
       asset: z.string().optional().describe("Asset name/domain/IP. Used to resolve asset_id via get_asset_detail when asset_id is not provided."),
@@ -1623,9 +1636,9 @@ Pass asset_id, or a name. A similar name is not written.`,
   },
   {
     name: "update_asset_scan_categories",
-    description: `${NEEDS_APPROVAL}
-Toggle scan categories on/off for a single asset (continuous-scan configuration).
-status_list is a list of {category_slug, status} entries; status=true enables a category for the asset, false disables.`,
+    description: `Use when: the user approved toggling scan categories on one exact asset.
+Do not use when: unapproved, or they want to start a scan now.
+Example: "enable dns-controls for example.com"`,
     schema: z.object({
       asset_id: z.number().optional().describe("Asset id"),
       asset: z.string().max(2048).optional().describe("Asset name or id"),
@@ -1709,10 +1722,9 @@ status_list is a list of {category_slug, status} entries; status=true enables a 
   // ==================== SCAN INTROSPECTION ====================
   {
     name: "get_scan_activity_logs",
-    description: `Activity log for a group scan (full, light, or crawler).
-The slug is the UUID from start_full_scan, start_light_scan, or start_crawler_scan.
-Do not use this for a single scan. Single scans have no group activity log.
-scan_type is full, light, or crawler and only chooses the result link.`,
+    description: `Use when: the user wants group scan logs; scan_type is full, light, crawler, single.
+Do not use when: the scan is single; single scans have no group activity log.
+Example: "show activity logs for this full scan"`,
     schema: z.object({
       slug: z.string().max(400).describe("Group scan slug"),
       scan_type: z.enum(["full", "light", "crawler", "single"]).optional().describe("full, light, or crawler. single is rejected."),
@@ -1759,9 +1771,9 @@ scan_type is full, light, or crawler and only chooses the result link.`,
   // ==================== REPORT EXTRAS ====================
   {
     name: "get_report_history",
-    description: `Get historical reports for a scan or asset over time.
-Useful for "when was the last scan", "did this finding regress", etc.
-Either pass scan_slug to scope to a specific scan, or asset_id/asset to scope to one asset.`,
+    description: `Use when: the user asks about past reports for one scan or one asset.
+Do not use when: they want current findings; use get_vulnerabilities.
+Example: "when was example.com last reported on?"`,
     schema: z.object({
       scan_slug: z.string().optional(),
       asset_id: z.number().optional(),
@@ -1808,9 +1820,9 @@ Either pass scan_slug to scope to a specific scan, or asset_id/asset to scope to
   // ==================== ACTION TOOLS ====================
   {
     name: "list_actions",
-    description: `Browse the public action automation catalog.
-Use assignment_filter ('all' | 'assigned' | 'available') to narrow results.
-Returned action_uniq_uuid values are what assign_action, trigger_action and delete_action expect.`,
+    description: `Use when: the user wants to browse the public action catalog.
+Do not use when: they want their own assignments; use list_my_actions.
+Example: "list available actions"`,
     schema: z.object({
       search_text: z.string().min(2).max(300).optional().describe("Search text"),
       action_uniq_uuid: z.string().optional().describe("Filter by a specific action's unique identifier"),
@@ -1843,7 +1855,9 @@ Returned action_uniq_uuid values are what assign_action, trigger_action and dele
   },
   {
     name: "list_my_actions",
-    description: "List the token owner's own action assignments. status: 1=active, 2=disabled, 3=pending approval.",
+    description: `Use when: the user wants their own action assignments and statuses.
+Do not use when: they want the public catalog; use list_actions.
+Example: "show my actions"`,
     schema: z.object({
       page: z.number().optional().default(1).describe("Page number"),
       per_page: z.number().optional().default(20).describe("Results per page (max 100)"),
@@ -1875,10 +1889,9 @@ Returned action_uniq_uuid values are what assign_action, trigger_action and dele
   },
   {
     name: "assign_action",
-    description: `${NEEDS_APPROVAL}
-Assign a catalog action to the token owner (find action_uniq_uuid via list_actions).
-Cannot assign the same action twice. Created in a pending-approval state (status=3) — must be
-approved in the S4E dashboard before it can run via trigger_action or automatically via scan_slugs.`,
+    description: `Use when: the user approved assigning a catalog action to themselves.
+Do not use when: unapproved; new assignments stay pending dashboard approval.
+Example: "assign this action to me"`,
     schema: z.object({
       action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the catalog action to assign"),
       custom_parameters: z.record(z.string(), z.unknown()).optional().describe("Optional parameters overriding the action's suggested defaults"),
@@ -1906,10 +1919,9 @@ approved in the S4E dashboard before it can run via trigger_action or automatica
   },
   {
     name: "update_action",
-    description: `${NEEDS_APPROVAL}
-Update an existing action assignment: custom_parameters, interval (minutes) and/or scan_slugs.
-Omitted fields keep their stored value; send at least one. The assignment status does not change.
-Note: custom_parameters replaces the stored object, so send the full object (read it with list_my_actions first).`,
+    description: `Use when: the user approved changing an assignment interval or parameters.
+Do not use when: unapproved, or only the status should change.
+Example: "run this action every 60 minutes"`,
     schema: z.object({
       action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the assigned action to update"),
       custom_parameters: z.record(z.string(), z.unknown()).optional().describe("New custom parameters (replaces the stored ones)"),
@@ -1933,8 +1945,9 @@ Note: custom_parameters replaces the stored object, so send the full object (rea
   },
   {
     name: "get_action_output",
-    description: `Read the result of a single action run by slug (the slug returned by trigger_action).
-status: 0=running, 1=success, 2=error, 3=timeout. Poll while status is 0.`,
+    description: `Use when: the user wants the result of one action run by its slug.
+Do not use when: they want all runs; use list_action_runs instead.
+Example: "show the output of this action run"`,
     schema: z.object({
       slug: z.string().min(3).max(64).describe("Run slug returned by trigger_action"),
     }),
@@ -1957,8 +1970,9 @@ status: 0=running, 1=success, 2=error, 3=timeout. Poll while status is 0.`,
   },
   {
     name: "list_action_runs",
-    description: `List past runs of an assigned action, newest first. total_count is the number of matching runs,
-so use status=1 (success) or status=2 (error) to count successful or failed runs. status: 0=running, 1=success, 2=error, 3=timeout.`,
+    description: `Use when: the user wants past runs of one assigned action, newest first.
+Do not use when: they want one run output; use get_action_output.
+Example: "how many runs of this action failed?"`,
     schema: z.object({
       action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the assigned action"),
       status: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional().describe("Filter by run status"),
@@ -1990,9 +2004,9 @@ so use status=1 (success) or status=2 (error) to count successful or failed runs
   },
   {
     name: "trigger_action",
-    description: `${NEEDS_APPROVAL}
-Manually run (test) an already-assigned, active (status=1) action.
-Returns immediately with a slug. Pending-approval or disabled assignments cannot be triggered.`,
+    description: `Use when: the user approved running an active assigned action now.
+Do not use when: the assignment is pending, disabled, or unapproved.
+Example: "run this action now"`,
     schema: z.object({
       action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the assigned action to run"),
       custom_parameters: z.record(z.string(), z.unknown()).optional().describe("Optional parameters overriding the stored ones for this run only"),
@@ -2015,9 +2029,9 @@ Returns immediately with a slug. Pending-approval or disabled assignments cannot
   },
   {
     name: "delete_action",
-    description: `${NEEDS_APPROVAL}
-Delete (unassign) an action assignment for the token owner.
-Soft delete: the assignment is disabled (status=2) rather than removed, so its run history is preserved.`,
+    description: `Use when: the user approved deleting an action assignment.
+Do not use when: unapproved; deletion only disables and keeps run history.
+Example: "delete this action assignment"`,
     schema: z.object({
       action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the assigned action to delete"),
     }),
@@ -2039,9 +2053,9 @@ Soft delete: the assignment is disabled (status=2) rather than removed, so its r
   // ==================== SERVICE MANAGER TOOLS ====================
   {
     name: "list_services",
-    description: `List services detected on your assets (Service Manager): each item is an asset + port pair with
-its protocol, presence_state (active = still seen, passive = no longer seen), seen/missing counts and
-whether scans run on it (if_scan_enabled). total_count is the number of matching services.`,
+    description: `Use when: the user wants detected services as asset and port rows.
+Do not use when: they only want counts; use count_services_by_port.
+Example: "list active services on port 443"`,
     schema: z.object({
       ports: z.array(z.number().int()).optional().describe("Only these ports"),
       ports_exclude: z.array(z.number().int()).optional().describe("Exclude these ports"),
@@ -2083,8 +2097,9 @@ whether scans run on it (if_scan_enabled). total_count is the number of matching
   },
   {
     name: "count_services_by_port",
-    description: `Number of assets per open port (Top Ports on the Service Manager page). Takes the same filters as list_services.
-Use presence_state="active" for ports that are open now.`,
+    description: `Use when: the user wants how many assets have each open port.
+Do not use when: they want service rows; use list_services instead.
+Example: "which ports are most common?"`,
     schema: z.object({
       presence_state: z.enum(["active", "passive"]).optional().describe("active or passive services"),
       ports: z.array(z.number().int()).optional().describe("Only these ports"),
@@ -2118,8 +2133,9 @@ Use presence_state="active" for ports that are open now.`,
   },
   {
     name: "count_services_by_protocol",
-    description: `Number of services per protocol (Top Services on the Service Manager page). The returned protocol_id
-can be used as a protocol_ids filter in list_services. protocol_name null means the protocol is unknown.`,
+    description: `Use when: the user wants how many services use each protocol.
+Do not use when: they want service rows; use list_services instead.
+Example: "how many HTTPS services do I have?"`,
     schema: z.object({
       presence_state: z.enum(["active", "passive"]).optional().describe("active or passive services"),
       ports: z.array(z.number().int()).optional().describe("Only these ports"),
@@ -2154,10 +2170,9 @@ can be used as a protocol_ids filter in list_services. protocol_name null means 
   },
   {
     name: "set_service_scan_enabled",
-    description: `${NEEDS_APPROVAL}
-Turn security scanning on or off for every service matching the filters (the Scan switch on the Service Manager page).
-At least one filter is required. To change a single service send asset_ids=[id] and ports=[port].
-Requires an API token with write permission. Confirm with the user before changing many services.`,
+    description: `Use when: the user approved turning scanning on or off for matching services.
+Do not use when: unapproved, or no filter is given; at least one is required.
+Example: "enable scanning for port 443 services"`,
     schema: z.object({
       if_scan_enabled: z.boolean().describe("true: scan the services, false: stop scanning them"),
       asset_ids: z.array(z.number().int()).optional().describe("Only these asset ids"),
