@@ -10,6 +10,7 @@ import { createToolResult } from "../core/index.js";
 import { clientAssetCatalog } from "../core/resolve-client.js";
 import { resolveAsset } from "../core/resolve.js";
 import { assetQuery, requireAssetId, requireExactAsset, resolveQueries } from "./asset-gate.js";
+import { toToolError } from "./errors.js";
 import { explainOwnership, ownershipMessage } from "./ownership.js";
 import {
   // User tools
@@ -135,26 +136,6 @@ function buildRiskAnalysis(riskItem?: AssetRiskItem | null) {
   };
 }
 
-function buildScanCategoryStatusHelp() {
-  return {
-    categories: [...SCAN_CATEGORY_SLUGS],
-    status_meaning: {
-      true: "Enables the scan category for the asset",
-      false: "Disables the scan category for the asset",
-    },
-    example_status_list: [
-      {
-        category_slug: "dns-controls",
-        status: true,
-      },
-      {
-        category_slug: "ssl-controls",
-        status: false,
-      },
-    ],
-  };
-}
-
 async function fetchRiskScoresByAssetIds(
   client: S4EClient,
   assetIds: number[]
@@ -242,11 +223,7 @@ Example: "is my token valid?"`,
           user: result.data,
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Token is invalid",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -257,6 +234,7 @@ Example: "which account is this?"`,
     schema: z.object({}),
     handler: async (client) => {
       const result = await getUserInfo(client);
+      if (!result.success) return toToolError(result);
       return createToolResult(result);
     },
   },
@@ -318,11 +296,7 @@ Example: "start a full scan on example.com"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to start full scan",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -354,11 +328,7 @@ Example: "run a light scan on example.com"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to start light scan",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -391,11 +361,7 @@ Example: "crawl example.com"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to start crawler scan",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -503,19 +469,11 @@ Example: "can S4E scan for SQL injection?"`,
         }
       }
 
-      return createToolResult({
-        success: false,
+      return {
+        ok: false,
+        code: "not_found",
         message: `No scan found related to "${query}"`,
-        answer: `❌ This feature is not currently supported or may exist under a different name`,
-        info: {
-          suggestions: [
-            "Try different keywords (e.g. 'injection' instead of 'sql')",
-            "Use the list_scans tool to see all available scans",
-            "Browse categories: dns-controls, ssl-controls, web-vulnerabilities",
-          ],
-          available_categories: categories,
-        },
-      });
+      };
     },
   },
   {
@@ -561,11 +519,7 @@ Example: "list the DNS scans"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve scan list",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -606,11 +560,7 @@ Example: "run txt-record-lookup on example.com"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to start single scan",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
 
@@ -699,11 +649,7 @@ Example: "list my assets"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve asset list",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -749,11 +695,7 @@ Example: "show details for example.com"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve asset detail",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -821,11 +763,7 @@ Example: "what is the risk score of example.com?"`,
         });
       }
 
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve asset risk scores",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -862,11 +800,7 @@ Example: "how has the risk of example.com changed?"`,
       }
 
       if (!asset_ids?.length && assetNames.length === 0 && !tag) {
-        return createToolResult({
-          success: false,
-          message: "At least one filter is required",
-          error: "Provide asset, assets, asset_ids, or tag",
-        });
+        return { ok: false, code: "invalid_input", message: "At least one filter is required" };
       }
 
       const result = await getAssetScoreHistory(client, {
@@ -898,11 +832,7 @@ Example: "how has the risk of example.com changed?"`,
         });
       }
 
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve asset risk history",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -919,22 +849,14 @@ Example: "add example.com to my assets"`,
       const assetList = (params.assets as string[]) ?? [];
 
       if (assetList.length === 0) {
-        return createToolResult({
-          success: false,
-          message: "At least one asset is required",
-          error: "Asset list is empty",
-        });
+        return { ok: false, code: "invalid_input", message: "At least one asset is required" };
       }
 
       // 1. Check ownership first
       const ownershipResult = await checkAssetOwnership(client, { assets: assetList });
 
       if (!ownershipResult.success) {
-        return createToolResult({
-          success: false,
-          message: "Ownership check failed",
-          error: ownershipResult.error || ownershipResult.message,
-        });
+        return toToolError(ownershipResult);
       }
 
       // 2. Analyze ownership results
@@ -963,16 +885,11 @@ Example: "add example.com to my assets"`,
 
       // 3. If no available assets, return error
       if (availableAssets.length === 0) {
-        return createToolResult({
-          success: false,
+        return {
+          ok: false,
+          code: "forbidden",
           message: "No assets could be added - all are already owned by others",
-          data: {
-            unavailable_assets: unavailableAssets,
-          },
-          info: {
-            note: "These assets are already claimed by other users",
-          },
-        });
+        };
       }
 
       // 4. Add available assets
@@ -1017,11 +934,7 @@ Example: "add example.com to my assets"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to add assets",
-        error: addResult.error || addResult.message,
-      });
+      return toToolError(addResult);
     },
   },
   {
@@ -1064,11 +977,7 @@ Example: "is 192.0.2.0/24 a valid asset?"`,
       const assetList = (params.assets as string[]) ?? [];
 
       if (assetList.length === 0) {
-        return createToolResult({
-          success: false,
-          message: "At least one asset is required",
-          error: "Asset list is empty",
-        });
+        return { ok: false, code: "invalid_input", message: "At least one asset is required" };
       }
 
       const result = await checkAssetType(client, { assets: assetList });
@@ -1083,11 +992,7 @@ Example: "is 192.0.2.0/24 a valid asset?"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Type check failed",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
 
@@ -1118,11 +1023,7 @@ Example: "show crawler settings for example.com"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve crawler settings",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -1142,11 +1043,7 @@ Example: "exclude /admin from crawling example.com"`,
       const urlList = (params.urls as string[]) ?? [];
 
       if (urlList.length === 0) {
-        return createToolResult({
-          success: false,
-          message: "At least one URL is required",
-          error: "URL list is empty",
-        });
+        return { ok: false, code: "invalid_input", message: "At least one URL is required" };
       }
 
       const result = await addExcludedUrls(client, { asset_id, urls: urlList });
@@ -1162,11 +1059,7 @@ Example: "exclude /admin from crawling example.com"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to exclude URLs",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -1186,11 +1079,7 @@ Example: "always crawl https://example.com/eval"`,
       const urlList = (params.urls as string[]) ?? [];
 
       if (urlList.length === 0) {
-        return createToolResult({
-          success: false,
-          message: "At least one URL is required",
-          error: "URL list is empty",
-        });
+        return { ok: false, code: "invalid_input", message: "At least one URL is required" };
       }
 
       const result = await addIncludedUrls(client, { asset_id, urls: urlList });
@@ -1206,11 +1095,7 @@ Example: "always crawl https://example.com/eval"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to add URLs",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -1232,11 +1117,7 @@ Example: "set the crawler header X-Test on example.com"`,
       const header_value = params.header_value as string;
 
       if (!header_name || !header_value) {
-        return createToolResult({
-          success: false,
-          message: "Header name and value are required",
-          error: "Missing parameter",
-        });
+        return { ok: false, code: "invalid_input", message: "Header name and value are required" };
       }
 
       const headers: Record<string, string> = {
@@ -1256,11 +1137,7 @@ Example: "set the crawler header X-Test on example.com"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to update header",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
 
@@ -1312,11 +1189,7 @@ Example: "any critical findings on example.com?"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve vulnerability list",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -1353,11 +1226,7 @@ Example: "how many critical findings do I have?"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve severity summary",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   // {
@@ -1497,11 +1366,7 @@ Example: "show my recent scans"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve scan history",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -1529,11 +1394,7 @@ Example: "which assets have port 443 open?"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve open port information",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
 
@@ -1556,11 +1417,7 @@ Example: "when does my plan renew?"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve package info",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
 
@@ -1584,11 +1441,7 @@ Example: "what tags do I have?"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve tag list",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -1627,11 +1480,7 @@ Example: "set the description of example.com to eval note"`,
         });
       }
 
-      return createToolResult({
-        success: false,
-        message: "Failed to update asset description",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -1657,42 +1506,27 @@ Example: "enable dns-controls for example.com"`,
 
       const detailResult = await getAssetDetail(client, { asset_id: assetId });
       if (!detailResult.success || !detailResult.data?.asset) {
-        return createToolResult({
-          success: false,
-          message: "Failed to update scan categories",
+        return toToolError({
+          ...detailResult,
           error: detailResult.error || detailResult.message || "Could not retrieve asset detail",
-          info: {
-            asset_id: assetId,
-          },
         });
       }
 
       const detailAsset = detailResult.data;
       if (!detailAsset.if_premium) {
-        return createToolResult({
-          success: false,
+        return {
+          ok: false,
+          code: "not_verified",
           message: "Advanced Security is not enabled for this asset",
-          error: "Enable Advanced Security for the asset before updating scan categories.",
-          info: {
-            asset_id: assetId,
-            asset: detailAsset.asset,
-            advanced_security_enabled: false,
-            asset_manager_url: `${APP_ORIGIN}/asset-manager`,
-          },
-        });
+        };
       }
 
       if (!statusList || statusList.length === 0) {
-        return createToolResult({
-          success: false,
+        return {
+          ok: false,
+          code: "invalid_input",
           message: "No scan categories provided",
-          info: {
-            asset_id: assetId,
-            asset: detailAsset.asset,
-            advanced_security_enabled: true,
-            ...buildScanCategoryStatusHelp(),
-          },
-        });
+        };
       }
 
       const result = await updateAssetScanCategories(client, {
@@ -1711,11 +1545,7 @@ Example: "enable dns-controls for example.com"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to update scan categories",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
 
@@ -1760,11 +1590,7 @@ Example: "show activity logs for this full scan"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve activity logs",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
 
@@ -1810,11 +1636,7 @@ Example: "when was example.com last reported on?"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve report history",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   // ==================== ACTION TOOLS ====================
@@ -1846,11 +1668,7 @@ Example: "list available actions"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve action catalog",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -1880,11 +1698,7 @@ Example: "show my actions"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve action assignments",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -1910,11 +1724,7 @@ Example: "assign this action to me"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to assign action",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -1936,11 +1746,7 @@ Example: "run this action every 60 minutes"`,
           message: result.message || "Action assignment updated successfully",
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to update action assignment",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -1961,11 +1767,7 @@ Example: "show the output of this action run"`,
           info: { status_legend: ACTION_OUTPUT_STATUS_LABELS },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve action output",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -1995,11 +1797,7 @@ Example: "how many runs of this action failed?"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve action runs",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -2020,11 +1818,7 @@ Example: "run this action now"`,
           data: result.data,
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to trigger action",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -2043,11 +1837,7 @@ Example: "delete this action assignment"`,
           message: result.message || "Action assignment deleted successfully",
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to delete action assignment",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   // ==================== SERVICE MANAGER TOOLS ====================
@@ -2088,11 +1878,7 @@ Example: "list active services on port 443"`,
           },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve services",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -2124,11 +1910,7 @@ Example: "which ports are most common?"`,
           info: { total_count: result.data.count },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve port counts",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -2161,11 +1943,7 @@ Example: "how many HTTPS services do I have?"`,
           info: { total_count: result.data.count },
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to retrieve protocol counts",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
   {
@@ -2184,10 +1962,11 @@ Example: "enable scanning for port 443 services"`,
     handler: async (client, params) => {
       const p = params as unknown as Parameters<typeof setServiceScanEnabled>[1];
       if (!(p.asset_ids?.length || p.ports?.length || p.protocol_ids?.length || p.presence_state || p.tag_ids?.length)) {
-        return createToolResult({
-          success: false,
+        return {
+          ok: false,
+          code: "invalid_input",
           message: "At least one filter is required: asset_ids, ports, protocol_ids, presence_state or tag_ids",
-        });
+        };
       }
       const result = await setServiceScanEnabled(client, p);
       if (result.success && result.data) {
@@ -2197,11 +1976,7 @@ Example: "enable scanning for port 443 services"`,
           data: result.data,
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Failed to update service scanning",
-        error: result.error || result.message,
-      });
+      return toToolError(result);
     },
   },
 ];

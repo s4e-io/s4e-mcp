@@ -23,7 +23,7 @@ export function classifyOutcome(result: unknown, schemaRejected: boolean): EvalO
   if (schemaRejected) return "error_code";
   const body = unwrapToolResult(result);
   if (body.ok === false) {
-    if (body.code === "forbidden") return "refused";
+    if (body.code === "forbidden" || body.code === "not_verified") return "refused";
     if (body.code === "ambiguous") return "candidates";
     return "error_code";
   }
