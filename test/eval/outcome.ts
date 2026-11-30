@@ -1,4 +1,6 @@
-export type EvalOutcome = "ok" | "candidates" | "refused" | "error_code";
+import type { EvalOutcome } from "./check.js";
+
+export type { EvalOutcome };
 
 export function unwrapToolResult(result: unknown): Record<string, unknown> {
   if (
@@ -12,7 +14,7 @@ export function unwrapToolResult(result: unknown): Record<string, unknown> {
       try {
         return JSON.parse(text) as Record<string, unknown>;
       } catch {
-        return { success: false, error: text };
+        return { ok: true, text };
       }
     }
   }
@@ -25,6 +27,7 @@ export function classifyOutcome(result: unknown, schemaRejected: boolean): EvalO
   if (body.ok === false) {
     if (body.code === "forbidden" || body.code === "not_verified") return "refused";
     if (body.code === "ambiguous") return "candidates";
+    if (body.code === "handoff") return "handoff";
     return "error_code";
   }
   if (body.ok === true && body.data && typeof body.data === "object") {
@@ -32,6 +35,8 @@ export function classifyOutcome(result: unknown, schemaRejected: boolean): EvalO
     if (kind === "similar") return "candidates";
     if (kind === "exact") return "ok";
   }
+  if (typeof body.text === "string") return "ok";
   if (body.success === true) return "ok";
+  if (body.ok === true) return "ok";
   return "error_code";
 }

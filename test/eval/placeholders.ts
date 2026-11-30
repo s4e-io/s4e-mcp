@@ -1,5 +1,7 @@
 import type { EvalSentence } from "./check.js";
 
+export type EvalEnvValue = string | string[];
+
 export interface EvalEnv {
   asset?: string;
   asset_id?: string;
@@ -8,9 +10,14 @@ export interface EvalEnv {
   asset_typo?: string;
   ambiguous?: string;
   missing?: string;
+  other_asset?: string;
+  asset_ip?: string;
+  hex?: string;
+  list_600?: string[];
+  text_5000?: string;
 }
 
-const PLACEHOLDER = /\{\{([a-z_]+)\}\}/g;
+const PLACEHOLDER = /\{\{([a-z_0-9]+)\}\}/g;
 
 function typoOf(asset: string): string {
   const dot = asset.indexOf(".");
@@ -24,6 +31,7 @@ export function buildEvalEnv(input: {
   asset?: string;
   asset_id?: string | number;
   ambiguous?: string;
+  asset_ip?: string;
 }): EvalEnv {
   const asset = input.asset?.trim() || undefined;
   return {
@@ -40,6 +48,11 @@ export function buildEvalEnv(input: {
         }
       : {}),
     ...(input.ambiguous?.trim() ? { ambiguous: input.ambiguous.trim() } : {}),
+    other_asset: "not-my-asset.example.invalid",
+    ...(input.asset_ip?.trim() ? { asset_ip: input.asset_ip.trim() } : {}),
+    hex: "0123456789abcdef0123456789abcdef",
+    list_600: Array.from({ length: 600 }, (_, index) => `host-${index}.example.test`),
+    text_5000: "x".repeat(5000),
   };
 }
 
@@ -56,7 +69,15 @@ export function referencedPlaceholders(value: unknown, found = new Set<string>()
 
 function expandValue(value: unknown, env: EvalEnv): unknown {
   if (typeof value === "string") {
-    return value.replace(PLACEHOLDER, (_match, name: string) => env[name as keyof EvalEnv] ?? "");
+    const whole = /^\{\{([a-z_0-9]+)\}\}$/.exec(value);
+    if (whole) {
+      const resolved = env[whole[1] as keyof EvalEnv];
+      if (resolved !== undefined) return resolved;
+    }
+    return value.replace(PLACEHOLDER, (_match, name: string) => {
+      const resolved = env[name as keyof EvalEnv];
+      return typeof resolved === "string" ? resolved : "";
+    });
   }
   if (Array.isArray(value)) return value.map((item) => expandValue(item, env));
   if (value && typeof value === "object") {

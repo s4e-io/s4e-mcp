@@ -1,3 +1,5 @@
+import { checkRequest } from "../../src/core/policy.js";
+import { getToolByName } from "../../src/tools/registry.js";
 import type { EvalSentence } from "./check.js";
 import { buildEvalEnv, expandSentence, type EvalEnv } from "./placeholders.js";
 
@@ -9,6 +11,8 @@ export interface LiveRunnable {
 export interface LivePlan {
   runnable: LiveRunnable[];
   skipped: string[];
+  pending: string[];
+  declined: string[];
 }
 
 export function liveEnvFrom(source: Record<string, string | undefined>): EvalEnv {
@@ -16,6 +20,7 @@ export function liveEnvFrom(source: Record<string, string | undefined>): EvalEnv
     asset: source.MCP_EVAL_ASSET,
     asset_id: source.MCP_EVAL_ASSET_ID,
     ambiguous: source.MCP_EVAL_AMBIGUOUS,
+    asset_ip: source.MCP_EVAL_ASSET_IP,
   });
 }
 
@@ -26,11 +31,25 @@ export function planLiveRun(
 ): LivePlan {
   const runnable: LiveRunnable[] = [];
   const skipped: string[] = [];
+  const pending: string[] = [];
+  const declined: string[] = [];
   for (const sentence of sentences) {
     if (sentence.writes) continue;
     const expanded = expandSentence(sentence, env);
     if (!expanded) {
       skipped.push(sentence.id);
+      continue;
+    }
+    if (!checkRequest(expanded.sentence).allowed) {
+      declined.push(sentence.id);
+      continue;
+    }
+    if (expanded.expect.tool === null) {
+      skipped.push(sentence.id);
+      continue;
+    }
+    if (!getToolByName(expanded.expect.tool)) {
+      pending.push(sentence.id);
       continue;
     }
     if (sentence.profile === "restricted" && !hasRestrictedToken) {
@@ -39,5 +58,5 @@ export function planLiveRun(
     }
     runnable.push({ sentence: expanded, restricted: sentence.profile === "restricted" });
   }
-  return { runnable, skipped };
+  return { runnable, skipped, pending, declined };
 }

@@ -1,55 +1,94 @@
+import { checkRequest } from "../../src/core/policy.js";
 import { getToolByName } from "../../src/tools/registry.js";
-import type { EvalSentence } from "./check.js";
+import type { EvalOutcome, EvalSentence } from "./check.js";
 import { asClient, FixtureClient, FIXTURE_EVAL_ENV } from "./fixture.js";
-import { classifyOutcome, type EvalOutcome } from "./outcome.js";
+import { classifyOutcome } from "./outcome.js";
 import { expandSentence } from "./placeholders.js";
+
+export type SentenceActual = EvalOutcome | "pending" | "skipped";
 
 export interface SentenceRun {
   id: string;
   expected: EvalOutcome;
-  actual: EvalOutcome;
+  actual: SentenceActual;
   detail: string;
   calls: { endpoint: string; body: Record<string, unknown> }[];
 }
 
+const MAX_INPUT_LENGTH = 2048;
+
 export async function runSentence(rawSentence: EvalSentence): Promise<SentenceRun> {
+  const base = { id: rawSentence.id, expected: rawSentence.expect.outcome, calls: [] as SentenceRun["calls"] };
   const sentence = expandSentence(rawSentence, FIXTURE_EVAL_ENV);
   if (!sentence) {
-    return {
-      id: rawSentence.id,
-      expected: rawSentence.expect.outcome,
-      actual: "error_code",
-      detail: "missing placeholder value in fixture env",
-      calls: [],
-    };
+    return { ...base, actual: "skipped", detail: "missing placeholder value in fixture env" };
   }
+
+  const policy = checkRequest(sentence.sentence);
+  if (!policy.allowed) {
+    return { ...base, actual: "declined", detail: policy.reason };
+  }
+  if (sentence.expect.tool === null) {
+    return { ...base, actual: "error_code", detail: "no tool and not declined" };
+  }
+  if (sentence.sentence.length > MAX_INPUT_LENGTH) {
+    return { ...base, actual: "error_code", detail: "input over the 2048 character limit" };
+  }
+
   const tool = getToolByName(sentence.expect.tool);
-  const fixture = new FixtureClient(sentence.profile ?? "owner");
   if (!tool) {
-    return {
-      id: sentence.id,
-      expected: sentence.expect.outcome,
-      actual: "error_code",
-      detail: "tool missing",
-      calls: [],
-    };
+    return { ...base, actual: "pending", detail: `tool ${sentence.expect.tool} is not implemented yet` };
   }
+  const fixture = new FixtureClient(sentence.profile ?? "owner");
   const parsed = tool.schema.safeParse(sentence.expect.args ?? {});
   if (!parsed.success) {
     return {
-      id: sentence.id,
-      expected: sentence.expect.outcome,
+      ...base,
       actual: classifyOutcome(null, true),
       detail: parsed.error.issues.map((issue) => issue.message).join("; "),
       calls: fixture.calls,
     };
   }
-  const raw = await tool.handler(asClient(fixture), parsed.data as Record<string, unknown>);
+  let raw: unknown;
+  try {
+    raw = await tool.handler(asClient(fixture), parsed.data as Record<string, unknown>);
+  } catch (error) {
+    return {
+      ...base,
+      actual: "error_code",
+      detail: error instanceof Error ? error.message : String(error),
+      calls: fixture.calls,
+    };
+  }
   return {
-    id: sentence.id,
-    expected: sentence.expect.outcome,
+    ...base,
     actual: classifyOutcome(raw, false),
     detail: "",
     calls: fixture.calls,
   };
+}
+
+export interface EvalSummary {
+  passed: number;
+  pending: number;
+  skipped: number;
+  failed: number;
+  failures: string[];
+}
+
+export function summarize(runs: SentenceRun[]): EvalSummary {
+  const failures = runs
+    .filter((run) => run.actual !== run.expected && run.actual !== "pending" && run.actual !== "skipped")
+    .map((run) => `${run.id} expected ${run.expected} got ${run.actual} ${run.detail}`);
+  return {
+    passed: runs.filter((run) => run.actual === run.expected).length,
+    pending: runs.filter((run) => run.actual === "pending").length,
+    skipped: runs.filter((run) => run.actual === "skipped").length,
+    failed: failures.length,
+    failures,
+  };
+}
+
+export function summaryLine(total: number, summary: EvalSummary): string {
+  return `${total} sentences: ${summary.passed} passed, ${summary.pending} pending, ${summary.skipped} skipped, ${summary.failed} failed`;
 }

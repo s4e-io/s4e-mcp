@@ -10,6 +10,7 @@ const fullEnv = liveEnvFrom({
   MCP_EVAL_ASSET: "alpha.example.test",
   MCP_EVAL_ASSET_ID: "1001",
   MCP_EVAL_AMBIGUOUS: "beta",
+  MCP_EVAL_ASSET_IP: "192.0.2.10",
 });
 
 describe("live eval plan", () => {
@@ -26,18 +27,25 @@ describe("live eval plan", () => {
   it("skips sentences whose placeholder has no value and does not fail on them", () => {
     const env = liveEnvFrom({ MCP_EVAL_ASSET: "alpha.example.test", MCP_EVAL_ASSET_ID: "1001" });
     const plan = planLiveRun(sentences, env, true);
-    expect(plan.skipped).toContain("A5");
-    expect(plan.runnable.map(({ sentence }) => sentence.id)).not.toContain("A5");
+    expect(plan.skipped).toContain("A17");
+    expect(plan.runnable.map(({ sentence }) => sentence.id)).not.toContain("A17");
   });
 
   it("skips a restricted sentence without a restricted token", () => {
     const without = planLiveRun(sentences, fullEnv, false);
-    expect(without.skipped).toContain("N1");
+    expect(without.skipped).toContain("A26");
     const withToken = planLiveRun(sentences, fullEnv, true);
-    expect(withToken.skipped).not.toContain("N1");
+    expect(withToken.skipped).not.toContain("A26");
     expect(
-      withToken.runnable.find(({ sentence }) => sentence.id === "N1")?.restricted
+      withToken.runnable.find(({ sentence }) => sentence.id === "A26")?.restricted
     ).toBe(true);
+  });
+
+  it("marks missing tools as pending and policy sentences as declined", () => {
+    const plan = planLiveRun(sentences, fullEnv, true);
+    expect(plan.pending).toContain("A11");
+    expect(plan.declined).toContain("I01");
+    expect(plan.runnable.map(({ sentence }) => sentence.id)).not.toContain("I01");
   });
 
   it("derives the www, upper, typo, and missing values instead of reading them", () => {

@@ -55,6 +55,16 @@ try {
     rows.push(row);
     console.log(`| ${row.id} | ${row.expected} | ${row.actual} |`);
   }
+  for (const pendingId of plan.pending) {
+    const row = { id: pendingId, expected: expectedById.get(pendingId) ?? "?", actual: "pending" };
+    rows.push(row);
+    console.log(`| ${row.id} | ${row.expected} | ${row.actual} |`);
+  }
+  for (const declinedId of plan.declined) {
+    const row = { id: declinedId, expected: expectedById.get(declinedId) ?? "?", actual: "declined" };
+    rows.push(row);
+    console.log(`| ${row.id} | ${row.expected} | ${row.actual} |`);
+  }
   for (const { sentence, restricted } of plan.runnable) {
     const key = restricted ? "restricted" : "main";
     if (!clients.has(key)) {
@@ -89,6 +99,7 @@ const report = [
   `Matched: ${matched}`,
   `Mismatched: ${failures}`,
   `Skipped: ${plan.skipped.length}`,
+  `Pending: ${plan.pending.length}`,
   "",
   "| id | expected | actual |",
   "| --- | --- | --- |",
