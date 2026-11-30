@@ -112,7 +112,7 @@ export async function getCrawlerHistory(
 export async function getOpenPorts(
   client: S4EClient
 ): Promise<S4EApiResponse<OpenPort[]>> {
-  return client.request<OpenPort[]>("/dashboard/get-open-ports", {});
+  return client.request<OpenPort[]>("/dashboard/get-asset-count-by-ports", {});
 }
 
 /**
@@ -234,17 +234,18 @@ export function formatGroupScanHistory(scans: ScanHistoryItem[]): string {
  * Format open ports
  */
 export function formatOpenPorts(ports: OpenPort[]): string {
-  if (!ports || ports.length === 0) {
+  const rows = (ports || []).filter((row) => typeof row.port === "number");
+  if (rows.length === 0) {
     return "No open ports found.";
   }
 
-  const lines = ports
+  const lines = rows
     .sort((a, b) => b.count - a.count)
     .slice(0, 10)
-    .map((p, i) => {
-      const service = p.service || getCommonService(p.port);
-      const riskIcon = getPortRiskIcon(p.port);
-      return `${i + 1}. ${riskIcon} Port ${p.port} (${service}): ${p.count} asset(s)`;
+    .map((row, index) => {
+      const service = row.service || getCommonService(row.port);
+      const riskIcon = getPortRiskIcon(row.port);
+      return `${index + 1}. ${riskIcon} Port ${row.port} (${service}): ${row.count} asset(s)`;
     });
 
   return `Most Common Open Ports:\n\n${lines.join("\n")}`;
@@ -271,8 +272,9 @@ export function formatSecuritySummary(
     });
 
   const topPorts = openPorts
+    .filter((row) => typeof row.port === "number")
     .slice(0, 5)
-    .map((p) => `  - Port ${p.port}: ${p.count} asset(s)`)
+    .map((row) => `  - Port ${row.port}: ${row.count} asset(s)`)
     .join("\n");
 
   let riskSection = "";
@@ -305,10 +307,12 @@ ${assetLines}`;
     }
   }
 
+  const shownAssets = totalAssets > 0 ? totalAssets : (assetRiskDetails?.length ?? 0);
+
   return `=== Security Summary ===
 ${riskSection}
 
-Total Assets: ${totalAssets}
+Total Assets: ${shownAssets}
 Total Vulnerabilities: ${total}
 
 Severity Distribution:

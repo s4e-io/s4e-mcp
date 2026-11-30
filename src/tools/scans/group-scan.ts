@@ -4,78 +4,68 @@
  *
  * All three scan types use the same /scan/start-group-scan body shape that the
  * working browser extension uses:
- *   { slug: <scan-type>, category_slugs: [...], assets: [{id, port:null, protocol_id:null}] }
+ *   { slug, assets: [{id, port:null, protocol_id:null}], category_slugs only for full-scan }
+ * half-scan and crawl-only must not send category_slugs.
  *
  * The MCP tool surface accepts either an asset domain string (which we resolve
  * to asset_id at runtime) or a direct asset_id (skip lookup).
  */
 
 import { S4EClient } from "../../core/client.js";
+import { clientAssetCatalog } from "../../core/resolve-client.js";
+import { resolveAsset } from "../../core/resolve.js";
 import { S4EApiResponse } from "../../core/types.js";
-import { AssetListResponse, AssetDetailResponse } from "../assets/types.js";
 import {
   GroupScanParams,
   GroupScanResponse,
   ScanSlug,
-  ScanCategory,
   FULL_SCAN_CATEGORIES,
-  LIGHT_SCAN_CATEGORIES,
 } from "./types.js";
 
 export type GroupScanInput =
   | string
   | { asset?: string; assetId?: number };
 
+export function buildGroupScanBody(
+  slug: string,
+  assetId: number,
+  categorySlugs: string[]
+): Record<string, unknown> {
+  const omitCategories = slug === "half-scan" || slug === "crawl-only";
+  return {
+    slug,
+    ...(omitCategories || categorySlugs.length === 0
+      ? {}
+      : { category_slugs: categorySlugs }),
+    assets: [{ id: assetId, port: null, protocol_id: null }],
+  };
+}
+
 /**
- * Resolve a domain string to a numeric asset_id.
- * Tries: asset/info/detail → asset/info/list (asset filter) → asset/info/list (search_text).
+ * Resolve a domain or id. A similar match is not selected; the caller must ask.
  */
 async function resolveAssetId(
   client: S4EClient,
   input: { asset?: string; assetId?: number }
 ): Promise<{ id: number } | { error: string }> {
-  if (input.assetId) return { id: input.assetId };
-  if (!input.asset) {
+  const query = input.assetId !== undefined ? String(input.assetId) : input.asset;
+  if (!query) {
     return { error: "Either `asset` (domain) or `assetId` is required." };
   }
 
-  const asset = input.asset;
-
-  const detail = await client.request<AssetDetailResponse>(
-    "/asset/info/detail",
-    { asset }
-  );
-  if (detail.success && detail.data?.id) {
-    return { id: detail.data.id };
+  const resolved = await resolveAsset(clientAssetCatalog(client), query);
+  if (resolved.kind === "exact") return { id: resolved.asset.id };
+  if (resolved.kind === "similar") {
+    const names = resolved.candidates
+      .map((item) => `${item.name} (${item.id})`)
+      .join(", ");
+    return {
+      error: `ambiguous: ask the user which asset to use. candidates: ${names}`,
+    };
   }
-
-  const exact = await client.request<AssetListResponse>(
-    "/asset/info/list",
-    { asset, per_page: 5, page: 1 }
-  );
-  if (exact.success && exact.data?.asset?.length) {
-    const m =
-      exact.data.asset.find((a) => a.asset === asset) ?? exact.data.asset[0];
-    if (m?.id) return { id: m.id };
-  }
-
-  const fuzzy = await client.request<AssetListResponse>(
-    "/asset/info/list",
-    { search_text: asset, per_page: 20, page: 1 }
-  );
-  if (fuzzy.success && fuzzy.data?.asset?.length) {
-    const m =
-      fuzzy.data.asset.find((a) => a.asset === asset) ??
-      fuzzy.data.asset.find((a) => a.asset?.includes(asset)) ??
-      fuzzy.data.asset[0];
-    if (m?.id) return { id: m.id };
-  }
-
-  return {
-    error:
-      `Asset not found by lookup: "${asset}". ` +
-      "Either pass assetId directly, or use list_assets to find the numeric id and retry.",
-  };
+  if (resolved.kind === "forbidden") return { error: resolved.message };
+  if (resolved.kind === "invalid_input") return { error: resolved.message };
+  return { error: `not_found: no asset matches "${query}".` };
 }
 
 /**
@@ -123,17 +113,10 @@ async function startGroupScanByAsset(
     };
   }
 
-  return client.request<GroupScanResponse>("/scan/start-group-scan", {
-    slug,
-    category_slugs,
-    assets: [
-      {
-        id: resolved.id,
-        port: null,
-        protocol_id: null,
-      },
-    ],
-  });
+  return client.request<GroupScanResponse>(
+    "/scan/start-group-scan",
+    buildGroupScanBody(slug, resolved.id, category_slugs)
+  );
 }
 
 /**
@@ -161,13 +144,7 @@ export async function startLightScan(
   client: S4EClient,
   input: GroupScanInput
 ): Promise<S4EApiResponse<GroupScanResponse>> {
-  return startGroupScanByAsset(
-    client,
-    "half-scan",
-    LIGHT_SCAN_CATEGORIES,
-    input,
-    "Light scan"
-  );
+  return startGroupScanByAsset(client, "half-scan", [], input, "Light scan");
 }
 
 /**
@@ -178,11 +155,5 @@ export async function startCrawlerScan(
   client: S4EClient,
   input: GroupScanInput
 ): Promise<S4EApiResponse<GroupScanResponse>> {
-  return startGroupScanByAsset(
-    client,
-    "crawl-only",
-    ["ssl-controls"],
-    input,
-    "Crawler scan"
-  );
+  return startGroupScanByAsset(client, "crawl-only", [], input, "Crawler scan");
 }

@@ -17,6 +17,7 @@ import {
   CheckAssetTypeParams,
   CheckAssetTypeResponse,
   AssetTagItem,
+  AssetTagListResponse,
   UpdateScanCategoriesParams,
   UpdateAssetDescriptionParams,
   ASSET_DESCRIPTION_MIN_LENGTH,
@@ -176,10 +177,10 @@ export async function checkAssetType(
  */
 export async function getTagsWithAssetIds(
   client: S4EClient
-): Promise<S4EApiResponse<AssetTagItem[]>> {
-  return client.request<AssetTagItem[]>(
-    "/asset/tags/list-with-asset-ids",
-    {}
+): Promise<S4EApiResponse<AssetTagListResponse>> {
+  return client.request<AssetTagListResponse>(
+    "/asset/tags/list",
+    { page: 1, per_page: 100, order_by: "name", order_type: "asc" }
   );
 }
 

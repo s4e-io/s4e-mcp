@@ -7,6 +7,10 @@ import { z } from "zod";
 import { S4EClient } from "../core/client.js";
 import { APP_ORIGIN } from "../core/config.js";
 import { createToolResult } from "../core/index.js";
+import { clientAssetCatalog } from "../core/resolve-client.js";
+import { resolveAsset } from "../core/resolve.js";
+import { assetQuery, requireAssetId, requireExactAsset, resolveQueries } from "./asset-gate.js";
+import { explainOwnership, ownershipMessage } from "./ownership.js";
 import {
   // User tools
   verifyToken,
@@ -217,6 +221,9 @@ function interpretRiskScore(score: number): RiskInterpretation {
   };
 }
 
+const NEEDS_APPROVAL =
+  "Do not call this until the user has approved the exact target and the change.";
+
 // ============================================
 // Tool Definitions
 // ============================================
@@ -287,7 +294,8 @@ action:delete, action:list_my, service:overview, service:list, service:counts, s
   // ==================== SCAN TOOLS ====================
   {
     name: "start_full_scan",
-    description: `Start a comprehensive security scan (Full Scan).
+    description: `${NEEDS_APPROVAL}
+Start a comprehensive security scan (Full Scan).
 10,000+ vulnerability checks: SQL Injection, XSS, SSRF, CSRF, XXE, DNS, SSL, misconfiguration.
 Pass either 'asset' (domain — resolved to asset_id) OR 'asset_id' directly to skip lookup.`,
     schema: z.object({
@@ -322,7 +330,8 @@ Pass either 'asset' (domain — resolved to asset_id) OR 'asset_id' directly to 
   },
   {
     name: "start_light_scan",
-    description: `Start a quick security scan (Light Scan).
+    description: `${NEEDS_APPROVAL}
+Start a quick security scan (Light Scan).
 Basic checks: DNS, SSL/TLS, misconfiguration, network vulnerabilities.
 Pass either 'asset' (domain — resolved to asset_id) OR 'asset_id' directly to skip lookup.`,
     schema: z.object({
@@ -357,7 +366,8 @@ Pass either 'asset' (domain — resolved to asset_id) OR 'asset_id' directly to 
   },
   {
     name: "start_crawler_scan",
-    description: `Discover URLs and links (Crawler Scan).
+    description: `${NEEDS_APPROVAL}
+Discover URLs and links (Crawler Scan).
 Does not perform security tests, only maps the site structure.
 Pass either domain string in 'asset' (server resolves to asset_id) OR pass 'asset_id' directly to skip lookup.`,
     schema: z.object({
@@ -562,18 +572,23 @@ Categories: dns-controls, ssl-controls, misconfiguration, network-vulnerabilitie
   },
   {
     name: "start_single_scan",
-    description: `Start a single vulnerability check (Single Scan).
-Runs a specific security check. Find the slug using list_scans.
-Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
+    description: `${NEEDS_APPROVAL}
+Start a single vulnerability check (Single Scan).
+Use when the user names one check, such as a TXT lookup or one CVE.
+Do not use for a full or light scan. Find the slug with list_scans.
+The asset name is resolved first. A similar name is not scanned.
+Example: "run txt-record-lookup on vertil.s4e.link".`,
     schema: z.object({
-      asset: z.string().describe("Domain or IP to scan (e.g. example.com)"),
-      slug: z.string().describe("Scan slug (e.g. txt-record-lookup, ssl-certificate-check)"),
-      port: z.number().optional().describe("Port number (optional)"),
+      asset: z.string().max(2048).describe("Domain, IP, or asset id"),
+      slug: z.string().max(2048).describe("Scan slug (e.g. txt-record-lookup)"),
+      port: z.number().int().min(1).max(65535).optional().describe("Port number (optional)"),
     }),
     handler: async (client, params) => {
-      const asset = params.asset as string;
       const slug = params.slug as string;
       const port = params.port as number | undefined;
+      const resolved = await requireExactAsset(client, String(params.asset ?? ""));
+      if (!resolved.ok) return resolved.body;
+      const asset = resolved.asset.name;
 
       const result = await startSingleScan(client, {
         asset,
@@ -606,13 +621,43 @@ Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
 
   // ==================== ASSET TOOLS ====================
   {
-    name: "list_assets",
-    description: "Get asset list. Lists domains, IPs and other digital assets in your account",
+    name: "find_assets",
+    description: `Find an account asset by id or name before using any other asset tool.
+Returns kind=exact, kind=similar, or not_found.
+If kind is similar, ask the user which candidate they mean. Do not pick one yourself.
+Use this for loose names ("asdf"), typos, and names with www or https.`,
     schema: z.object({
-      search: z.string().optional().describe("Search text"),
+      query: z.string().describe("Asset id, domain, or partial name"),
+    }),
+    handler: async (client, params) => {
+      const query = typeof params.query === "string" ? params.query : "";
+      const resolved = await resolveAsset(clientAssetCatalog(client), query);
+      if (resolved.kind === "exact" || resolved.kind === "similar") {
+        return { ok: true, data: resolved };
+      }
+      if (resolved.kind === "not_found") {
+        return {
+          ok: false,
+          code: "not_found",
+          message: `No asset matches "${query}".`,
+        };
+      }
+      if (resolved.kind === "forbidden") {
+        return { ok: false, code: "forbidden", message: resolved.message };
+      }
+      return { ok: false, code: "invalid_input", message: resolved.message };
+    },
+  },
+  {
+    name: "list_assets",
+    description: `List assets as compact rows: id, name, type, risk, last_scan.
+Use for "what do I have". Use find_assets for a loose name, get_asset_detail for one asset.
+Do not use this when the user named one site.`,
+    schema: z.object({
+      search: z.string().max(2048).optional().describe("Search text"),
       verified: z.boolean().optional().describe("Only verified assets"),
-      page: z.number().optional().default(1).describe("Page number"),
-      per_page: z.number().optional().default(20).describe("Results per page"),
+      page: z.number().int().min(1).max(100).optional().default(1).describe("Page number"),
+      per_page: z.number().int().min(1).max(100).optional().default(20).describe("Results per page"),
     }),
     handler: async (client, params) => {
       const search = params.search as string | undefined;
@@ -631,20 +676,18 @@ Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
         const assets = result.data.asset || [];
         const assetIds = assets.map((a: { id: number }) => a.id);
         const riskMap = await fetchRiskScoresByAssetIds(client, assetIds);
-        const assetsWithRisk = assets.map((a: { id: number; [key: string]: unknown }) => {
-          const riskItem = riskMap.get(a.id);
-          const riskAnalysis = buildRiskAnalysis(riskItem);
-          return {
-            ...a,
-            risk_score: riskItem?.risk_score ?? null,
-            risk_interpretation: riskAnalysis.interpretation,
-          };
-        });
+        const compact = assets.map((row: { id: number; asset?: string; asset_type?: string; last_scan?: unknown }) => ({
+          id: row.id,
+          name: row.asset ?? null,
+          type: row.asset_type ?? null,
+          risk: riskMap.get(row.id)?.risk_score ?? null,
+          last_scan: row.last_scan ?? null,
+        }));
         return createToolResult({
           success: true,
           message: `${assets.length} asset(s) found`,
           formatted: formatAssetList(assets),
-          data: assetsWithRisk,
+          data: compact,
           info: {
             total_count: result.data.count,
             page,
@@ -663,14 +706,18 @@ Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
   },
   {
     name: "get_asset_detail",
-    description: "Get details of a specific asset",
+    description: `Get one asset's detail. Pass a name or id.
+Use after find_assets returned kind=exact. If the name is ambiguous, this returns candidates and does not guess.
+Example: "show vertil.s4e.link".`,
     schema: z.object({
-      asset: z.string().describe("Domain or IP address (e.g. example.com)"),
+      asset: z.string().max(2048).describe("Domain, IP, or asset id"),
     }),
     handler: async (client, params) => {
-      const asset = params.asset as string;
+      const resolved = await requireExactAsset(client, String(params.asset ?? ""));
+      if (!resolved.ok) return resolved.body;
+      const asset = resolved.asset.name;
       const [result, riskResult] = await Promise.all([
-        getAssetDetail(client, { asset }),
+        getAssetDetail(client, { asset_id: resolved.asset.id }),
         getAssetRiskScoreV2(client, {
           assets: [asset],
           page: 1,
@@ -709,21 +756,23 @@ Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
   },
   {
     name: "get_asset_risk_score",
-    description: "Get detailed risk scores for assets (V2). Includes severity counts and risk parameters.",
+    description: `Risk scores for the account, or for the assets you name.
+A filter is optional. Use this for "how risky are we", not for the finding list.
+Example: "risk score for vertil.s4e.link".`,
     schema: z.object({
-      asset: z.string().optional().describe("Single asset name (domain or IP)"),
-      assets: z.string().optional().describe("Comma-separated asset names"),
-      asset_ids: z.array(z.number()).optional().describe("Asset IDs to filter"),
-      tag: z.string().optional().describe("Tag to filter assets"),
-      page: z.number().optional().default(1).describe("Page number"),
-      per_page: z.number().optional().default(20).describe("Results per page"),
+      asset: z.string().max(2048).optional().describe("Single asset name, domain, or id"),
+      assets: z.array(z.string().max(2048)).max(50).optional().describe("Asset names"),
+      asset_ids: z.array(z.number()).max(50).optional().describe("Asset IDs to filter"),
+      tag: z.string().max(2048).optional().describe("Tag to filter assets"),
+      page: z.number().int().min(1).max(100).optional().default(1).describe("Page number"),
+      per_page: z.number().int().min(1).max(100).optional().default(20).describe("Results per page"),
       order_by: z.enum(["calculated_at", "asset_id", "risk_score"]).optional().default("calculated_at"),
       order_type: z.enum(["asc", "desc"]).optional().default("desc"),
       if_unique: z.boolean().optional().describe("Return only the latest score per asset"),
     }),
     handler: async (client, params) => {
       const asset = params.asset as string | undefined;
-      const assetsStr = params.assets as string | undefined;
+      const assetList = params.assets as string[] | undefined;
       const asset_ids = params.asset_ids as number[] | undefined;
       const tag = params.tag as string | undefined;
       const page = (params.page as number) || 1;
@@ -732,17 +781,12 @@ Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
       const order_type = (params.order_type as "asc" | "desc") || "desc";
       const if_unique = params.if_unique as boolean | undefined;
 
-      const assetNames = [
-        ...(asset ? [asset] : []),
-        ...(assetsStr ? assetsStr.split(",").map((a) => a.trim()).filter(Boolean) : []),
-      ];
-
-      if (!asset_ids?.length && assetNames.length === 0 && !tag) {
-        return createToolResult({
-          success: false,
-          message: "At least one filter is required",
-          error: "Provide asset, assets, asset_ids, or tag",
-        });
+      const requested = [...(asset ? [asset] : []), ...(assetList ?? [])];
+      let assetNames: string[] = [];
+      if (requested.length > 0) {
+        const resolved = await resolveQueries(client, requested);
+        if (!resolved.ok) return resolved.body;
+        assetNames = resolved.assets.map((item) => item.name);
       }
 
       const result = await getAssetRiskScoreV2(client, {
@@ -787,17 +831,17 @@ Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
     description: "Get historical risk scores for assets. Shows how risk score changed over time.",
     schema: z.object({
       asset: z.string().optional().describe("Single asset name (domain or IP)"),
-      assets: z.string().optional().describe("Comma-separated asset names"),
-      asset_ids: z.array(z.number()).optional().describe("Asset IDs to filter"),
-      tag: z.string().optional().describe("Tag to filter assets"),
-      page: z.number().optional().default(1).describe("Page number"),
-      per_page: z.number().optional().default(20).describe("Results per page"),
+      assets: z.array(z.string().max(2048)).max(50).optional().describe("Asset names"),
+      asset_ids: z.array(z.number()).max(50).optional().describe("Asset IDs to filter"),
+      tag: z.string().max(2048).optional().describe("Tag to filter assets"),
+      page: z.number().int().min(1).max(100).optional().default(1).describe("Page number"),
+      per_page: z.number().int().min(1).max(100).optional().default(20).describe("Results per page"),
       order_by: z.enum(["calculated_at", "risk_score", "asset_id"]).optional().default("calculated_at"),
       order_type: z.enum(["asc", "desc"]).optional().default("desc"),
     }),
     handler: async (client, params) => {
       const asset = params.asset as string | undefined;
-      const assetsStr = params.assets as string | undefined;
+      const assetList = params.assets as string[] | undefined;
       const asset_ids = params.asset_ids as number[] | undefined;
       const tag = params.tag as string | undefined;
       const page = (params.page as number) || 1;
@@ -805,10 +849,13 @@ Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
       const order_by = (params.order_by as "calculated_at" | "risk_score" | "asset_id") || "calculated_at";
       const order_type = (params.order_type as "asc" | "desc") || "desc";
 
-      const assetNames = [
-        ...(asset ? [asset] : []),
-        ...(assetsStr ? assetsStr.split(",").map((a) => a.trim()).filter(Boolean) : []),
-      ];
+      const requested = [...(asset ? [asset] : []), ...(assetList ?? [])];
+      let assetNames: string[] = [];
+      if (requested.length > 0) {
+        const resolved = await resolveQueries(client, requested);
+        if (!resolved.ok) return resolved.body;
+        assetNames = resolved.assets.map((item) => item.name);
+      }
 
       if (!asset_ids?.length && assetNames.length === 0 && !tag) {
         return createToolResult({
@@ -856,15 +903,14 @@ Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
   },
   {
     name: "add_assets",
-    description: "Add new assets. Multiple domains, IPs or CIDRs can be added. Automatically checks ownership first.",
+    description: `${NEEDS_APPROVAL} Add new assets. Multiple domains, IPs or CIDRs can be added. Ownership is checked first.`,
     schema: z.object({
-      assets: z.string().describe("Assets to add (comma-separated, e.g. example.com,test.com)"),
-      description: z.string().optional().describe("Asset description"),
+      assets: z.array(z.string().min(1).max(2048)).min(1).max(512).describe("Assets to add"),
+      description: z.string().max(300).optional().describe("Asset description"),
     }),
     handler: async (client, params) => {
-      const assetsStr = params.assets as string;
       const description = params.description as string | undefined;
-      const assetList = assetsStr.split(",").map((a) => a.trim()).filter((a) => a.length > 0);
+      const assetList = (params.assets as string[]) ?? [];
 
       if (assetList.length === 0) {
         return createToolResult({
@@ -974,50 +1020,40 @@ Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
   },
   {
     name: "check_asset_ownership",
-    description: "Check if assets are available. Verifies if they are already owned by someone else",
+    description: `Check whether these names can be added.
+Answers owned by you, owned by another account, or available. Pass an array, not a comma-separated string.
+Example: "can I add example.com?".`,
     schema: z.object({
-      assets: z.string().describe("Assets to check (comma-separated)"),
+      assets: z.array(z.string().min(1).max(2048)).min(1).max(512).describe("Assets to check"),
     }),
     handler: async (client, params) => {
-      const assetsStr = params.assets as string;
-      const assetList = assetsStr.split(",").map((a) => a.trim()).filter((a) => a.length > 0);
-
-      if (assetList.length === 0) {
-        return createToolResult({
-          success: false,
-          message: "At least one asset is required",
-          error: "Asset list is empty",
-        });
-      }
-
+      const assetList = (params.assets as string[]) ?? [];
       const result = await checkAssetOwnership(client, { assets: assetList });
-
-      if (result.success && result.data) {
+      const verdict = explainOwnership(result.message || result.error);
+      const message = ownershipMessage(verdict, result.error || result.message);
+      if (verdict === "available" || result.success) {
         return createToolResult({
           success: true,
-          message: `Ownership check completed for ${assetList.length} asset(s)`,
-          data: result.data,
-          info: {
-            help: "Use 'add assets' to add available assets",
-          },
+          message,
+          data: result.data ?? assetList,
         });
       }
-      return createToolResult({
-        success: false,
-        message: "Ownership check failed",
-        error: result.error || result.message,
-      });
+      return {
+        ok: false,
+        code: verdict === "unknown" ? "upstream" : "forbidden",
+        message,
+        data: result.data ?? null,
+      };
     },
   },
   {
     name: "check_asset_type",
     description: "Check if assets have valid format/type (domain, IP, CIDR)",
     schema: z.object({
-      assets: z.string().describe("Assets to check (comma-separated)"),
+      assets: z.array(z.string().min(1).max(2048)).min(1).max(512).describe("Assets to check"),
     }),
     handler: async (client, params) => {
-      const assetsStr = params.assets as string;
-      const assetList = assetsStr.split(",").map((a) => a.trim()).filter((a) => a.length > 0);
+      const assetList = (params.assets as string[]) ?? [];
 
       if (assetList.length === 0) {
         return createToolResult({
@@ -1052,10 +1088,13 @@ Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
     name: "get_crawler_settings",
     description: "Get crawler settings. Shows the crawler configuration for a specific asset",
     schema: z.object({
-      asset_id: z.number().describe("Asset ID (number)"),
+      asset_id: z.number().optional().describe("Asset id"),
+      asset: z.string().max(2048).optional().describe("Asset name or id"),
     }),
     handler: async (client, params) => {
-      const asset_id = params.asset_id as number;
+      const resolvedId = await requireAssetId(client, params);
+      if (typeof resolvedId !== "number") return resolvedId.body;
+      const asset_id = resolvedId;
       const result = await getCrawlerSettings(client, { asset_id });
       
       if (result.success && result.data) {
@@ -1078,15 +1117,17 @@ Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
   },
   {
     name: "add_excluded_urls",
-    description: "Exclude URLs from crawler. Specified URL patterns will not be scanned",
+    description: `${NEEDS_APPROVAL} Exclude URLs from the crawler. Those patterns will not be scanned.`,
     schema: z.object({
-      asset_id: z.number().describe("Asset ID (number)"),
-      urls: z.string().describe("URLs to exclude (comma-separated)"),
+      asset_id: z.number().optional().describe("Asset id"),
+      asset: z.string().max(2048).optional().describe("Asset name or id"),
+      urls: z.array(z.string().min(1).max(2048)).min(1).max(512).describe("URLs to exclude"),
     }),
     handler: async (client, params) => {
-      const asset_id = params.asset_id as number;
-      const urlsStr = params.urls as string;
-      const urlList = urlsStr.split(",").map((u) => u.trim()).filter((u) => u.length > 0);
+      const resolvedId = await requireAssetId(client, params);
+      if (typeof resolvedId !== "number") return resolvedId.body;
+      const asset_id = resolvedId;
+      const urlList = (params.urls as string[]) ?? [];
 
       if (urlList.length === 0) {
         return createToolResult({
@@ -1118,15 +1159,17 @@ Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
   },
   {
     name: "add_included_urls",
-    description: "Add URLs to crawler. Specified URLs will always be scanned",
+    description: `${NEEDS_APPROVAL} Add URLs the crawler must always visit.`,
     schema: z.object({
-      asset_id: z.number().describe("Asset ID (number)"),
-      urls: z.string().describe("URLs to include (comma-separated)"),
+      asset_id: z.number().optional().describe("Asset id"),
+      asset: z.string().max(2048).optional().describe("Asset name or id"),
+      urls: z.array(z.string().min(1).max(2048)).min(1).max(512).describe("URLs to include"),
     }),
     handler: async (client, params) => {
-      const asset_id = params.asset_id as number;
-      const urlsStr = params.urls as string;
-      const urlList = urlsStr.split(",").map((u) => u.trim()).filter((u) => u.length > 0);
+      const resolvedId = await requireAssetId(client, params);
+      if (typeof resolvedId !== "number") return resolvedId.body;
+      const asset_id = resolvedId;
+      const urlList = (params.urls as string[]) ?? [];
 
       if (urlList.length === 0) {
         return createToolResult({
@@ -1158,14 +1201,17 @@ Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
   },
   {
     name: "update_crawler_header",
-    description: "Update crawler headers. Add custom HTTP headers (Authentication, etc.)",
+    description: `${NEEDS_APPROVAL} Update crawler headers, such as Authorization.`,
     schema: z.object({
-      asset_id: z.number().describe("Asset ID (number)"),
-      header_name: z.string().describe("Header name (e.g. Authorization)"),
-      header_value: z.string().describe("Header value (e.g. Bearer token123)"),
+      asset_id: z.number().optional().describe("Asset id"),
+      asset: z.string().max(2048).optional().describe("Asset name or id"),
+      header_name: z.string().max(2048).describe("Header name (e.g. Authorization)"),
+      header_value: z.string().max(2048).describe("Header value"),
     }),
     handler: async (client, params) => {
-      const asset_id = params.asset_id as number;
+      const resolvedId = await requireAssetId(client, params);
+      if (typeof resolvedId !== "number") return resolvedId.body;
+      const asset_id = resolvedId;
       const header_name = params.header_name as string;
       const header_value = params.header_value as string;
 
@@ -1205,29 +1251,35 @@ Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
   // ==================== REPORT TOOLS ====================
   {
     name: "get_vulnerabilities",
-    description: `Get vulnerability list. Lists security vulnerabilities detected during scans.
-Severity: 1=Info, 2=Low, 3=Medium, 4=High, 5=Critical
-Status: 0=Open, 1=Fixed, 4=False Positive`,
+    description: `List findings. Severity is a number array: 1 info, 2 low, 3 medium, 4 high, 5 critical.
+Status is a number array: 0 open, 1 fixed, 4 false positive.
+Use for "is there SQLi on this asset" after the asset is exact. Do not pass severity as a string.
+Example: "critical findings on vertil.s4e.link".`,
     schema: z.object({
-      asset: z.string().optional().describe("Filter by domain or IP"),
-      severity: z.string().optional().describe("Severity filter (e.g. '4,5' for High+Critical)"),
-      status: z.string().optional().describe("Status filter (e.g. '0' for Open)"),
-      page: z.number().optional().default(1).describe("Page number"),
-      per_page: z.number().optional().default(20).describe("Results per page"),
+      asset: z.string().max(2048).optional().describe("Domain, IP, or asset id"),
+      severity: z.array(z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)])).max(5).optional(),
+      status: z.array(z.union([z.literal(0), z.literal(1), z.literal(4)])).max(3).optional(),
+      page: z.number().int().min(1).max(100).optional().default(1),
+      per_page: z.number().int().min(1).max(100).optional().default(20),
     }),
     handler: async (client, params) => {
-      const asset = params.asset as string | undefined;
-      const severity = params.severity as string | undefined;
-      const status = params.status as string | undefined;
+      const severity = params.severity as Severity[] | undefined;
+      const status = params.status as ReportStatus[] | undefined;
       const page = (params.page as number) || 1;
       const per_page = (params.per_page as number) || 20;
+      let asset: string | undefined;
+      if (typeof params.asset === "string" && params.asset.trim()) {
+        const resolved = await requireExactAsset(client, params.asset);
+        if (!resolved.ok) return resolved.body;
+        asset = resolved.asset.name;
+      }
 
       const result = await getVulnerabilities(client, {
         page,
         per_page,
         ...(asset ? { asset } : {}),
-        ...(severity ? { severity: severity.split(",").map((s) => parseInt(s.trim())) as Severity[] } : {}),
-        ...(status ? { report_status: status.split(",").map((s) => parseInt(s.trim())) as ReportStatus[] } : {}),
+        ...(severity ? { severity } : {}),
+        ...(status ? { report_status: status } : {}),
       });
 
       if (result.success && result.data) {
@@ -1254,12 +1306,18 @@ Status: 0=Open, 1=Fixed, 4=False Positive`,
   },
   {
     name: "get_severity_summary",
-    description: "Get vulnerability severity summary. Shows vulnerability counts per severity level",
+    description: `Counts of findings by severity. Optional asset name or id.
+Use for "how many criticals", not for the finding rows. Example: "severity summary for vertil".`,
     schema: z.object({
-      asset: z.string().optional().describe("Filter by domain or IP"),
+      asset: z.string().max(2048).optional().describe("Domain, IP, or asset id"),
     }),
     handler: async (client, params) => {
-      const asset = params.asset as string | undefined;
+      let asset: string | undefined;
+      if (typeof params.asset === "string" && params.asset.trim()) {
+        const resolved = await requireExactAsset(client, params.asset);
+        if (!resolved.ok) return resolved.body;
+        asset = resolved.asset.name;
+      }
       const result = await getSeveritySummary(client, asset);
 
       if (result.success && result.data) {
@@ -1485,16 +1543,18 @@ Status: 0=Open, 1=Fixed, 4=False Positive`,
   // ==================== ASSET MANAGEMENT EXTRAS ====================
   {
     name: "list_asset_tags",
-    description: "List user-defined tags along with the asset_ids attached to each. Useful for filtering assets by label.",
+    description: `List tags and how many assets each one has.
+The API returns id, name, colour, and asset_count. It does not return asset ids.
+Example: "what tags do I have?".`,
     schema: z.object({}),
     handler: async (client) => {
       const result = await getTagsWithAssetIds(client);
       if (result.success) {
-        const tags = result.data ?? [];
+        const tags = result.data?.tags ?? [];
         return createToolResult({
           success: true,
-          message: `${Array.isArray(tags) ? tags.length : 0} tag(s) found`,
-          data: tags,
+          message: `${tags.length} tag(s) found`,
+          data: { tags, count: result.data?.count ?? tags.length },
           info: {
             asset_manager_url: `${APP_ORIGIN}/asset-manager`,
           },
@@ -1509,8 +1569,9 @@ Status: 0=Open, 1=Fixed, 4=False Positive`,
   },
   {
     name: "update_asset_description",
-    description: `Update an asset description.
-Pass asset_id directly when known, or pass asset name/domain/IP in asset and the tool will resolve asset_id using get_asset_detail first.`,
+    description: `${NEEDS_APPROVAL}
+Update an asset description.
+Pass asset_id, or a name. A similar name is not written.`,
     schema: z.object({
       asset_id: z.number().optional().describe("Asset ID (number). Optional when asset is provided."),
       asset: z.string().optional().describe("Asset name/domain/IP. Used to resolve asset_id via get_asset_detail when asset_id is not provided."),
@@ -1520,21 +1581,13 @@ Pass asset_id directly when known, or pass asset name/domain/IP in asset and the
         .describe("New asset description"),
     }),
     handler: async (client, params) => {
-      const asset = params.asset as string | undefined;
-      const assetId = params.asset_id as number | undefined;
       const description = params.description as string;
-
-      if (assetId === undefined && !asset) {
-        return createToolResult({
-          success: false,
-          message: "Failed to update asset description",
-          error: "Provide asset_id or asset",
-        });
-      }
+      const resolvedId = await requireAssetId(client, params);
+      if (typeof resolvedId !== "number") return resolvedId.body;
+      const assetId = resolvedId;
 
       const result = await updateAssetDescription(client, {
         asset_id: assetId,
-        ...(asset ? { asset } : {}),
         description,
       });
 
@@ -1545,7 +1598,6 @@ Pass asset_id directly when known, or pass asset name/domain/IP in asset and the
           data: result.data,
           info: {
             asset_id: assetId,
-            ...(asset ? { asset } : {}),
             asset_manager_url: `${APP_ORIGIN}/asset-manager`,
           },
         });
@@ -1560,11 +1612,12 @@ Pass asset_id directly when known, or pass asset name/domain/IP in asset and the
   },
   {
     name: "update_asset_scan_categories",
-    description: `Toggle scan categories on/off for a single asset (continuous-scan configuration).
+    description: `${NEEDS_APPROVAL}
+Toggle scan categories on/off for a single asset (continuous-scan configuration).
 status_list is a list of {category_slug, status} entries; status=true enables a category for the asset, false disables.`,
     schema: z.object({
-      asset_id: z.number().describe("Numeric asset id (from list_assets / get_asset_detail)"),
-      asset: z.string().optional().describe("Asset name (optional, for clarity)"),
+      asset_id: z.number().optional().describe("Asset id"),
+      asset: z.string().max(2048).optional().describe("Asset name or id"),
       status_list: z.array(
         z.object({
           category_slug: z.enum(SCAN_CATEGORY_SLUGS),
@@ -1573,7 +1626,9 @@ status_list is a list of {category_slug, status} entries; status=true enables a 
       ).optional().describe("Per-category enable/disable list"),
     }),
     handler: async (client, params) => {
-      const assetId = params.asset_id as number;
+      const resolvedId = await requireAssetId(client, params);
+      if (typeof resolvedId !== "number") return resolvedId.body;
+      const assetId = resolvedId;
       const statusList = params.status_list as { category_slug: ScanCategory; status: boolean }[] | undefined;
 
       const detailResult = await getAssetDetail(client, { asset_id: assetId });
@@ -1643,14 +1698,24 @@ status_list is a list of {category_slug, status} entries; status=true enables a 
   // ==================== SCAN INTROSPECTION ====================
   {
     name: "get_scan_activity_logs",
-    description: "Fetch live activity / progress log entries for a running or completed scan by its slug (the UUID returned by start_*_scan).",
+    description: `Activity log for a group scan (full, light, or crawler).
+The slug is the UUID from start_full_scan, start_light_scan, or start_crawler_scan.
+Do not use this for a single scan. Single scans have no group activity log.
+scan_type is full, light, or crawler and only chooses the result link.`,
     schema: z.object({
-      slug: z.string().describe("Scan slug / UUID returned by start_full_scan / start_light_scan / start_crawler_scan / start_single_scan"),
-      scan_type: z.enum(["full", "light", "crawler", "single"]).optional().describe("Scan type to generate correct result URL. Defaults to 'full'."),
+      slug: z.string().max(400).describe("Group scan slug"),
+      scan_type: z.enum(["full", "light", "crawler", "single"]).optional().describe("full, light, or crawler. single is rejected."),
     }),
     handler: async (client, params) => {
       const slug = params.slug as string;
       const scanType = (params.scan_type as string) || "full";
+      if (scanType === "single") {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: "Activity logs are for group scans (full, light, crawler). A single scan has no group activity log.",
+        };
+      }
       const result = await getScanActivityLogs(client, slug);
 
       const resultPathMap: Record<string, string> = {
@@ -1696,11 +1761,19 @@ Either pass scan_slug to scope to a specific scan, or asset_id/asset to scope to
       show_changes: z.boolean().optional(),
       page: z.number().optional().default(1),
       per_page: z.number().optional().default(20),
-      order_by: z.enum(["id", "severity", "finished_at"]).optional(),
+      order_by: z.enum(["scan_output_id", "started_at", "finished_at", "severity", "report_status", "asset", "name"]).optional(),
       order_type: z.enum(["asc", "desc"]).optional(),
     }),
     handler: async (client, params) => {
-      const result = await getReportHistory(client, params as Parameters<typeof getReportHistory>[1]);
+      const historyParams = { ...(params as Parameters<typeof getReportHistory>[1]) };
+      const query = assetQuery(params);
+      if (query) {
+        const resolved = await requireExactAsset(client, query);
+        if (!resolved.ok) return resolved.body;
+        historyParams.asset_id = resolved.asset.id;
+        historyParams.asset = resolved.asset.name;
+      }
+      const result = await getReportHistory(client, historyParams);
       if (result.success && result.data) {
         const reports = result.data.report ?? [];
         return createToolResult({
@@ -1791,7 +1864,8 @@ Returned action_uniq_uuid values are what assign_action, trigger_action and dele
   },
   {
     name: "assign_action",
-    description: `Assign a catalog action to the token owner (find action_uniq_uuid via list_actions).
+    description: `${NEEDS_APPROVAL}
+Assign a catalog action to the token owner (find action_uniq_uuid via list_actions).
 Cannot assign the same action twice. Created in a pending-approval state (status=3) — must be
 approved in the S4E dashboard before it can run via trigger_action or automatically via scan_slugs.`,
     schema: z.object({
@@ -1821,7 +1895,8 @@ approved in the S4E dashboard before it can run via trigger_action or automatica
   },
   {
     name: "update_action",
-    description: `Update an existing action assignment: custom_parameters, interval (minutes) and/or scan_slugs.
+    description: `${NEEDS_APPROVAL}
+Update an existing action assignment: custom_parameters, interval (minutes) and/or scan_slugs.
 Omitted fields keep their stored value; send at least one. The assignment status does not change.
 Note: custom_parameters replaces the stored object, so send the full object (read it with list_my_actions first).`,
     schema: z.object({
@@ -1904,7 +1979,8 @@ so use status=1 (success) or status=2 (error) to count successful or failed runs
   },
   {
     name: "trigger_action",
-    description: `Manually run (test) an already-assigned, active (status=1) action.
+    description: `${NEEDS_APPROVAL}
+Manually run (test) an already-assigned, active (status=1) action.
 Returns immediately with a slug. Pending-approval or disabled assignments cannot be triggered.`,
     schema: z.object({
       action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the assigned action to run"),
@@ -1928,7 +2004,8 @@ Returns immediately with a slug. Pending-approval or disabled assignments cannot
   },
   {
     name: "delete_action",
-    description: `Delete (unassign) an action assignment for the token owner.
+    description: `${NEEDS_APPROVAL}
+Delete (unassign) an action assignment for the token owner.
 Soft delete: the assignment is disabled (status=2) rather than removed, so its run history is preserved.`,
     schema: z.object({
       action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the assigned action to delete"),
@@ -2066,7 +2143,8 @@ can be used as a protocol_ids filter in list_services. protocol_name null means 
   },
   {
     name: "set_service_scan_enabled",
-    description: `Turn security scanning on or off for every service matching the filters (the Scan switch on the Service Manager page).
+    description: `${NEEDS_APPROVAL}
+Turn security scanning on or off for every service matching the filters (the Scan switch on the Service Manager page).
 At least one filter is required. To change a single service send asset_ids=[id] and ports=[port].
 Requires an API token with write permission. Confirm with the user before changing many services.`,
     schema: z.object({

@@ -139,8 +139,15 @@ export interface CheckAssetTypeResponse {
 export interface AssetTagItem {
   id?: number;
   name: string;
-  asset_ids: number[];
+  colour?: string;
+  asset_count?: number;
+  asset_ids?: number[];
   [key: string]: unknown;
+}
+
+export interface AssetTagListResponse {
+  tags: AssetTagItem[];
+  count?: number;
 }
 
 // ============================================
