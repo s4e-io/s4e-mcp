@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
+import type { EvalSentence } from "./check.js";
 import { loadSentences } from "./check.js";
 import { runSentence, summarize, summaryLine } from "./run.js";
 
@@ -20,8 +21,13 @@ describe("eval runner", () => {
   });
 
   it("marks sentences for missing tools as pending, not failed", async () => {
-    const sentence = sentences.find((row) => row.expect.tool === "list_assets_by_tag");
-    const result = await runSentence(sentence!);
+    const sentence: EvalSentence = {
+      id: "Z1",
+      sentence: "test pending",
+      writes: false,
+      expect: { tool: "non_existing_tool", outcome: "ok", args: {} },
+    };
+    const result = await runSentence(sentence);
     expect(result.actual).toBe("pending");
   });
 

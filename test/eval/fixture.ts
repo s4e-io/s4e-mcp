@@ -6,7 +6,7 @@ const ASSETS = [
   { id: 11, asset: "beta.example.test", asset_type: "domain", if_verified: true },
   { id: 12, asset: "beta.other.test", asset_type: "domain", if_verified: false },
   { id: 20, asset: "gamma.example.test", asset_type: "domain", if_verified: false },
-  { id: 30, asset: "192.0.2.10", asset_type: "ip", if_verified: true },
+  { id: 30, asset: "192.0.2.10", asset_type: "ipv4", if_verified: true },
 ];
 
 export const FIXTURE_EVAL_ENV: EvalEnv = buildEvalEnv({
@@ -23,14 +23,109 @@ export const FIXTURE_FINDINGS = [
   { name: "Login form over HTTP", asset: "alpha.example.test", severity: 2, report_status: 1 },
 ];
 
-export const FIXTURE_TECHNOLOGIES = [
-  { name: "nginx", version: "1.24.0", asset: "alpha.example.test" },
-  { name: "WordPress", version: "6.4", asset: "alpha.example.test" },
+const FIXTURE_TECHNOLOGY_ROWS = [
+  { asset_id: 1001, asset: "alpha.example.test", vendor: "nginx", product: "nginx", version: "1.24.0", cve_count: 1, score: 7.5 },
+  { asset_id: 1001, asset: "alpha.example.test", vendor: "wordpress", product: "wordpress", version: "6.4.0", cve_count: 2, score: 8.1 },
+  { asset_id: 11, asset: "beta.example.test", vendor: "apache", product: "apache", version: "2.4.58", cve_count: 1, score: 6.8 },
+  { asset_id: 20, asset: "gamma.example.test", vendor: "php", product: "php", version: "8.1.2", cve_count: 0, score: 0 },
+  { asset_id: 30, asset: "192.0.2.10", vendor: "openssh", product: "openssh", version: "9.2p1", cve_count: 0, score: 0 },
 ];
 
-export const FIXTURE_CVES = [
-  { cve: "CVE-2024-3094", asset: "alpha.example.test" },
-  { cve: "CVE-2025-24813", asset: "alpha.example.test" },
+const FIXTURE_CVE_ROWS = [
+  {
+    cve: "CVE-2024-3094",
+    asset_id: 1001,
+    asset: "alpha.example.test",
+    base_score: 8.8,
+    published_date: "2024-03-29",
+  },
+  {
+    cve: "CVE-2025-24813",
+    asset_id: 11,
+    asset: "beta.example.test",
+    base_score: 7.2,
+    published_date: "2025-02-11",
+  },
+];
+
+const FIXTURE_TAGS: Array<{ id: number; name: string; colour: string; asset_ids: number[] }> = [
+  { id: 1, name: "prod", colour: "#ff0000", asset_ids: [1001, 30] },
+  { id: 2, name: "test", colour: "#00ff00", asset_ids: [11] },
+];
+
+const FIXTURE_SERVICES = [
+  {
+    id: 1,
+    asset_id: 1001,
+    asset: "alpha.example.test",
+    port: 22,
+    protocol_id: 1,
+    protocol_name: "ssh",
+    transport_protocol: "tcp",
+    presence_state: "active",
+    seen_count: 4,
+    missing_count: 0,
+    if_scan_enabled: true,
+    if_premium: true,
+    latest_scan_output_slug: "scan-1",
+    first_seen_at: "2026-01-01T00:00:00Z",
+    last_seen_at: "2026-02-01T00:00:00Z",
+    last_updated_at: "2026-02-01T00:00:00Z",
+  },
+  {
+    id: 2,
+    asset_id: 1001,
+    asset: "alpha.example.test",
+    port: 80,
+    protocol_id: 2,
+    protocol_name: "http",
+    transport_protocol: "tcp",
+    presence_state: "active",
+    seen_count: 4,
+    missing_count: 0,
+    if_scan_enabled: true,
+    if_premium: true,
+    latest_scan_output_slug: "scan-2",
+    first_seen_at: "2026-01-01T00:00:00Z",
+    last_seen_at: "2026-02-01T00:00:00Z",
+    last_updated_at: "2026-02-01T00:00:00Z",
+  },
+  {
+    id: 3,
+    asset_id: 1001,
+    asset: "alpha.example.test",
+    port: 443,
+    protocol_id: 3,
+    protocol_name: "https",
+    transport_protocol: "tcp",
+    presence_state: "active",
+    seen_count: 4,
+    missing_count: 0,
+    if_scan_enabled: true,
+    if_premium: true,
+    latest_scan_output_slug: "scan-3",
+    first_seen_at: "2026-01-01T00:00:00Z",
+    last_seen_at: "2026-02-01T00:00:00Z",
+    last_updated_at: "2026-02-01T00:00:00Z",
+  },
+  {
+    id: 4,
+    asset_id: 30,
+    asset: "192.0.2.10",
+    port: 3389,
+    protocol_id: 4,
+    protocol_name: "rdp",
+    transport_protocol: "tcp",
+    presence_state: "active",
+    seen_count: 2,
+    missing_count: 0,
+    if_scan_enabled: true,
+    if_premium: true,
+    latest_scan_output_slug: "scan-4",
+    first_seen_at: "2026-01-05T00:00:00Z",
+    last_seen_at: "2026-02-04T00:00:00Z",
+    last_updated_at: "2026-02-04T00:00:00Z",
+  },
 ];
 
 export interface RecordedCall {
@@ -82,6 +177,19 @@ export class FixtureClient {
       if (typeof body.if_verified === "boolean") {
         rows = rows.filter((row) => row.if_verified === body.if_verified);
       }
+      if (Array.isArray(body.tag_ids) && body.tag_ids.length > 0) {
+        const ids = new Set<number>();
+        for (const tagId of body.tag_ids as number[]) {
+          const tag = FIXTURE_TAGS.find((row) => row.id === tagId);
+          for (const assetId of tag?.asset_ids ?? []) ids.add(assetId);
+        }
+        rows = rows.filter((row) => ids.has(row.id));
+      }
+      if (typeof body.tag === "string" && body.tag.trim()) {
+        const hit = FIXTURE_TAGS.find((row) => row.name.toLowerCase() === body.tag.toLowerCase());
+        const ids = new Set(hit?.asset_ids ?? []);
+        rows = rows.filter((row) => ids.has(row.id));
+      }
       return { asset: rows, count: rows.length };
     }
     if (endpoint === "/asset/info/detail") {
@@ -132,7 +240,12 @@ export class FixtureClient {
           message: "This token is restricted and its assets are gone.",
         };
       }
-      return [{ port: 443, count: 1 }];
+      return [
+        { port: 22, count: 1 },
+        { port: 80, count: 1 },
+        { port: 443, count: 1 },
+        { port: 3389, count: 1 },
+      ];
     }
     if (endpoint === "/scan/history-group-scan") {
       return {
@@ -167,6 +280,12 @@ export class FixtureClient {
     if (endpoint === "/report/report-history") {
       return { report: [{ name: "SQL injection", asset: ASSETS[0].asset }], total_count: 1 };
     }
+    if (endpoint === "/report/export") {
+      return {
+        download_url: "https://app.s4e.dev/reports/mock-export.csv",
+        file_name: "mock-export.csv",
+      };
+    }
     if (endpoint === "/risk/asset-score") {
       return { asset_risk: [{ asset_id: 1001, risk_score: 80, parameters: null }], count: 1 };
     }
@@ -180,23 +299,155 @@ export class FixtureClient {
       const assets = Array.isArray(body.assets) ? (body.assets as string[]) : [];
       return { results: assets.map((asset) => ({ asset, available: true })) };
     }
+    if (endpoint === "/asset/tags/assign") {
+      const ids = Array.isArray(body.asset_ids) ? (body.asset_ids as number[]) : [];
+      const tagName = String(body.name ?? "");
+      const tag = FIXTURE_TAGS.find((row) => row.name.toLowerCase() === tagName.toLowerCase());
+      return {
+        results: ids.map((asset_id) => ({
+          asset_id,
+          status: tag && tag.asset_ids.includes(asset_id) ? "already_assigned" : "assigned",
+        })),
+      };
+    }
+    if (endpoint === "/asset/tags/unassign") {
+      const ids = Array.isArray(body.asset_ids) ? (body.asset_ids as number[]) : [];
+      const tagName = String(body.name ?? "");
+      const tag = FIXTURE_TAGS.find((row) => row.name.toLowerCase() === tagName.toLowerCase());
+      return {
+        results: ids.map((asset_id) => ({
+          asset_id,
+          status: tag && tag.asset_ids.includes(asset_id) ? "unassigned" : "not_assigned",
+        })),
+      };
+    }
     if (endpoint === "/asset/tags/list") {
-      return [
-        { id: 1, name: "prod", asset_count: 1 },
-        { id: 2, name: "test", asset_count: 1 },
-      ];
+      let rows = FIXTURE_TAGS.map((tag) => ({
+        id: tag.id,
+        name: tag.name,
+        colour: tag.colour,
+        asset_count: tag.asset_ids.length,
+      }));
+      if (typeof body.search === "string" && body.search.trim()) {
+        const query = body.search.toLowerCase();
+        rows = rows.filter((row) => row.name.toLowerCase().includes(query));
+      }
+      const page = typeof body.page === "number" ? body.page : 1;
+      const perPage = typeof body.per_page === "number" ? body.per_page : rows.length;
+      const start = (page - 1) * perPage;
+      const paged = rows.slice(start, start + perPage);
+      return { tags: paged, count: rows.length };
     }
     if (endpoint === "/action/info/list" || endpoint === "/action/handler/list-my") {
       return { data: [], count: 0 };
     }
-    if (endpoint.startsWith("/asset/service-tracking/")) {
-      return { data: [], count: 0 };
+    if (endpoint === "/technology/get-technologies") {
+      let rows = FIXTURE_TECHNOLOGY_ROWS;
+      if (typeof body.search === "string" && body.search.trim()) {
+        const query = body.search.toLowerCase();
+        rows = rows.filter((row) =>
+          `${row.vendor} ${row.product} ${row.version} ${row.asset}`.toLowerCase().includes(query)
+        );
+      }
+      const grouped = new Map<string, { vendor: string; product: string; cve_count: number; score: number }>();
+      for (const row of rows) {
+        const key = `${row.vendor}:${row.product}`;
+        const current = grouped.get(key);
+        if (!current) {
+          grouped.set(key, {
+            vendor: row.vendor,
+            product: row.product,
+            cve_count: row.cve_count,
+            score: row.score,
+          });
+          continue;
+        }
+        current.cve_count = Math.max(current.cve_count, row.cve_count);
+        current.score = Math.max(current.score, row.score);
+      }
+      const all = [...grouped.values()];
+      const page = typeof body.page === "number" ? body.page : 1;
+      const perPage = typeof body.per_page === "number" ? body.per_page : all.length;
+      const start = (page - 1) * perPage;
+      return { data: all.slice(start, start + perPage), count: all.length };
     }
-    if (endpoint === "/technology/list") {
-      return FIXTURE_TECHNOLOGIES;
+    if (endpoint === "/technology/get-assets") {
+      let rows = FIXTURE_TECHNOLOGY_ROWS;
+      if (typeof body.search === "string" && body.search.trim()) {
+        const query = body.search.toLowerCase();
+        rows = rows.filter((row) =>
+          `${row.vendor} ${row.product} ${row.version} ${row.asset}`.toLowerCase().includes(query)
+        );
+      }
+      const page = typeof body.page === "number" ? body.page : 1;
+      const perPage = typeof body.per_page === "number" ? body.per_page : rows.length;
+      const start = (page - 1) * perPage;
+      return { data: rows.slice(start, start + perPage), count: rows.length };
     }
-    if (endpoint === "/cve/list") {
-      return FIXTURE_CVES;
+    if (endpoint === "/technology/get-cves") {
+      let rows = FIXTURE_CVE_ROWS;
+      if (typeof body.search === "string" && body.search.trim()) {
+        const query = body.search.toUpperCase();
+        rows = rows.filter((row) => row.cve.includes(query));
+      }
+      const page = typeof body.page === "number" ? body.page : 1;
+      const perPage = typeof body.per_page === "number" ? body.per_page : rows.length;
+      const start = (page - 1) * perPage;
+      return { data: rows.slice(start, start + perPage), count: rows.length };
+    }
+    if (endpoint === "/asset/service-tracking/list") {
+      let rows = FIXTURE_SERVICES;
+      if (Array.isArray(body.asset_ids) && body.asset_ids.length > 0) {
+        const ids = new Set(body.asset_ids as number[]);
+        rows = rows.filter((row) => ids.has(row.asset_id));
+      }
+      if (Array.isArray(body.assets) && body.assets.length > 0) {
+        const names = new Set((body.assets as string[]).map((item) => item.toLowerCase()));
+        rows = rows.filter((row) => names.has(row.asset.toLowerCase()));
+      }
+      if (Array.isArray(body.ports) && body.ports.length > 0) {
+        const ports = new Set(body.ports as number[]);
+        rows = rows.filter((row) => ports.has(row.port));
+      }
+      if (Array.isArray(body.ports_exclude) && body.ports_exclude.length > 0) {
+        const excluded = new Set(body.ports_exclude as number[]);
+        rows = rows.filter((row) => !excluded.has(row.port));
+      }
+      if (typeof body.presence_state === "string") {
+        rows = rows.filter((row) => row.presence_state === body.presence_state);
+      }
+      const page = typeof body.page === "number" ? body.page : 1;
+      const perPage = typeof body.per_page === "number" ? body.per_page : rows.length;
+      const start = (page - 1) * perPage;
+      return { data: rows.slice(start, start + perPage), count: rows.length };
+    }
+    if (endpoint === "/asset/service-tracking/count-by-port") {
+      const listed = this.answer("/asset/service-tracking/list", body) as { data: typeof FIXTURE_SERVICES; count: number };
+      const counts = new Map<number, { port: number; asset_count: number; protocol_name: string | null }>();
+      for (const row of listed.data) {
+        const item = counts.get(row.port) ?? { port: row.port, asset_count: 0, protocol_name: row.protocol_name };
+        item.asset_count += 1;
+        counts.set(row.port, item);
+      }
+      return { data: [...counts.values()], count: counts.size };
+    }
+    if (endpoint === "/asset/service-tracking/count-by-protocol-name") {
+      const listed = this.answer("/asset/service-tracking/list", body) as { data: typeof FIXTURE_SERVICES; count: number };
+      const counts = new Map<string, { protocol_id: number | null; protocol_name: string | null; count: number }>();
+      for (const row of listed.data) {
+        const key = `${row.protocol_id}:${row.protocol_name}`;
+        const item = counts.get(key) ?? {
+          protocol_id: row.protocol_id,
+          protocol_name: row.protocol_name,
+          count: 0,
+        };
+        item.count += 1;
+        counts.set(key, item);
+      }
+      return { data: [...counts.values()], count: counts.size };
+    }
+    if (endpoint === "/asset/service-tracking/bulk-set-scan-enabled") {
+      return { success: true, data: { success: true, updated: 1 } };
     }
     if (endpoint === "/crawler/get-settings") {
       return { data: { exclude_urls: [], include_urls: [], headers: {} } };

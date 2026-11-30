@@ -41,9 +41,9 @@ describe("live eval plan", () => {
     ).toBe(true);
   });
 
-  it("marks missing tools as pending and policy sentences as declined", () => {
+  it("has no pending tools and declines policy sentences", () => {
     const plan = planLiveRun(sentences, fullEnv, true);
-    expect(plan.pending).toContain("A11");
+    expect(plan.pending).toEqual([]);
     expect(plan.declined).toContain("I01");
     expect(plan.runnable.map(({ sentence }) => sentence.id)).not.toContain("I01");
   });

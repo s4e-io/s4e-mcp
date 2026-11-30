@@ -13,11 +13,9 @@ describe("eval sentences", () => {
     expect(assertSentenceCatalog(sentences, tools)).toEqual([]);
   });
 
-  it("reports the tools that are not implemented yet as pending tools", () => {
+  it("has no pending tools in the sentence set", () => {
     const pending = pendingToolNames(sentences, tools);
-    expect(pending).toContain("list_assets_by_tag");
-    expect(pending).toContain("list_assets_by_technology");
-    expect(pending).not.toContain("find_assets");
+    expect(pending).toEqual([]);
   });
 
   it("rejects a declined sentence without a null tool mismatch", () => {

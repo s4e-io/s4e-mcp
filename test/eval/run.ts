@@ -90,5 +90,5 @@ export function summarize(runs: SentenceRun[]): EvalSummary {
 }
 
 export function summaryLine(total: number, summary: EvalSummary): string {
-  return `${total} sentences: ${summary.passed} passed, ${summary.pending} pending, ${summary.skipped} skipped, ${summary.failed} failed`;
+  return `${total} sentences: ${summary.passed} passed, ${summary.pending} pending, ${summary.failed} failed`;
 }
