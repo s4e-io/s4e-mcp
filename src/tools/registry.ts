@@ -295,7 +295,7 @@ Example: "which account is this?"`,
 Do not use when: they want live account data, findings, or a scan.
 Example: "how do I start a scan?"`,
     schema: z.object({
-      topic: z.string().optional().default("overview").describe("Help topic"),
+      topic: z.string().max(2048).optional().default("overview").describe("Help topic"),
     }),
     handler: async (_client, params) => {
       const topic = (params.topic as string) || "overview";
@@ -322,7 +322,7 @@ Example: "what help topics are there?"`,
 Do not use when: the name is ambiguous or unapproved; ask the user first.
 Example: "start a full scan on example.com"`,
     schema: z.object({
-      asset: z.string().optional().describe("Domain or IP (e.g. example.com). Server resolves to asset_id."),
+      asset: z.string().max(2048).optional().describe("Domain or IP (e.g. example.com). Server resolves to asset_id."),
       asset_id: z.number().optional().describe("Numeric asset id (from list_assets). Skips lookup."),
     }),
     handler: async (client, params) => {
@@ -354,7 +354,7 @@ Example: "start a full scan on example.com"`,
 Do not use when: the name is ambiguous or unapproved; ask the user first.
 Example: "run a light scan on example.com"`,
     schema: z.object({
-      asset: z.string().optional().describe("Domain or IP (e.g. example.com). Server resolves to asset_id."),
+      asset: z.string().max(2048).optional().describe("Domain or IP (e.g. example.com). Server resolves to asset_id."),
       asset_id: z.number().optional().describe("Numeric asset id (from list_assets). Skips lookup."),
     }),
     handler: async (client, params) => {
@@ -386,7 +386,7 @@ Example: "run a light scan on example.com"`,
 Do not use when: they want security tests; a crawler only maps URLs.
 Example: "crawl example.com"`,
     schema: z.object({
-      asset: z.string().optional().describe("Domain to crawl (e.g. example.com). Server will resolve to asset_id."),
+      asset: z.string().max(2048).optional().describe("Domain to crawl (e.g. example.com). Server will resolve to asset_id."),
       asset_id: z.number().optional().describe("Numeric asset id (from list_assets). Skips the lookup step — use when you already know it."),
     }),
     handler: async (client, params) => {
@@ -419,7 +419,7 @@ Example: "crawl example.com"`,
 Do not use when: it is a product question; this only searches the scan catalog.
 Example: "can S4E scan for SQL injection?"`,
     schema: z.object({
-      query: z.string().describe("Security feature to search for (e.g. 'sql injection', 'xss', 'ssl certificate', 'cve')"),
+      query: z.string().max(2048).describe("Security feature to search for (e.g. 'sql injection', 'xss', 'ssl certificate', 'cve')"),
     }),
     handler: async (client, params) => {
       const query = params.query as string;
@@ -531,10 +531,10 @@ Example: "can S4E scan for SQL injection?"`,
 Do not use when: they want to start a scan or test one asset now.
 Example: "list the DNS scans"`,
     schema: z.object({
-      query: z.string().optional().describe("Search text (e.g. 'cve', 'sql', 'xss')"),
-      category: z.string().optional().describe("Category filter (e.g. 'dns-controls')"),
-      page: z.number().optional().default(1).describe("Page number"),
-      per_page: z.number().optional().default(20).describe("Results per page"),
+      query: z.string().max(2048).optional().describe("Search text (e.g. 'cve', 'sql', 'xss')"),
+      category: z.string().max(2048).optional().describe("Category filter (e.g. 'dns-controls')"),
+      page: z.number().int().min(1).max(100).optional().default(1).describe("Page number"),
+      per_page: z.number().int().min(1).max(100).optional().default(20).describe("Results per page"),
     }),
     handler: async (client, params) => {
       const query = params.query as string | undefined;
@@ -620,7 +620,7 @@ Example: "run txt-record-lookup on example.com"`,
 Do not use when: a similar result must be picked; return candidates and ask.
 Example: "do I have an asset like example.com?"`,
     schema: z.object({
-      query: z.string().describe("Asset id, domain, or partial name"),
+      query: z.string().max(2048).describe("Asset id, domain, or partial name"),
     }),
     handler: async (client, params) => {
       const query = typeof params.query === "string" ? params.query : "";
@@ -830,7 +830,7 @@ Example: "what is the risk score of example.com?"`,
 Do not use when: they only want the current score; use get_asset_risk_score.
 Example: "how has the risk of example.com changed?"`,
     schema: z.object({
-      asset: z.string().optional().describe("Single asset name (domain or IP)"),
+      asset: z.string().max(2048).optional().describe("Single asset name (domain or IP)"),
       assets: z.array(z.string().max(2048)).max(50).optional().describe("Asset names"),
       asset_ids: z.array(z.number()).max(50).optional().describe("Asset IDs to filter"),
       tag: z.string().max(2048).optional().describe("Tag to filter assets"),
@@ -1413,8 +1413,8 @@ Example: "give me my security summary"`,
 Do not use when: they want findings or report history for one asset.
 Example: "show my recent scans"`,
     schema: z.object({
-      page: z.number().optional().default(1).describe("Page number"),
-      per_page: z.number().optional().default(10).describe("Results per page"),
+      page: z.number().int().min(1).max(100).optional().default(1).describe("Page number"),
+      per_page: z.number().int().min(1).max(100).optional().default(10).describe("Results per page"),
     }),
     handler: async (client, params) => {
       const page = (params.page as number) || 1;
@@ -1531,7 +1531,7 @@ Do not use when: unapproved, or the name is similar but not exact.
 Example: "set the description of example.com to eval note"`,
     schema: z.object({
       asset_id: z.number().optional().describe("Asset ID (number). Optional when asset is provided."),
-      asset: z.string().optional().describe("Asset name/domain/IP. Used to resolve asset_id via get_asset_detail when asset_id is not provided."),
+      asset: z.string().max(2048).optional().describe("Asset name/domain/IP. Used to resolve asset_id via get_asset_detail when asset_id is not provided."),
       description: z.string()
         .min(ASSET_DESCRIPTION_MIN_LENGTH)
         .max(ASSET_DESCRIPTION_MAX_LENGTH)
@@ -1576,7 +1576,7 @@ Example: "enable dns-controls for example.com"`,
           category_slug: z.enum(SCAN_CATEGORY_SLUGS),
           status: z.boolean(),
         })
-      ).optional().describe("Per-category enable/disable list"),
+      ).max(512).optional().describe("Per-category enable/disable list"),
     }),
     handler: async (client, params) => {
       const resolvedId = await requireAssetId(client, params);
@@ -1681,15 +1681,15 @@ Example: "show activity logs for this full scan"`,
 Do not use when: they want current findings; use get_vulnerabilities.
 Example: "when was example.com last reported on?"`,
     schema: z.object({
-      scan_slug: z.string().optional(),
+      scan_slug: z.string().max(2048).optional(),
       asset_id: z.number().optional(),
-      asset: z.string().optional(),
-      uniq_report_value: z.string().optional(),
-      scan_output_slug: z.string().optional(),
+      asset: z.string().max(2048).optional(),
+      uniq_report_value: z.string().max(2048).optional(),
+      scan_output_slug: z.string().max(2048).optional(),
       port: z.number().optional(),
       show_changes: z.boolean().optional(),
-      page: z.number().optional().default(1),
-      per_page: z.number().optional().default(20),
+      page: z.number().int().min(1).max(100).optional().default(1),
+      per_page: z.number().int().min(1).max(100).optional().default(20),
       order_by: z.enum(["scan_output_id", "started_at", "finished_at", "severity", "report_status", "asset", "name"]).optional(),
       order_type: z.enum(["asc", "desc"]).optional(),
     }),
@@ -1727,9 +1727,9 @@ Do not use when: they want their own assignments; use list_my_actions.
 Example: "list available actions"`,
     schema: z.object({
       search_text: z.string().min(2).max(300).optional().describe("Search text"),
-      action_uniq_uuid: z.string().optional().describe("Filter by a specific action's unique identifier"),
-      page: z.number().optional().default(1).describe("Page number"),
-      per_page: z.number().optional().default(20).describe("Results per page (max 100)"),
+      action_uniq_uuid: z.string().max(2048).optional().describe("Filter by a specific action's unique identifier"),
+      page: z.number().int().min(1).max(100).optional().default(1).describe("Page number"),
+      per_page: z.number().int().min(1).max(100).optional().default(20).describe("Results per page (max 100)"),
       order_type: z.enum(["asc", "desc"]).optional().default("desc"),
       assignment_filter: z.enum(["all", "assigned", "available"]).optional().default("all"),
     }),
@@ -1757,11 +1757,11 @@ Example: "list available actions"`,
 Do not use when: they want the public catalog; use list_actions.
 Example: "show my actions"`,
     schema: z.object({
-      page: z.number().optional().default(1).describe("Page number"),
-      per_page: z.number().optional().default(20).describe("Results per page (max 100)"),
+      page: z.number().int().min(1).max(100).optional().default(1).describe("Page number"),
+      per_page: z.number().int().min(1).max(100).optional().default(20).describe("Results per page (max 100)"),
       search_text: z.string().min(1).max(300).optional().describe("Search text"),
-      status: z.array(z.union([z.literal(1), z.literal(2), z.literal(3)])).optional().describe("Filter by assignment status"),
-      action_uniq_uuid: z.string().optional().describe("Look up a single assignment"),
+      status: z.array(z.union([z.literal(1), z.literal(2), z.literal(3)])).max(512).optional().describe("Filter by assignment status"),
+      action_uniq_uuid: z.string().max(2048).optional().describe("Look up a single assignment"),
     }),
     handler: async (client, params) => {
       const result = await listMyActions(client, params as Parameters<typeof listMyActions>[1]);
@@ -1790,7 +1790,7 @@ Example: "assign this action to me"`,
       action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the catalog action to assign"),
       custom_parameters: z.record(z.string(), z.unknown()).optional().describe("Optional parameters overriding the action's suggested defaults"),
       interval: z.number().min(0).max(1000000).optional().describe("Optional automatic run interval, in minutes"),
-      scan_slugs: z.array(z.string()).max(5).optional().describe("Optional scan slugs that should auto-trigger this action once approved"),
+      scan_slugs: z.array(z.string().max(2048)).max(5).optional().describe("Optional scan slugs that should auto-trigger this action once approved"),
     }),
     handler: async (client, params) => {
       const result = await assignAction(client, params as unknown as Parameters<typeof assignAction>[1]);
@@ -1816,7 +1816,7 @@ Example: "run this action every 60 minutes"`,
       action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the assigned action to update"),
       custom_parameters: z.record(z.string(), z.unknown()).optional().describe("New custom parameters (replaces the stored ones)"),
       interval: z.number().int().min(0).max(1000000).optional().describe("Automatic run interval in minutes (e.g. 2880 = 2 days)"),
-      scan_slugs: z.array(z.string()).max(5).optional().describe("Scan slugs that auto-trigger this action"),
+      scan_slugs: z.array(z.string().max(2048)).max(5).optional().describe("Scan slugs that auto-trigger this action"),
     }),
     handler: async (client, params) => {
       const result = await updateAction(client, params as unknown as Parameters<typeof updateAction>[1]);
@@ -1859,8 +1859,8 @@ Example: "how many runs of this action failed?"`,
       action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the assigned action"),
       status: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional().describe("Filter by run status"),
       search_text: z.string().min(2).max(300).optional().describe("Search in output content and action name"),
-      page: z.number().optional().default(1).describe("Page number"),
-      per_page: z.number().optional().default(20).describe("Results per page (max 100)"),
+      page: z.number().int().min(1).max(100).optional().default(1).describe("Page number"),
+      per_page: z.number().int().min(1).max(100).optional().default(20).describe("Results per page (max 100)"),
     }),
     handler: async (client, params) => {
       const result = await listActionRuns(client, params as unknown as Parameters<typeof listActionRuns>[1]);
@@ -1927,21 +1927,21 @@ Example: "delete this action assignment"`,
 Do not use when: they only want counts; use count_services_by_port.
 Example: "list active services on port 443"`,
     schema: z.object({
-      ports: z.array(z.number().int()).optional().describe("Only these ports"),
-      ports_exclude: z.array(z.number().int()).optional().describe("Exclude these ports"),
-      protocol_ids: z.array(z.number().int()).optional().describe("Only these protocol ids"),
-      protocol_ids_exclude: z.array(z.number().int()).optional().describe("Exclude these protocol ids"),
+      ports: z.array(z.number().int()).max(512).optional().describe("Only these ports"),
+      ports_exclude: z.array(z.number().int()).max(512).optional().describe("Exclude these ports"),
+      protocol_ids: z.array(z.number().int()).max(512).optional().describe("Only these protocol ids"),
+      protocol_ids_exclude: z.array(z.number().int()).max(512).optional().describe("Exclude these protocol ids"),
       presence_state: z.enum(["active", "passive"]).optional().describe("active or passive services"),
-      asset_ids: z.array(z.number().int()).optional().describe("Only these asset ids"),
-      assets: z.array(z.string()).optional().describe("Only these asset names (e.g. example.com)"),
-      tag_ids: z.array(z.number().int()).optional().describe("Only assets with these tag ids"),
+      asset_ids: z.array(z.number().int()).max(512).optional().describe("Only these asset ids"),
+      assets: z.array(z.string().max(2048)).max(512).optional().describe("Only these asset names (e.g. example.com)"),
+      tag_ids: z.array(z.number().int()).max(512).optional().describe("Only assets with these tag ids"),
       order_by: z
         .enum(["port", "protocol_id", "seen_count", "missing_count", "first_seen_at", "last_seen_at", "last_updated_at"])
         .optional()
         .describe("Sort field (default last_updated_at)"),
       order_type: z.enum(["asc", "desc"]).optional().describe("Sort direction (default desc)"),
-      page: z.number().int().min(1).optional().default(1).describe("Page number"),
-      per_page: z.number().int().min(1).max(500).optional().default(20).describe("Results per page (max 500)"),
+      page: z.number().int().min(1).max(100).optional().default(1).describe("Page number"),
+      per_page: z.number().int().min(1).max(100).optional().default(20).describe("Results per page (max 500)"),
     }),
     handler: async (client, params) => {
       const result = await listServices(client, params as unknown as Parameters<typeof listServices>[1]);
@@ -1968,15 +1968,15 @@ Do not use when: they want service rows; use list_services instead.
 Example: "which ports are most common?"`,
     schema: z.object({
       presence_state: z.enum(["active", "passive"]).optional().describe("active or passive services"),
-      ports: z.array(z.number().int()).optional().describe("Only these ports"),
-      ports_exclude: z.array(z.number().int()).optional().describe("Exclude these ports"),
-      protocol_ids: z.array(z.number().int()).optional().describe("Only these protocol ids"),
-      asset_ids: z.array(z.number().int()).optional().describe("Only these asset ids"),
-      assets: z.array(z.string()).optional().describe("Only these asset names"),
+      ports: z.array(z.number().int()).max(512).optional().describe("Only these ports"),
+      ports_exclude: z.array(z.number().int()).max(512).optional().describe("Exclude these ports"),
+      protocol_ids: z.array(z.number().int()).max(512).optional().describe("Only these protocol ids"),
+      asset_ids: z.array(z.number().int()).max(512).optional().describe("Only these asset ids"),
+      assets: z.array(z.string().max(2048)).max(512).optional().describe("Only these asset names"),
       order_by: z.enum(["port", "asset_count"]).optional().describe("Sort field (default asset_count)"),
       order_type: z.enum(["asc", "desc"]).optional().describe("Sort direction (default desc)"),
-      page: z.number().int().min(1).optional().default(1).describe("Page number"),
-      per_page: z.number().int().min(1).max(500).optional().default(10).describe("Results per page (max 500)"),
+      page: z.number().int().min(1).max(100).optional().default(1).describe("Page number"),
+      per_page: z.number().int().min(1).max(100).optional().default(10).describe("Results per page (max 500)"),
     }),
     handler: async (client, params) => {
       const result = await countServicesByPort(client, params as unknown as Parameters<typeof countServicesByPort>[1]);
@@ -2000,16 +2000,16 @@ Do not use when: they want service rows; use list_services instead.
 Example: "how many HTTPS services do I have?"`,
     schema: z.object({
       presence_state: z.enum(["active", "passive"]).optional().describe("active or passive services"),
-      ports: z.array(z.number().int()).optional().describe("Only these ports"),
-      ports_exclude: z.array(z.number().int()).optional().describe("Exclude these ports"),
-      protocol_ids: z.array(z.number().int()).optional().describe("Only these protocol ids"),
-      asset_ids: z.array(z.number().int()).optional().describe("Only these asset ids"),
-      assets: z.array(z.string()).optional().describe("Only these asset names"),
+      ports: z.array(z.number().int()).max(512).optional().describe("Only these ports"),
+      ports_exclude: z.array(z.number().int()).max(512).optional().describe("Exclude these ports"),
+      protocol_ids: z.array(z.number().int()).max(512).optional().describe("Only these protocol ids"),
+      asset_ids: z.array(z.number().int()).max(512).optional().describe("Only these asset ids"),
+      assets: z.array(z.string().max(2048)).max(512).optional().describe("Only these asset names"),
       tag_ids: z.array(z.number().int()).min(1).max(50).optional().describe("Only assets with these tag ids"),
       order_by: z.enum(["protocol_name", "count"]).optional().describe("Sort field (default count)"),
       order_type: z.enum(["asc", "desc"]).optional().describe("Sort direction (default desc)"),
-      page: z.number().int().min(1).optional().default(1).describe("Page number"),
-      per_page: z.number().int().min(1).max(500).optional().default(10).describe("Results per page (max 500)"),
+      page: z.number().int().min(1).max(100).optional().default(1).describe("Page number"),
+      per_page: z.number().int().min(1).max(100).optional().default(10).describe("Results per page (max 500)"),
     }),
     handler: async (client, params) => {
       const result = await countServicesByProtocol(client, params as unknown as Parameters<typeof countServicesByProtocol>[1]);
@@ -2033,11 +2033,11 @@ Do not use when: unapproved, or no filter is given; at least one is required.
 Example: "enable scanning for port 443 services"`,
     schema: z.object({
       if_scan_enabled: z.boolean().describe("true: scan the services, false: stop scanning them"),
-      asset_ids: z.array(z.number().int()).optional().describe("Only these asset ids"),
-      ports: z.array(z.number().int()).optional().describe("Only these ports"),
-      protocol_ids: z.array(z.number().int()).optional().describe("Only these protocol ids"),
+      asset_ids: z.array(z.number().int()).max(512).optional().describe("Only these asset ids"),
+      ports: z.array(z.number().int()).max(512).optional().describe("Only these ports"),
+      protocol_ids: z.array(z.number().int()).max(512).optional().describe("Only these protocol ids"),
       presence_state: z.enum(["active", "passive"]).optional().describe("Only active or passive services"),
-      tag_ids: z.array(z.number().int()).optional().describe("Only assets with these tag ids"),
+      tag_ids: z.array(z.number().int()).max(512).optional().describe("Only assets with these tag ids"),
     }),
     handler: async (client, params) => {
       const p = params as unknown as Parameters<typeof setServiceScanEnabled>[1];
