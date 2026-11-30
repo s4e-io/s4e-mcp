@@ -60,7 +60,7 @@ S4E MCP Server starting...
   Env:     local
   API URL: https://api.s4e.io/api
   Listen:  http://0.0.0.0:8000
-Registered 44 tools
+Registered 45 tools
 MCP endpoint: http://0.0.0.0:8000/mcp
 ```
 
@@ -70,7 +70,7 @@ Quick health check:
 
 ```bash
 curl http://localhost:8787/health
-# → {"status":"ok","env":"local","apiUrl":"...","tools":44}
+# → {"status":"ok","env":"local","apiUrl":"...","tools":45}
 ```
 
 ### Platform Notes
@@ -200,7 +200,7 @@ After adding the client, try simple prompts:
 - "Show my asset list"
 - "Start a full scan for example.com"
 
-If the first request doesn't return `/health` 200 + `tools: 44`, see **Troubleshooting** below.
+If the first request doesn't return `/health` 200 + `tools: 45`, see **Troubleshooting** below.
 
 ---
 
@@ -272,7 +272,7 @@ src/
 │   └── index.ts           # Barrel export
 │
 ├── tools/                 # Domain modules
-│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (44 tools)
+│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (45 tools)
 │   ├── user/              # Token verify, user info
 │   ├── scans/             # Full / light / crawler scan
 │   ├── assets/            # Domain, IP, CIDR asset management
@@ -324,6 +324,69 @@ All tool definitions live in a single `TOOL_DEFINITIONS` array in `src/tools/reg
 Tokens are **not** stored in env. Every request must include the `S4E-API-Token` header; otherwise `/mcp` returns 401.
 
 ---
+
+## Tool contract
+
+Every tool returns one of two shapes. Success keeps the tool's own shape
+(`success: true` with `data`, or `{ ok: true, data }` for the resolver tools).
+Failure is always a single body with nothing else in it:
+
+```json
+{ "ok": false, "code": "ambiguous", "message": "upstream text, unchanged", "candidates": [{ "id": 1001, "name": "alpha.example.test", "type": "domain" }] }
+```
+
+`candidates` is present only for `ambiguous`. The codes are:
+
+| Code | Meaning |
+|------|---------|
+| `ambiguous` | More than one asset matches; ask the user which one |
+| `not_found` | No asset, scan, or record matches |
+| `forbidden` | The token cannot reach that asset, or its mapped assets are gone (`restricted_empty`) |
+| `not_verified` | The asset or feature is not verified or not enabled |
+| `invalid_input` | A parameter is missing, malformed, or must not be provided |
+| `rate_limited` | Too many requests; slow down |
+| `upstream` | Any other failure from the S4E API at https://api.s4e.io |
+
+## Asset resolution
+
+Tools that name an asset accept a name or a numeric id and resolve it first:
+
+- Exact: the name matches after normalizing case, scheme, `www.`, and a trailing slash.
+- Similar: a near miss or a shared prefix returns `ambiguous` with up to 5 candidates.
+  A similar match is never chosen automatically, not even a single candidate.
+  The caller asks the user and calls again with the chosen name or id.
+- Not found: nothing close exists, and the tool returns `not_found`.
+
+`find_assets` exposes the same resolution so a client can check a name before
+calling a write tool.
+
+## Eval
+
+`npm test` runs the unit tests plus the 30-sentence eval set in fixture mode.
+The sentences in `test/eval/sentences.yaml` use placeholders (`{{asset}}`,
+`{{asset_id}}`, `{{asset_www}}`, `{{asset_upper}}`, `{{asset_typo}}`,
+`{{ambiguous}}`, `{{missing}}`) that the fixture fills from a synthetic catalog,
+so no real asset name or id is stored in this repo.
+
+Live mode runs only the read-only sentences against a deployed server and
+never runs a `writes: true` sentence:
+
+```bash
+MCP_URL=https://your-mcp-host/mcp MCP_TOKEN=<token> MCP_EVAL_ASSET=<asset-name> MCP_EVAL_ASSET_ID=<asset-id> npm run test:eval:live
+```
+
+`MCP_EVAL_AMBIGUOUS` (a prefix matching two or more assets) and
+`MCP_TOKEN_RESTRICTED` (for the restricted-token sentence) are optional;
+sentences that need a missing value are reported as `skipped`. Each live run
+writes `test/eval/last-live-run.md` (gitignored) with the result table, the
+matched, mismatched, and skipped counts, the MCP tool count, and the date.
+
+## Secret scanning
+
+CI runs gitleaks on every pull request and on pushes to `development`. The job
+downloads the pinned gitleaks release binary, verifies its sha256 against the
+release checksums file, and runs `gitleaks detect --source . --no-banner --redact`
+over the full git history. It needs no license secret.
 
 ## Endpoints
 
