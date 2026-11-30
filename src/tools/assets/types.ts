@@ -47,6 +47,8 @@ export interface AssetListResponse {
 // Asset list parameters
 export interface ListAssetsParams {
   search_text?: string;
+  tag?: string;
+  tag_ids?: number[];
   if_verified?: boolean;
   if_premium?: boolean;
   asset_ids?: number[];
@@ -148,6 +150,39 @@ export interface AssetTagItem {
 export interface AssetTagListResponse {
   tags: AssetTagItem[];
   count?: number;
+}
+
+export interface ListAssetTagsParams {
+  search?: string;
+  page?: number;
+  per_page?: number;
+}
+
+export interface AssignAssetTagParams {
+  asset_ids: number[];
+  name: string;
+  colour?: string;
+}
+
+export interface UnassignAssetTagParams {
+  asset_ids: number[];
+  name: string;
+}
+
+export interface AssetTagMutationResult {
+  asset_id: number;
+  status:
+    | "assigned"
+    | "already_assigned"
+    | "limit_reached"
+    | "failed"
+    | "not_assigned"
+    | "unassigned";
+  [key: string]: unknown;
+}
+
+export interface AssetTagMutationResponse {
+  results: AssetTagMutationResult[];
 }
 
 // ============================================

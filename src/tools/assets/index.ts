@@ -18,6 +18,10 @@ import {
   CheckAssetTypeResponse,
   AssetTagItem,
   AssetTagListResponse,
+  ListAssetTagsParams,
+  AssignAssetTagParams,
+  UnassignAssetTagParams,
+  AssetTagMutationResponse,
   UpdateScanCategoriesParams,
   UpdateAssetDescriptionParams,
   ASSET_DESCRIPTION_MIN_LENGTH,
@@ -50,6 +54,8 @@ export async function listAssets(
     ...(if_verified !== undefined && { if_verified }),
     ...(if_premium !== undefined && { if_premium }),
     ...(asset_ids && { asset_ids }),
+    ...(params.tag_ids && { tag_ids: params.tag_ids }),
+    ...(params.tag && { tag: params.tag }),
     order_by,
     order_type,
     page,
@@ -176,12 +182,34 @@ export async function checkAssetType(
  * Useful when the LLM needs to filter assets by a label/tag.
  */
 export async function getTagsWithAssetIds(
-  client: S4EClient
+  client: S4EClient,
+  params: ListAssetTagsParams = {}
 ): Promise<S4EApiResponse<AssetTagListResponse>> {
+  const { search, page = 1, per_page = 100 } = params;
   return client.request<AssetTagListResponse>(
     "/asset/tags/list",
-    { page: 1, per_page: 100, order_by: "name", order_type: "asc" }
+    {
+      page,
+      per_page,
+      ...(search && { search }),
+      order_by: "name",
+      order_type: "asc",
+    }
   );
+}
+
+export async function assignAssetTag(
+  client: S4EClient,
+  params: AssignAssetTagParams,
+): Promise<S4EApiResponse<AssetTagMutationResponse>> {
+  return client.request<AssetTagMutationResponse>("/asset/tags/assign", { ...params });
+}
+
+export async function unassignAssetTag(
+  client: S4EClient,
+  params: UnassignAssetTagParams,
+): Promise<S4EApiResponse<AssetTagMutationResponse>> {
+  return client.request<AssetTagMutationResponse>("/asset/tags/unassign", { ...params });
 }
 
 /**

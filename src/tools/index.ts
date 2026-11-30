@@ -52,6 +52,8 @@ export {
   checkAssetOwnership,
   checkAssetType,
   getTagsWithAssetIds,
+  assignAssetTag,
+  unassignAssetTag,
   updateAssetScanCategories,
   updateAssetDescription,
   formatAssetList,
@@ -73,6 +75,10 @@ export type {
   CheckAssetTypeParams,
   CheckAssetTypeResponse,
   AssetTagItem,
+  ListAssetTagsParams,
+  AssignAssetTagParams,
+  UnassignAssetTagParams,
+  AssetTagMutationResponse,
   ScanCategoryStatus,
   UpdateScanCategoriesParams,
   UpdateAssetDescriptionParams,
@@ -235,3 +241,17 @@ export type {
   SetServiceScanEnabledParams,
   SetServiceScanEnabledResponse,
 } from "./services/index.js";
+
+// Technology tools
+export {
+  getTechnologies,
+  getTechnologyAssets,
+  getTechnologyCves,
+} from "./technology/index.js";
+export type {
+  TechnologyListParams,
+  TechnologyRow,
+  TechnologyListResponse,
+  CveRow,
+  CveListResponse,
+} from "./technology/types.js";

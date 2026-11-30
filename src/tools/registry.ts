@@ -8,7 +8,7 @@ import { S4EClient } from "../core/client.js";
 import { APP_ORIGIN } from "../core/config.js";
 import { createToolResult } from "../core/index.js";
 import { clientAssetCatalog } from "../core/resolve-client.js";
-import { resolveAsset } from "../core/resolve.js";
+import { levenshtein, resolveAsset } from "../core/resolve.js";
 import { assetQuery, requireAssetId, requireExactAsset, resolveQueries } from "./asset-gate.js";
 import { toToolError } from "./errors.js";
 import { explainOwnership, ownershipMessage } from "./ownership.js";
@@ -39,6 +39,8 @@ import {
   checkAssetOwnership,
   checkAssetType,
   getTagsWithAssetIds,
+  assignAssetTag,
+  unassignAssetTag,
   updateAssetScanCategories,
   updateAssetDescription,
   formatAssetList,
@@ -92,6 +94,9 @@ import {
   formatServiceList,
   formatPortCounts,
   formatProtocolCounts,
+  getTechnologies,
+  getTechnologyAssets,
+  getTechnologyCves,
 } from "./index.js";
 import type { AssetRiskDetail } from "./index.js";
 
@@ -176,6 +181,30 @@ function tokenScopeLines(data: unknown): string[] {
     if (granted.length > 0) lines.push(`Permissions: ${granted.join(", ")}`);
   }
   return lines;
+}
+
+function normalizeCveCode(raw: string): string | null {
+  const code = raw.trim().toUpperCase();
+  if (!/^CVE-\d{4}-\d{4,}$/.test(code)) return null;
+  return code;
+}
+
+function tagCandidates(tags: Array<{ id?: number; name?: string }>, query: string) {
+  const needle = query.trim().toLowerCase();
+  return tags
+    .map((tag) => {
+      const name = String(tag.name ?? "");
+      const lower = name.toLowerCase();
+      return {
+        id: Number(tag.id ?? 0),
+        name,
+        score: lower.includes(needle) ? 0 : levenshtein(needle, lower),
+      };
+    })
+    .filter((row) => row.name)
+    .sort((left, right) => left.score - right.score || left.name.localeCompare(right.name))
+    .slice(0, 5)
+    .map((row) => ({ id: row.id, name: row.name, type: "tag" }));
 }
 
 async function fetchRiskScoresByAssetIds(
@@ -735,6 +764,124 @@ Example: "list my assets"`,
         });
       }
       return toToolError(result);
+    },
+  },
+  {
+    name: "list_technologies",
+    description: `Use when: the user asks what technologies appear across their assets.
+Do not use when: they ask assets for one technology; use list_assets_by_technology.
+Example: "which technologies do my assets use?" outdated_only filters client side with cve_count > 0.`,
+    schema: z.object({
+      search: z.string().max(2048).optional(),
+      outdated_only: z.boolean().optional(),
+      page: z.number().int().min(1).max(100).optional().default(1),
+      per_page: z.number().int().min(1).max(100).optional().default(20),
+    }),
+    handler: async (client, params) => {
+      const search = params.search as string | undefined;
+      const outdatedOnly = Boolean(params.outdated_only);
+      const page = (params.page as number) || 1;
+      const per_page = (params.per_page as number) || 20;
+      const result = await getTechnologies(client, { search, page, per_page });
+      if (!result.success || !result.data) return toToolError(result);
+      const rows = (result.data.data || []) as Array<Record<string, unknown>>;
+      const filtered = outdatedOnly
+        ? rows.filter((row) => Number(row.cve_count ?? 0) > 0)
+        : rows;
+      const compact = filtered.map((row) => ({
+        vendor: (row.vendor as string | undefined) ?? null,
+        product: (row.product as string | undefined) ?? null,
+        cve_count: (row.cve_count as number | undefined) ?? 0,
+        score: (row.score as number | undefined) ?? null,
+      }));
+      return createToolResult({
+        success: true,
+        message: `${compact.length} technologie(s) found`,
+        data: compact,
+        info: {
+          total_count: result.data.count ?? rows.length,
+          ...(outdatedOnly ? { note: "outdated_only is filtered client side using cve_count > 0" } : {}),
+        },
+      });
+    },
+  },
+  {
+    name: "list_assets_by_technology",
+    description: `Use when: the user asks which assets run one technology.
+Do not use when: they ask for all technologies; use list_technologies.
+Example: "assets running wordpress"`,
+    schema: z.object({
+      technology: z.string().min(1).max(2048),
+      page: z.number().int().min(1).max(100).optional().default(1),
+      per_page: z.number().int().min(1).max(100).optional().default(20),
+    }),
+    handler: async (client, params) => {
+      const technology = String(params.technology);
+      const page = (params.page as number) || 1;
+      const per_page = (params.per_page as number) || 20;
+      const result = await getTechnologyAssets(client, { search: technology, page, per_page });
+      if (!result.success || !result.data) return toToolError(result);
+      const rows = (result.data.data || []) as Array<Record<string, unknown>>;
+      const compact = rows.map((row) => ({
+        asset: (row.asset as string | undefined) ?? null,
+        asset_id: (row.asset_id as number | undefined) ?? null,
+        vendor: (row.vendor as string | undefined) ?? null,
+        product: (row.product as string | undefined) ?? null,
+        version: (row.version as string | undefined) ?? null,
+      }));
+      return createToolResult({
+        success: true,
+        message:
+          compact.length > 0
+            ? `${compact.length} asset(s) matched technology "${technology}"`
+            : `No assets matched technology "${technology}"`,
+        data: compact,
+        info: { total_count: result.data.count ?? rows.length, page, per_page },
+      });
+    },
+  },
+  {
+    name: "list_assets_by_cve",
+    description: `Use when: the user asks which assets are affected by one CVE.
+Do not use when: the CVE code format is unknown; confirm a valid CVE first.
+Example: "assets affected by CVE-2024-3094"`,
+    schema: z.object({
+      cve: z.string().max(2048),
+      page: z.number().int().min(1).max(100).optional().default(1),
+      per_page: z.number().int().min(1).max(100).optional().default(20),
+    }),
+    handler: async (client, params) => {
+      const code = normalizeCveCode(String(params.cve));
+      if (!code) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: "cve must match CVE-YYYY-NNNN",
+        };
+      }
+      const page = (params.page as number) || 1;
+      const per_page = (params.per_page as number) || 20;
+      const result = await getTechnologyCves(client, { search: code, page, per_page });
+      if (!result.success || !result.data) return toToolError(result);
+      const rows = (result.data.data || []) as Array<Record<string, unknown>>;
+      const compact = rows.map((row) => ({
+        asset: (row.asset as string | undefined) ?? null,
+        cve: (row.cve as string | undefined) ?? code,
+        base_score: (row.base_score as number | undefined) ?? (row.score as number | undefined) ?? null,
+        published_date:
+          (row.published_date as string | undefined) ??
+          (row.published_at as string | undefined) ??
+          null,
+      }));
+      return createToolResult({
+        success: true,
+        message:
+          compact.length > 0
+            ? `${compact.length} asset(s) matched ${code}`
+            : `No assets matched ${code}`,
+        data: compact,
+        info: { total_count: result.data.count ?? rows.length, page, per_page },
+      });
     },
   },
   {
@@ -1328,43 +1475,42 @@ Example: "how many critical findings do I have?"`,
       return toToolError(result);
     },
   },
-  // {
-  //   name: "export_report",
-  //   description: "Export vulnerability report. Download in PDF, CSV, JSON or HTML format",
-  //   schema: z.object({
-  //     format: z.enum(["pdf", "csv", "json", "html"]).describe("Export format"),
-  //     asset: z.string().optional().describe("Filter by domain or IP"),
-  //     severity: z.string().optional().describe("Severity filter (e.g. '4,5')"),
-  //   }),
-  //   handler: async (client, params) => {
-  //     const format = params.format as "pdf" | "csv" | "json" | "html";
-  //     const asset = params.asset as string | undefined;
-  //     const severity = params.severity as string | undefined;
+  {
+    name: "export_report",
+    description: `Use when: the user asks to export findings in PDF, CSV, JSON, or HTML.
+Do not use when: they only want rows in chat; use get_vulnerabilities.
+Example: "export critical findings as csv"`,
+    schema: z.object({
+      format: z.enum(["pdf", "csv", "json", "html"]).optional().default("pdf"),
+      asset: z.string().max(2048).optional(),
+      severity: z.array(z.number().int().min(1).max(5)).max(512).optional(),
+    }),
+    handler: async (client, params) => {
+      const format = (params.format as "pdf" | "csv" | "json" | "html") || "pdf";
+      const severity = params.severity as Severity[] | undefined;
+      let asset: string | undefined;
+      if (typeof params.asset === "string" && params.asset.trim()) {
+        const resolved = await requireExactAsset(client, params.asset);
+        if (!resolved.ok) return resolved.body;
+        asset = resolved.asset.name;
+      }
 
-  //     const result = await exportReport(client, {
-  //       output_type: format,
-  //       ...(asset ? { asset } : {}),
-  //       ...(severity ? { severity: severity.split(",").map((s) => parseInt(s.trim())) as Severity[] } : {}),
-  //     });
-
-  //     if (result.success && result.data) {
-  //       return createToolResult({
-  //         success: true,
-  //         message: `Report prepared in ${format.toUpperCase()} format`,
-  //         data: result.data,
-  //         info: {
-  //           format,
-  //           reports_url: `${APP_ORIGIN}/scan-reports`,
-  //         },
-  //       });
-  //     }
-  //     return createToolResult({
-  //       success: false,
-  //       message: "Failed to export report",
-  //       error: result.error || result.message,
-  //     });
-  //   },
-  // },
+      const result = await exportReport(client, {
+        output_type: format,
+        ...(asset ? { asset } : {}),
+        ...(severity?.length ? { severity } : {}),
+      });
+      if (result.success && result.data) {
+        return createToolResult({
+          success: true,
+          message: `Report prepared in ${format.toUpperCase()} format`,
+          data: result.data,
+          info: { reports_url: `${APP_ORIGIN}/scan-reports` },
+        });
+      }
+      return toToolError(result);
+    },
+  },
 
   // ==================== DASHBOARD TOOLS ====================
   {
@@ -1548,9 +1694,17 @@ Example: "when does my plan renew?"`,
     description: `Use when: the user asks what asset tags they have and their counts.
 Do not use when: they want the assets under one tag; list assets instead.
 Example: "what tags do I have?"`,
-    schema: z.object({}),
-    handler: async (client) => {
-      const result = await getTagsWithAssetIds(client);
+    schema: z.object({
+      search: z.string().max(2048).optional(),
+      page: z.number().int().min(1).max(100).optional().default(1),
+      per_page: z.number().int().min(1).max(100).optional().default(20),
+    }),
+    handler: async (client, params) => {
+      const result = await getTagsWithAssetIds(client, {
+        search: params.search as string | undefined,
+        page: params.page as number | undefined,
+        per_page: params.per_page as number | undefined,
+      });
       if (result.success) {
         const tags = result.data?.tags ?? [];
         return createToolResult({
@@ -1563,6 +1717,103 @@ Example: "what tags do I have?"`,
         });
       }
       return toToolError(result);
+    },
+  },
+  {
+    name: "list_assets_by_tag",
+    description: `Use when: the user asks which assets have one named tag.
+Do not use when: the tag is uncertain; return candidates and ask.
+Example: "assets tagged prod"`,
+    schema: z.object({
+      tag: z.string().min(1).max(2048),
+      page: z.number().int().min(1).max(100).optional().default(1),
+      per_page: z.number().int().min(1).max(100).optional().default(20),
+    }),
+    handler: async (client, params) => {
+      const tag = String(params.tag);
+      const page = (params.page as number) || 1;
+      const per_page = (params.per_page as number) || 20;
+      const exactResult = await getTagsWithAssetIds(client, { search: tag, page: 1, per_page: 100 });
+      if (!exactResult.success || !exactResult.data) return toToolError(exactResult);
+      const tags = exactResult.data.tags ?? [];
+      const exact = tags.find((row) => String(row.name ?? "").toLowerCase() === tag.toLowerCase());
+      if (!exact?.id) {
+        const allResult = await getTagsWithAssetIds(client, { page: 1, per_page: 100 });
+        if (!allResult.success || !allResult.data) return toToolError(allResult);
+        return {
+          ok: false,
+          code: "not_found",
+          message: `Tag "${tag}" not found.`,
+          candidates: tagCandidates(allResult.data.tags ?? [], tag),
+        };
+      }
+
+      const assetsResult = await listAssets(client, { tag_ids: [exact.id], page, per_page });
+      if (!assetsResult.success || !assetsResult.data) return toToolError(assetsResult);
+      const rows = assetsResult.data.asset || [];
+      const compact = rows.map((row) => ({
+        id: row.id,
+        name: row.asset,
+        type: row.asset_type,
+      }));
+      return createToolResult({
+        success: true,
+        message: `${compact.length} asset(s) tagged "${exact.name}"`,
+        data: compact,
+        total: assetsResult.data.count ?? compact.length,
+        page,
+        per_page,
+      });
+    },
+  },
+  {
+    name: "assign_asset_tag",
+    description: `Use when: the user approved assigning a tag to one exact asset.
+Do not use when: unapproved or the asset is ambiguous. NEEDS_APPROVAL.
+Example: "add the prod tag to example.com"`,
+    schema: z.object({
+      asset: z.string().max(2048),
+      tag: z.string().min(3).max(255),
+      colour: z.string().max(2048).optional(),
+    }),
+    handler: async (client, params) => {
+      const resolved = await requireExactAsset(client, String(params.asset ?? ""));
+      if (!resolved.ok) return resolved.body;
+      const result = await assignAssetTag(client, {
+        asset_ids: [resolved.asset.id],
+        name: String(params.tag),
+        ...(typeof params.colour === "string" ? { colour: params.colour } : {}),
+      });
+      if (!result.success || !result.data) return toToolError(result);
+      return createToolResult({
+        success: true,
+        message: `Tag "${params.tag as string}" processed for ${resolved.asset.name}`,
+        data: result.data.results ?? [],
+      });
+    },
+  },
+  {
+    name: "unassign_asset_tag",
+    description: `Use when: the user approved removing a tag from one exact asset.
+Do not use when: unapproved or the asset is ambiguous. NEEDS_APPROVAL.
+Example: "remove the test tag from example.com"`,
+    schema: z.object({
+      asset: z.string().max(2048),
+      tag: z.string().min(3).max(255),
+    }),
+    handler: async (client, params) => {
+      const resolved = await requireExactAsset(client, String(params.asset ?? ""));
+      if (!resolved.ok) return resolved.body;
+      const result = await unassignAssetTag(client, {
+        asset_ids: [resolved.asset.id],
+        name: String(params.tag),
+      });
+      if (!result.success || !result.data) return toToolError(result);
+      return createToolResult({
+        success: true,
+        message: `Tag "${params.tag as string}" processed for ${resolved.asset.name}`,
+        data: result.data.results ?? [],
+      });
     },
   },
   {
@@ -1962,6 +2213,98 @@ Example: "delete this action assignment"`,
     },
   },
   // ==================== SERVICE MANAGER TOOLS ====================
+  {
+    name: "get_asset_services",
+    description: `Use when: the user asks which ports are open on one exact asset.
+Do not use when: the asset name is ambiguous; return candidates first.
+Example: "is port 443 open on example.com?"`,
+    schema: z.object({
+      asset: z.string().max(2048),
+      port: z.number().int().min(1).max(65535).optional(),
+    }),
+    handler: async (client, params) => {
+      const resolved = await requireExactAsset(client, String(params.asset ?? ""));
+      if (!resolved.ok) return resolved.body;
+      const port = params.port as number | undefined;
+      const result = await listServices(client, {
+        asset_ids: [resolved.asset.id],
+        presence_state: "active",
+        ...(port !== undefined ? { ports: [port] } : {}),
+        page: 1,
+        per_page: 100,
+      });
+      if (!result.success || !result.data) return toToolError(result);
+      const rows = result.data.data || [];
+      const compact = rows.map((row) => ({
+        port: row.port,
+        protocol: row.protocol_name ?? row.protocol_id ?? null,
+        last_seen_at: row.last_seen_at,
+        seen_count: row.seen_count,
+      }));
+      const message =
+        port === undefined
+          ? `${compact.length} open service(s) found on ${resolved.asset.name}`
+          : compact.length > 0
+            ? `Port ${port} is open on ${resolved.asset.name}`
+            : `Port ${port} is not seen open on ${resolved.asset.name}`;
+      return createToolResult({
+        success: true,
+        message,
+        data: compact,
+        info: { total_count: result.data.count ?? compact.length },
+      });
+    },
+  },
+  {
+    name: "list_assets_by_port",
+    description: `Use when: the user asks which assets expose one or more ports.
+Do not use when: they ask services for one asset; use get_asset_services.
+Example: "assets with 22, 80, or 443 open"`,
+    schema: z.object({
+      ports: z.array(z.number().int().min(1).max(65535)).min(1).max(100),
+      page: z.number().int().min(1).max(100).optional().default(1),
+      per_page: z.number().int().min(1).max(100).optional().default(20),
+    }),
+    handler: async (client, params) => {
+      const ports = params.ports as number[];
+      const page = (params.page as number) || 1;
+      const per_page = (params.per_page as number) || 20;
+      const result = await listServices(client, {
+        ports,
+        presence_state: "active",
+        page,
+        per_page,
+      });
+      if (!result.success || !result.data) return toToolError(result);
+      const rows = result.data.data || [];
+      const grouped = new Map<number, { asset_id: number; asset: string; ports: number[] }>();
+      for (const row of rows) {
+        const current = grouped.get(row.asset_id) ?? {
+          asset_id: row.asset_id,
+          asset: row.asset,
+          ports: [],
+        };
+        if (!current.ports.includes(row.port)) current.ports.push(row.port);
+        grouped.set(row.asset_id, current);
+      }
+      const data = [...grouped.values()]
+        .map((row) => ({ ...row, ports: row.ports.sort((left, right) => left - right) }))
+        .sort((left, right) => left.asset.localeCompare(right.asset));
+      const formatted =
+        data.length === 0
+          ? "No assets found."
+          : data.map((row) => `- ${row.asset} (#${row.asset_id}): ${row.ports.join(", ")}`).join("\n");
+      return createToolResult({
+        success: true,
+        message: `${data.length} asset(s) matched the requested port(s)`,
+        formatted,
+        data,
+        total: result.data.count ?? rows.length,
+        page,
+        per_page,
+      });
+    },
+  },
   {
     name: "list_services",
     description: `Use when: the user wants detected services as asset and port rows.
