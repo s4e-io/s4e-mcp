@@ -1234,13 +1234,22 @@ Do not use when: the asset is ambiguous or only counts are wanted.
 Example: "any critical findings on example.com?"`,
     schema: z.object({
       asset: z.string().max(2048).optional().describe("Domain, IP, or asset id"),
-      severity: z.array(z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)])).max(5).optional(),
+      name: z.string().max(2048).optional().describe("Substring of the finding name"),
+      severity: z.array(z.number().int()).max(512).optional(),
       status: z.array(z.union([z.literal(0), z.literal(1), z.literal(4)])).max(3).optional(),
       page: z.number().int().min(1).max(100).optional().default(1),
       per_page: z.number().int().min(1).max(100).optional().default(20),
     }),
     handler: async (client, params) => {
       const severity = params.severity as Severity[] | undefined;
+      if (severity && severity.some((value) => value < 1 || value > 5)) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: "severity values must be between 1 and 5",
+        };
+      }
+      const name = typeof params.name === "string" ? params.name : undefined;
       const status = params.status as ReportStatus[] | undefined;
       const page = (params.page as number) || 1;
       const per_page = (params.per_page as number) || 20;
@@ -1260,7 +1269,12 @@ Example: "any critical findings on example.com?"`,
       });
 
       if (result.success && result.data) {
-        const reports = result.data.report || [];
+        const allReports = result.data.report || [];
+        const reports = name
+          ? allReports.filter((row) =>
+              String((row as { name?: string }).name ?? "").toLowerCase().includes(name.toLowerCase())
+            )
+          : allReports;
         return createToolResult({
           success: true,
           message: `${reports.length} vulnerability(ies) found`,
