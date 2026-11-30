@@ -7,14 +7,17 @@ import { listAssets, getAssetDetail } from "../tools/assets/index.js";
 import type { AssetDetailResponse } from "../tools/assets/types.js";
 import { AssetCatalog, AssetRef } from "./resolve.js";
 
-function isForbidden(message: string | undefined): boolean {
+export function isForbidden(message: string | undefined): boolean {
   const text = (message || "").toLowerCase();
   return (
     text.includes("not allowed") ||
     text.includes("forbidden") ||
-    text.includes("restricted") ||
-    text.includes("not valid")
+    text.includes("restricted")
   );
+}
+
+function isValidationError(message: string | undefined): boolean {
+  return (message || "").toLowerCase().includes("not valid");
 }
 
 function detailRef(data: AssetDetailResponse): AssetRef | null {
@@ -45,6 +48,9 @@ export function clientAssetCatalog(client: S4EClient): AssetCatalog {
           if (isForbidden(result.error || result.message)) {
             return { forbidden: true, assets: [] };
           }
+          if (isValidationError(result.error || result.message)) {
+            return { invalidInput: true, assets: [] };
+          }
           break;
         }
         const rows = result.data?.asset ?? [];
@@ -62,6 +68,7 @@ export function clientAssetCatalog(client: S4EClient): AssetCatalog {
       const result = await getAssetDetail(client, { asset_id: id });
       if (!result.success || !result.data) {
         if (isForbidden(result.error || result.message)) return "forbidden";
+        if (isValidationError(result.error || result.message)) return "invalid_input";
         return null;
       }
       return detailRef(result.data);

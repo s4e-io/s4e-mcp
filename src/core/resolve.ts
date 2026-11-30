@@ -17,8 +17,11 @@ export type ResolveResult =
   | { kind: "forbidden"; message: string };
 
 export interface AssetCatalog {
-  list(limit: number, searchText?: string): Promise<{ forbidden?: boolean; assets: AssetRef[] }>;
-  getById?(id: number): Promise<AssetRef | null | "forbidden">;
+  list(
+    limit: number,
+    searchText?: string
+  ): Promise<{ forbidden?: boolean; invalidInput?: boolean; assets: AssetRef[] }>;
+  getById?(id: number): Promise<AssetRef | null | "forbidden" | "invalid_input">;
 }
 
 const MAX_CANDIDATES = 5;
@@ -142,6 +145,9 @@ export async function resolveAsset(
     if (row === "forbidden") {
       return { kind: "forbidden", message: "This token cannot read that asset." };
     }
+    if (row === "invalid_input") {
+      return { kind: "invalid_input", message: "The asset query is not valid." };
+    }
     if (row) return { kind: "exact", asset: candidate(row) };
     return { kind: "not_found" };
   }
@@ -150,12 +156,18 @@ export async function resolveAsset(
   if (searched.forbidden) {
     return { kind: "forbidden", message: "This token cannot list assets." };
   }
+  if (searched.invalidInput) {
+    return { kind: "invalid_input", message: "The asset query is not valid." };
+  }
   const early = findExactMatch(trimmed, searched.assets.slice(0, MAX_CATALOG));
   if (early) return early;
 
   const listed = await catalog.list(MAX_CATALOG);
   if (listed.forbidden) {
     return { kind: "forbidden", message: "This token cannot list assets." };
+  }
+  if (listed.invalidInput) {
+    return { kind: "invalid_input", message: "The asset query is not valid." };
   }
   return matchAssets(trimmed, listed.assets.slice(0, MAX_CATALOG));
 }

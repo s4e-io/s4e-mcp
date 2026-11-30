@@ -65,6 +65,12 @@ export async function resolveQueries(
     }
     const searched = await catalog.list(512, normalizeAssetQuery(query));
     if (searched.forbidden) return { ok: false, body: forbiddenBody };
+    if (searched.invalidInput) {
+      return {
+        ok: false,
+        body: { ok: false, code: "invalid_input", message: "The asset query is not valid." },
+      };
+    }
     const early = findExactMatch(query, searched.assets.slice(0, 512));
     if (early) {
       if (early.kind !== "exact") return { ok: false, body: unresolvedBody(early) };
@@ -74,6 +80,12 @@ export async function resolveQueries(
     if (fullAssets === null) {
       const listed = await catalog.list(512);
       if (listed.forbidden) return { ok: false, body: forbiddenBody };
+      if (listed.invalidInput) {
+        return {
+          ok: false,
+          body: { ok: false, code: "invalid_input", message: "The asset query is not valid." },
+        };
+      }
       fullAssets = listed.assets;
     }
     const resolved = matchAssets(query, fullAssets);
