@@ -20,6 +20,7 @@ import {
   // Help tools
   getHelp,
   listTopics,
+  ALL_TOPICS,
   HelpTopic,
   // Scan tools
   startFullScan,
@@ -299,6 +300,13 @@ Example: "how do I start a scan?"`,
     }),
     handler: async (_client, params) => {
       const topic = (params.topic as string) || "overview";
+      if (!(topic in ALL_TOPICS)) {
+        return {
+          ok: false,
+          code: "not_found",
+          message: `Topic "${topic}" not found.`,
+        };
+      }
       const helpText = getHelp(topic as HelpTopic);
       return { content: [{ type: "text" as const, text: helpText }] };
     },
