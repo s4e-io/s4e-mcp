@@ -12,7 +12,7 @@
     "dev": "tsx watch src/http.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:eval": "vitest run test/eval/sentences.test.ts",
+    "test:eval": "vitest run test/eval",
     "docker:build": "docker build -t s4e-mcp:local .",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down",

@@ -672,6 +672,14 @@ Do not use this when the user named one site.`,
         ...(verified !== undefined ? { if_verified: verified } : {}),
       });
 
+      if (result.success && result.data && (result.data as { scope?: string }).scope === "restricted_empty") {
+        return {
+          ok: false,
+          code: "forbidden",
+          message: result.message || "This token is restricted and its assets are gone.",
+        };
+      }
+
       if (result.success && result.data) {
         const assets = result.data.asset || [];
         const assetIds = assets.map((a: { id: number }) => a.id);

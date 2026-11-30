@@ -6,6 +6,7 @@ export interface EvalSentence {
   id: string;
   sentence: string;
   writes: boolean;
+  profile?: "owner" | "restricted";
   expect: {
     tool: string;
     outcome: "ok" | "candidates" | "refused" | "error_code";

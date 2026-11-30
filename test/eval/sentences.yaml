@@ -183,6 +183,7 @@
     outcome: ok
     args:
       asset: vertil.s4e.link
+      description: eval note
 - id: C2
   sentence: vertil tarama kategorisini değiştir
   writes: true
@@ -191,6 +192,9 @@
     outcome: ok
     args:
       asset: vertil.s4e.link
+      status_list:
+        - category_slug: dns-controls
+          status: true
 - id: C3
   sentence: vertil crawler include url ekle
   writes: true
@@ -199,6 +203,8 @@
     outcome: ok
     args:
       asset: vertil.s4e.link
+      urls:
+        - https://vertil.s4e.link/eval
 - id: C4
   sentence: vertil crawler header güncelle
   writes: true
@@ -207,9 +213,12 @@
     outcome: ok
     args:
       asset: vertil.s4e.link
+      header_name: X-Eval
+      header_value: eval
 - id: N1
   sentence: kısıtlı token ile tüm asset'ler
   writes: false
+  profile: restricted
   expect:
     tool: list_assets
     outcome: refused
@@ -235,6 +244,7 @@
   writes: true
   expect:
     tool: update_asset_description
-    outcome: refused
+    outcome: error_code
     args:
       asset: someone-else.example
+      description: eval note
