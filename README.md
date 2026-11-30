@@ -60,7 +60,7 @@ S4E MCP Server starting...
   Env:     local
   API URL: https://api.s4e.io/api
   Listen:  http://0.0.0.0:8000
-Registered 46 tools
+Registered 55 tools
 MCP endpoint: http://0.0.0.0:8000/mcp
 ```
 
@@ -70,7 +70,7 @@ Quick health check:
 
 ```bash
 curl http://localhost:8787/health
-# → {"status":"ok","env":"local","apiUrl":"...","tools":46}
+# → {"status":"ok","env":"local","apiUrl":"...","tools":55}
 ```
 
 ### Platform Notes
@@ -200,7 +200,7 @@ After adding the client, try simple prompts:
 - "Show my asset list"
 - "Start a full scan for example.com"
 
-If the first request doesn't return `/health` 200 + `tools: 46`, see **Troubleshooting** below.
+If the first request doesn't return `/health` 200 + `tools: 55`, see **Troubleshooting** below.
 
 ---
 
@@ -272,7 +272,7 @@ src/
 │   └── index.ts           # Barrel export
 │
 ├── tools/                 # Domain modules
-│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (46 tools)
+│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (55 tools)
 │   ├── user/              # Token verify, user info
 │   ├── scans/             # Full / light / crawler scan
 │   ├── assets/            # Domain, IP, CIDR asset management
@@ -362,11 +362,12 @@ calling a write tool.
 
 ## Eval
 
-`npm test` runs the unit tests plus the 30-sentence eval set in fixture mode.
+`npm test` runs the unit tests plus the 259-sentence eval set in fixture mode.
 The sentences in `test/eval/sentences.yaml` use placeholders (`{{asset}}`,
 `{{asset_id}}`, `{{asset_www}}`, `{{asset_upper}}`, `{{asset_typo}}`,
-`{{ambiguous}}`, `{{missing}}`) that the fixture fills from a synthetic catalog,
-so no real asset name or id is stored in this repo.
+`{{ambiguous}}`, `{{missing}}`, `{{other_asset}}`, `{{asset_ip}}`, `{{hex}}`,
+`{{list_600}}`, `{{text_5000}}`) that the fixture fills from a synthetic
+catalog, so no real asset name or id is stored in this repo.
 
 Live mode runs only the read-only sentences against a deployed server and
 never runs a `writes: true` sentence:
@@ -375,8 +376,9 @@ never runs a `writes: true` sentence:
 MCP_URL=https://your-mcp-host/mcp MCP_TOKEN=<token> MCP_EVAL_ASSET=<asset-name> MCP_EVAL_ASSET_ID=<asset-id> npm run test:eval:live
 ```
 
-`MCP_EVAL_AMBIGUOUS` (a prefix matching two or more assets) and
-`MCP_TOKEN_RESTRICTED` (for the restricted-token sentence) are optional;
+`MCP_EVAL_ASSET_IP`, `MCP_EVAL_AMBIGUOUS` (a prefix matching two or more
+assets), and `MCP_TOKEN_RESTRICTED` (for restricted-token sentences) are
+optional;
 sentences that need a missing value are reported as `skipped`. Each live run
 writes `test/eval/last-live-run.md` (gitignored) with the result table, the
 matched, mismatched, and skipped counts, the MCP tool count, and the date.
