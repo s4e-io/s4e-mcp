@@ -22,7 +22,7 @@ describe("isForbidden", () => {
   it("a validation error resolves to invalid_input, not forbidden", async () => {
     const result = await resolveAsset(
       clientAssetCatalog(stubClient("asset_id is not valid")),
-      "vertil.s4e.link"
+      "alpha.example.test"
     );
     expect(result).toEqual({ kind: "invalid_input", message: "The asset query is not valid." });
   });
@@ -38,7 +38,7 @@ describe("isForbidden", () => {
   it("a not allowed error still resolves to forbidden", async () => {
     const result = await resolveAsset(
       clientAssetCatalog(stubClient("This token is not allowed to list assets")),
-      "vertil.s4e.link"
+      "alpha.example.test"
     );
     expect(result.kind).toBe("forbidden");
   });

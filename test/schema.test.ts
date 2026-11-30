@@ -20,7 +20,7 @@ describe("schema", () => {
   it("allows a risk score request with no filter", () => {
     const tool = getToolByName("get_asset_risk_score");
     expect(tool!.schema.safeParse({}).success).toBe(true);
-    expect(tool!.schema.safeParse({ assets: "vertil.s4e.link" }).success).toBe(false);
+    expect(tool!.schema.safeParse({ assets: "alpha.example.test" }).success).toBe(false);
   });
 });
 

@@ -7,7 +7,7 @@ describe("resolver cost", () => {
   it("an exact name costs one list call", async () => {
     const list = vi.fn(async (_limit: number, searchText?: string) => {
       if (searchText) {
-        return { assets: [{ id: 1001, name: "vertil.s4e.link", type: "domain" }] };
+        return { assets: [{ id: 1001, name: "alpha.example.test", type: "domain" }] };
       }
       return {
         assets: Array.from({ length: 512 }, (_, index) => ({
@@ -18,22 +18,22 @@ describe("resolver cost", () => {
       };
     });
     const catalog: AssetCatalog = { list };
-    const result = await resolveAsset(catalog, "https://www.vertil.s4e.link/");
+    const result = await resolveAsset(catalog, "https://www.alpha.example.test/");
     expect(result).toEqual({
       kind: "exact",
-      asset: { id: 1001, name: "vertil.s4e.link", type: "domain" },
+      asset: { id: 1001, name: "alpha.example.test", type: "domain" },
     });
     expect(list).toHaveBeenCalledTimes(1);
-    expect(list).toHaveBeenCalledWith(512, "vertil.s4e.link");
+    expect(list).toHaveBeenCalledWith(512, "alpha.example.test");
   });
 
   it("falls back to the full catalog for the similarity pass", async () => {
     const list = vi.fn(async (_limit: number, searchText?: string) => {
       if (searchText) return { assets: [] };
-      return { assets: [{ id: 1001, name: "vertil.s4e.link", type: "domain" }] };
+      return { assets: [{ id: 1001, name: "alpha.example.test", type: "domain" }] };
     });
     const catalog: AssetCatalog = { list };
-    const result = await resolveAsset(catalog, "vertle.s4e.link");
+    const result = await resolveAsset(catalog, "blpha.example.test");
     expect(result.kind).toBe("similar");
     expect(list).toHaveBeenCalledTimes(2);
   });
@@ -46,7 +46,7 @@ describe("resolver cost", () => {
         if (endpoint === "/asset/info/list" && body.search_text) {
           return {
             success: true,
-            data: { asset: [{ id: 1001, asset: "vertil.s4e.link", asset_type: "domain" }], count: 1 },
+            data: { asset: [{ id: 1001, asset: "alpha.example.test", asset_type: "domain" }], count: 1 },
           };
         }
         return {
@@ -62,10 +62,10 @@ describe("resolver cost", () => {
         };
       },
     } as unknown as S4EClient;
-    const result = await resolveAsset(clientAssetCatalog(stub), "vertil.s4e.link");
+    const result = await resolveAsset(clientAssetCatalog(stub), "alpha.example.test");
     expect(result.kind).toBe("exact");
     const listCalls = bodies.filter((body) => body.endpoint === "/asset/info/list");
     expect(listCalls).toHaveLength(1);
-    expect(listCalls[0].search_text).toBe("vertil.s4e.link");
+    expect(listCalls[0].search_text).toBe("alpha.example.test");
   });
 });
