@@ -136,6 +136,47 @@ function buildRiskAnalysis(riskItem?: AssetRiskItem | null) {
   };
 }
 
+const TOKEN_SCOPE_KEYS = ["scope", "asset_ids", "expires_at", "permissions"] as const;
+
+function tokenScopeFields(data: unknown): Record<string, unknown> {
+  if (!data || typeof data !== "object") return {};
+  const source = data as Record<string, unknown>;
+  const fields: Record<string, unknown> = {};
+  for (const key of TOKEN_SCOPE_KEYS) {
+    if (source[key] !== undefined) fields[key] = source[key];
+  }
+  return fields;
+}
+
+function tokenScopeLines(data: unknown): string[] {
+  if (!data || typeof data !== "object") return [];
+  const source = data as Record<string, unknown>;
+  const lines: string[] = [];
+  if (typeof source.scope === "string") {
+    if (source.scope === "all") lines.push("Scope: all");
+    else if (source.scope === "assets") {
+      const count = Array.isArray(source.asset_ids) ? source.asset_ids.length : 0;
+      lines.push(`Scope: ${count} assets`);
+    } else if (source.scope === "restricted_empty") {
+      lines.push("Scope: restricted, mapped assets are gone");
+    } else lines.push(`Scope: ${source.scope}`);
+  }
+  if (source.expires_at !== undefined) {
+    lines.push(
+      source.expires_at === null
+        ? "Expires: never"
+        : `Expires: ${new Date(source.expires_at as number).toISOString()}`
+    );
+  }
+  if (source.permissions && typeof source.permissions === "object") {
+    const granted = Object.entries(source.permissions as Record<string, unknown>)
+      .filter(([, value]) => value === true)
+      .map(([key]) => key);
+    if (granted.length > 0) lines.push(`Permissions: ${granted.join(", ")}`);
+  }
+  return lines;
+}
+
 async function fetchRiskScoresByAssetIds(
   client: S4EClient,
   assetIds: number[]
@@ -217,10 +258,13 @@ Example: "is my token valid?"`,
     handler: async (client) => {
       const result = await verifyToken(client);
       if (result.success && result.data) {
+        const lines = tokenScopeLines(result.data);
         return createToolResult({
           success: true,
           message: "Token is valid",
           user: result.data,
+          ...tokenScopeFields(result.data),
+          ...(lines.length > 0 ? { formatted: lines.join("\n") } : {}),
         });
       }
       return toToolError(result);
@@ -235,7 +279,12 @@ Example: "which account is this?"`,
     handler: async (client) => {
       const result = await getUserInfo(client);
       if (!result.success) return toToolError(result);
-      return createToolResult(result);
+      const lines = tokenScopeLines(result.data);
+      return createToolResult({
+        ...result,
+        ...tokenScopeFields(result.data),
+        ...(lines.length > 0 ? { formatted: lines.join("\n") } : {}),
+      });
     },
   },
 
