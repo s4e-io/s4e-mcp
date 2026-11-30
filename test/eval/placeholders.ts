@@ -12,6 +12,8 @@ export interface EvalEnv {
   missing?: string;
   other_asset?: string;
   asset_ip?: string;
+  tag?: string;
+  tag_other?: string;
   hex?: string;
   list_600?: string[];
   text_5000?: string;
@@ -32,6 +34,8 @@ export function buildEvalEnv(input: {
   asset_id?: string | number;
   ambiguous?: string;
   asset_ip?: string;
+  tag?: string;
+  tag_other?: string;
 }): EvalEnv {
   const asset = input.asset?.trim() || undefined;
   return {
@@ -50,6 +54,8 @@ export function buildEvalEnv(input: {
     ...(input.ambiguous?.trim() ? { ambiguous: input.ambiguous.trim() } : {}),
     other_asset: "not-my-asset.example.invalid",
     ...(input.asset_ip?.trim() ? { asset_ip: input.asset_ip.trim() } : {}),
+    ...(input.tag?.trim() ? { tag: input.tag.trim() } : {}),
+    ...(input.tag_other?.trim() ? { tag_other: input.tag_other.trim() } : {}),
     hex: "0123456789abcdef0123456789abcdef",
     list_600: Array.from({ length: 600 }, (_, index) => `host-${index}.example.test`),
     text_5000: "x".repeat(5000),

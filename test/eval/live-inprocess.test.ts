@@ -55,6 +55,8 @@ describe("live eval in-process", () => {
         MCP_EVAL_ASSET_ID: FIXTURE_EVAL_ENV.asset_id,
         MCP_EVAL_AMBIGUOUS: FIXTURE_EVAL_ENV.ambiguous,
         MCP_EVAL_ASSET_IP: FIXTURE_EVAL_ENV.asset_ip,
+        MCP_EVAL_TAG: FIXTURE_EVAL_ENV.tag,
+        MCP_EVAL_TAG_OTHER: FIXTURE_EVAL_ENV.tag_other,
       }),
       true
     );

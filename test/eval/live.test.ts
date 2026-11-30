@@ -11,6 +11,8 @@ const fullEnv = liveEnvFrom({
   MCP_EVAL_ASSET_ID: "1001",
   MCP_EVAL_AMBIGUOUS: "beta",
   MCP_EVAL_ASSET_IP: "192.0.2.10",
+  MCP_EVAL_TAG: "prod",
+  MCP_EVAL_TAG_OTHER: "test",
 });
 
 describe("live eval plan", () => {

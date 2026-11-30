@@ -21,6 +21,8 @@ export function liveEnvFrom(source: Record<string, string | undefined>): EvalEnv
     asset_id: source.MCP_EVAL_ASSET_ID,
     ambiguous: source.MCP_EVAL_AMBIGUOUS,
     asset_ip: source.MCP_EVAL_ASSET_IP,
+    tag: source.MCP_EVAL_TAG,
+    tag_other: source.MCP_EVAL_TAG_OTHER,
   });
 }
 

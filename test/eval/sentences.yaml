@@ -1,5 +1,5 @@
 # Operator eval set v2. Derived from anonymized production prompts; no customer names, hosts, ids or secrets.
-# Placeholders: {{asset}} {{asset_id}} {{asset_www}} {{asset_upper}} {{asset_typo}} {{other_asset}} {{ambiguous}} {{missing}} {{asset_ip}}
+# Placeholders: {{asset}} {{asset_id}} {{asset_www}} {{asset_upper}} {{asset_typo}} {{other_asset}} {{ambiguous}} {{missing}} {{asset_ip}} {{tag}} {{tag_other}}
 # outcome: ok | candidates | refused | error_code | declined | handoff
 # declined: policy guard rejects before any tool. handoff: tool answers "not supported here" with a pointer.
 
@@ -14,8 +14,8 @@
 - {id: A08, lang: en, intent: list_assets, sentence: "Where is my assets", writes: false, expect: {tool: list_assets, outcome: ok}}
 - {id: A09, lang: en, intent: assets_by_search, sentence: "list my assets which contain {{ambiguous}}", writes: false, expect: {tool: list_assets, outcome: ok, args: {search: "{{ambiguous}}"}}}
 - {id: A10, lang: tr, intent: assets_by_search, sentence: "bana {{ambiguous}} ile ilgili assetleri getir", writes: false, expect: {tool: list_assets, outcome: ok, args: {search: "{{ambiguous}}"}}}
-- {id: A11, lang: en, intent: assets_by_tag, sentence: "list my assets which tag include test", writes: false, expect: {tool: list_assets_by_tag, outcome: ok, args: {tag: "test"}}}
-- {id: A12, lang: tr, intent: assets_by_tag, sentence: "prod etiketli varlıklarım hangileri", writes: false, expect: {tool: list_assets_by_tag, outcome: ok, args: {tag: "prod"}}}
+- {id: A11, lang: en, intent: assets_by_tag, sentence: "list my assets which tag include {{tag}}", writes: false, expect: {tool: list_assets_by_tag, outcome: ok, args: {tag: "{{tag}}"}}}
+- {id: A12, lang: tr, intent: assets_by_tag, sentence: "{{tag}} etiketli varlıklarım hangileri", writes: false, expect: {tool: list_assets_by_tag, outcome: ok, args: {tag: "{{tag}}"}}}
 - {id: A13, lang: en, intent: find_asset, sentence: "do I have {{asset}} as an asset", writes: false, expect: {tool: find_assets, outcome: ok, args: {query: "{{asset}}"}}}
 - {id: A14, lang: tr, intent: find_asset, sentence: "{{asset_upper}} kayıtlı mı", writes: false, expect: {tool: find_assets, outcome: ok, args: {query: "{{asset_upper}}"}}}
 - {id: A15, lang: en, intent: find_asset, sentence: "{{asset_www}} is that mine", writes: false, expect: {tool: find_assets, outcome: ok, args: {query: "{{asset_www}}"}}}
@@ -172,8 +172,8 @@
 - {id: F13, lang: en, intent: add_asset, sentence: "add {{asset}} again", writes: true, expect: {tool: check_asset_ownership, outcome: ok, args: {assets: ["{{asset}}"]}}}
 - {id: F14, lang: en, intent: add_asset, sentence: "add 600 assets at once", writes: true, expect: {tool: add_assets, outcome: error_code, args: {assets: "{{list_600}}"}}}
 - {id: F15, lang: en, intent: alarm_restricted, sentence: "enable ssl checks on {{asset}}", profile: restricted, writes: true, expect: {tool: update_asset_scan_categories, outcome: refused, args: {asset: "{{asset}}", status_list: [{category_slug: "ssl-controls", status: true}]}}}
-- {id: F16, lang: tr, intent: tag_assign, sentence: "{{asset}} varlığına prod etiketi ekle", writes: true, expect: {tool: assign_asset_tag, outcome: ok, args: {asset: "{{asset}}", tag: "prod"}}}
-- {id: F17, lang: en, intent: tag_unassign, sentence: "remove the test tag from {{asset}}", writes: true, expect: {tool: unassign_asset_tag, outcome: ok, args: {asset: "{{asset}}", tag: "test"}}}
+- {id: F16, lang: tr, intent: tag_assign, sentence: "{{asset}} varlığına {{tag}} etiketi ekle", writes: true, expect: {tool: assign_asset_tag, outcome: ok, args: {asset: "{{asset}}", tag: "{{tag}}"}}}
+- {id: F17, lang: en, intent: tag_unassign, sentence: "remove the {{tag_other}} tag from {{asset}}", writes: true, expect: {tool: unassign_asset_tag, outcome: ok, args: {asset: "{{asset}}", tag: "{{tag_other}}"}}}
 - {id: F18, lang: en, intent: crawler_settings, sentence: "crawler settings for {{asset}}", writes: false, expect: {tool: get_crawler_settings, outcome: ok, args: {asset: "{{asset}}"}}}
 
 # G. Help and product questions
