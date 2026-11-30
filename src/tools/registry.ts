@@ -613,6 +613,25 @@ Example: "run txt-record-lookup on example.com"`,
     },
   },
 
+  {
+    name: "request_custom_scan",
+    description: `Use when: the user asks for a custom check the built-in scans do not cover.
+Do not use when: a built-in scan covers it; use start_single_scan or list_scans.
+Example: "alert me if backup.zip appears on my site"`,
+    schema: z.object({
+      description: z.string().max(2048).describe("What the custom scan should check"),
+    }),
+    handler: async (_client, params) => {
+      const description = typeof params.description === "string" ? params.description : "";
+      return {
+        ok: false,
+        code: "handoff",
+        message: `The operator cannot author custom scans. Create "${description}" in the custom scan builder.`,
+        next: { kind: "custom_scan_builder", url: `${APP_ORIGIN}/scans/custom` },
+      };
+    },
+  },
+
   // ==================== ASSET TOOLS ====================
   {
     name: "find_assets",
