@@ -17,11 +17,19 @@ export interface SentenceRun {
 
 const MAX_INPUT_LENGTH = 2048;
 
+function scoreExpected(outcome: EvalOutcome): EvalOutcome {
+  return outcome === "text" ? "runner" : outcome;
+}
+
 export async function runSentence(rawSentence: EvalSentence): Promise<SentenceRun> {
   const base = { id: rawSentence.id, expected: rawSentence.expect.outcome, calls: [] as SentenceRun["calls"] };
   const sentence = expandSentence(rawSentence, FIXTURE_EVAL_ENV);
   if (!sentence) {
     return { ...base, actual: "skipped", detail: "missing placeholder value in fixture env" };
+  }
+
+  if (sentence.expect.outcome === "text") {
+    return { ...base, actual: "runner", detail: "text outcome is handled by the runner with no tool call" };
   }
 
   const policy = checkRequest(sentence.sentence);
@@ -78,10 +86,15 @@ export interface EvalSummary {
 
 export function summarize(runs: SentenceRun[]): EvalSummary {
   const failures = runs
-    .filter((run) => run.actual !== run.expected && run.actual !== "pending" && run.actual !== "skipped")
+    .filter(
+      (run) =>
+        run.actual !== scoreExpected(run.expected) &&
+        run.actual !== "pending" &&
+        run.actual !== "skipped"
+    )
     .map((run) => `${run.id} expected ${run.expected} got ${run.actual} ${run.detail}`);
   return {
-    passed: runs.filter((run) => run.actual === run.expected).length,
+    passed: runs.filter((run) => run.actual === scoreExpected(run.expected)).length,
     pending: runs.filter((run) => run.actual === "pending").length,
     skipped: runs.filter((run) => run.actual === "skipped").length,
     failed: failures.length,

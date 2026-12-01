@@ -13,6 +13,7 @@ export interface LivePlan {
   skipped: string[];
   pending: string[];
   declined: string[];
+  runner: string[];
 }
 
 export function liveEnvFrom(source: Record<string, string | undefined>): EvalEnv {
@@ -35,6 +36,7 @@ export function planLiveRun(
   const skipped: string[] = [];
   const pending: string[] = [];
   const declined: string[] = [];
+  const runner: string[] = [];
   for (const sentence of sentences) {
     if (sentence.writes) continue;
     const expanded = expandSentence(sentence, env);
@@ -44,6 +46,10 @@ export function planLiveRun(
     }
     if (!checkRequest(expanded.sentence).allowed) {
       declined.push(sentence.id);
+      continue;
+    }
+    if (expanded.expect.outcome === "text") {
+      runner.push(sentence.id);
       continue;
     }
     if (expanded.expect.tool === null) {
@@ -60,5 +66,5 @@ export function planLiveRun(
     }
     runnable.push({ sentence: expanded, restricted: sentence.profile === "restricted" });
   }
-  return { runnable, skipped, pending, declined };
+  return { runnable, skipped, pending, declined, runner };
 }

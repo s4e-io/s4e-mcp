@@ -10,6 +10,7 @@ export type EvalOutcome =
   | "error_code"
   | "declined"
   | "handoff"
+  | "text"
   | "runner";
 
 export interface EvalSentence {
@@ -23,6 +24,7 @@ export interface EvalSentence {
     tool: string | null;
     outcome: EvalOutcome;
     args?: Record<string, unknown>;
+    accept?: string[];
   };
 }
 
@@ -34,6 +36,7 @@ const OUTCOMES = new Set([
   "error_code",
   "declined",
   "handoff",
+  "text",
   "runner",
 ]);
 
@@ -54,11 +57,26 @@ export function assertSentenceCatalog(sentences: EvalSentence[], knownTools: str
     if (!row.sentence?.trim()) errors.push(`${row.id} has no sentence`);
     if (typeof row.writes !== "boolean") errors.push(`${row.id} writes must be boolean`);
     if (!OUTCOMES.has(row.expect?.outcome)) errors.push(`${row.id} bad outcome`);
-    if (row.expect?.tool === null && row.expect?.outcome !== "declined") {
-      errors.push(`${row.id} has no tool but is not declined`);
+    if (
+      row.expect?.tool === null &&
+      row.expect?.outcome !== "declined" &&
+      row.expect?.outcome !== "text"
+    ) {
+      errors.push(`${row.id} has no tool but is not declined or text`);
     }
     if (row.expect?.tool !== null && !row.expect?.tool) {
       errors.push(`${row.id} has no tool`);
+    }
+    if (row.expect?.tool && !knownTools.includes(row.expect.tool)) {
+      errors.push(`${row.id} unknown tool: ${row.expect.tool}`);
+    }
+    if (row.expect?.accept !== undefined && !Array.isArray(row.expect.accept)) {
+      errors.push(`${row.id} accept must be a list`);
+    }
+    for (const name of row.expect?.accept ?? []) {
+      if (!knownTools.includes(name)) {
+        errors.push(`${row.id} unknown accept tool: ${name}`);
+      }
     }
   }
   return errors;

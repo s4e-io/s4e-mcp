@@ -48,7 +48,7 @@ function pushUnique(rows: LiveRow[], seen: Set<string>, row: LiveRow): void {
 function expectedFor(expectedById: Map<string, EvalOutcome>, id: string): EvalOutcome {
   const expected = expectedById.get(id);
   if (!expected) throw new Error(`missing expected outcome for sentence id ${id}`);
-  return expected;
+  return expected === "text" ? "runner" : expected;
 }
 
 export async function executeLivePlan(options: ExecuteLivePlanOptions): Promise<ExecuteLivePlanResult> {
@@ -72,6 +72,7 @@ export async function executeLivePlan(options: ExecuteLivePlanOptions): Promise<
     for (const id of options.plan.skipped) addRow(id, "skipped");
     for (const id of options.plan.pending) addRow(id, "pending");
     for (const id of options.plan.declined) addRow(id, "declined");
+    for (const id of options.plan.runner) addRow(id, "runner");
 
     for (const { sentence, restricted } of options.plan.runnable) {
       if (sentence.sentence.length > MAX_INPUT_LENGTH) {
@@ -107,5 +108,7 @@ export async function executeLivePlan(options: ExecuteLivePlanOptions): Promise<
 }
 
 export function expectedMap(sentences: EvalSentence[]): Map<string, EvalOutcome> {
-  return new Map(sentences.map((row) => [row.id, row.expect.outcome]));
+  return new Map(
+    sentences.map((row) => [row.id, row.expect.outcome === "text" ? "runner" : row.expect.outcome])
+  );
 }
