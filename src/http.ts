@@ -21,7 +21,7 @@ import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { S4EClient, resolveApiConfig, warnOnceIfS4eTlsInsecure } from "./core/index.js";
 import { checkRequest } from "./core/policy.js";
 import { boundToolResult } from "./core/tool-output.js";
-import { logToolCall } from "./core/tool-log.js";
+import { logToolCall, tokenLogId } from "./core/tool-log.js";
 import { FixtureClient } from "./fixture/index.js";
 import { TOOL_DEFINITIONS } from "./tools/registry.js";
 
@@ -50,6 +50,8 @@ function resolveListenPort(raw: string | undefined, fallback: number): number {
 const DEFAULT_HOST = process.env.MCP_HOST?.trim() || "0.0.0.0";
 const DEFAULT_RESOLVED_PORT = resolveListenPort(process.env.MCP_PORT, DEFAULT_PORT);
 const POLICY_SENTENCE_MAX = 4096;
+const POLICY_RATE_LIMIT = 60;
+const POLICY_RATE_WINDOW_MS = 60_000;
 
 type ServerMode = "api" | "fixture";
 
@@ -127,6 +129,36 @@ export interface HttpAppDependencies {
   apiConfig?: ReturnType<typeof resolveApiConfig>;
   clientFactory?: (token: string) => S4EClientLike;
   mode?: ServerMode;
+}
+
+interface TokenRateState {
+  count: number;
+  windowResetAt: number;
+}
+
+function consumeTokenRateLimit(
+  store: Map<string, TokenRateState>,
+  tokenHash: string,
+  nowMs: number
+): { allowed: true } | { allowed: false; retryAfterSec: number } {
+  const current = store.get(tokenHash);
+  if (!current || nowMs >= current.windowResetAt) {
+    store.set(tokenHash, {
+      count: 1,
+      windowResetAt: nowMs + POLICY_RATE_WINDOW_MS,
+    });
+    return { allowed: true };
+  }
+
+  if (current.count >= POLICY_RATE_LIMIT) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((current.windowResetAt - nowMs) / 1000)),
+    };
+  }
+
+  current.count += 1;
+  return { allowed: true };
 }
 
 /** MCP transport finishes the response on raw `outgoing`; tells @hono/node-server not to write again. */
@@ -225,6 +257,7 @@ function resolveRuntimeConfig(deps: HttpAppDependencies): {
 export function createHttpApp(deps: HttpAppDependencies = {}) {
   const { apiConfig, mode } = resolveRuntimeConfig(deps);
   const sessions = new Map<string, Session>();
+  const policyRateStore = new Map<string, TokenRateState>();
   const app = new Hono<{ Bindings: HttpBindings }>();
 
   app.use("*", logger());
@@ -256,6 +289,14 @@ export function createHttpApp(deps: HttpAppDependencies = {}) {
       return c.json(
         { error: "S4E API token required. Pass via S4E-API-Token header." },
         401
+      );
+    }
+    const limited = consumeTokenRateLimit(policyRateStore, tokenLogId(token), Date.now());
+    if (!limited.allowed) {
+      c.header("Retry-After", String(limited.retryAfterSec));
+      return c.json(
+        { error: "Rate limit exceeded. Try again later." },
+        429
       );
     }
     const body = await c.req.json().catch(() => null);
