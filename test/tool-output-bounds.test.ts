@@ -29,6 +29,17 @@ class LargeAssetClient {
       }));
       return { success: true, data: { asset: rows, count: rows.length } as T };
     }
+    if (endpoint === "/report/list") {
+      const rows = Array.from({ length: 40 }, (_row, index) => ({
+        id: index + 1,
+        slug: `finding-${index + 1}`,
+        name: `SQL injection ${index + 1} ${"x".repeat(280)}`,
+        severity: 5,
+        report_status: 0,
+        asset: "asset-1.example.test",
+      }));
+      return { success: true, data: { report: rows, total_count: rows.length } as T };
+    }
     return { success: false, message: `unsupported endpoint ${endpoint}`, error: "unsupported" };
   }
 
@@ -62,7 +73,7 @@ describe("tool output bounds", () => {
     if (server) await closeServer(server);
   });
 
-  it("trims oversized tool payloads to 8KB with list wrappers and note", async () => {
+  it("trims oversized tool payloads to 8KB and keeps top-level data arrays", async () => {
     const transport = new StreamableHTTPClientTransport(new URL(baseUrl), {
       requestInit: { headers: { "S4E-API-Token": "bound-test-token" } },
     });
@@ -76,13 +87,37 @@ describe("tool output bounds", () => {
     const body = JSON.parse(text) as {
       truncated?: boolean;
       formatted?: string;
-      data?: { items?: unknown[]; total?: number; truncated?: boolean };
+      data?: unknown[];
+      total?: number;
     };
     expect(body.truncated).toBe(true);
     expect(body.formatted?.endsWith(TRIMMED_OUTPUT_NOTE)).toBe(true);
-    expect(Array.isArray(body.data?.items)).toBe(true);
-    expect(body.data?.items?.length).toBe(10);
-    expect(body.data?.truncated).toBe(true);
-    expect(body.data?.total).toBe(240);
+    expect(Array.isArray(body.data)).toBe(true);
+    expect(body.data?.length).toBe(10);
+    expect(body.total).toBe(240);
+  });
+
+  it("trims a 40-row get_vulnerabilities payload to 10 rows", async () => {
+    const transport = new StreamableHTTPClientTransport(new URL(baseUrl), {
+      requestInit: { headers: { "S4E-API-Token": "bound-test-token" } },
+    });
+    const client = new Client({ name: "bound-output-test-vulns", version: "1.0.0" });
+    await client.connect(transport);
+    const result = await client.callTool({ name: "get_vulnerabilities", arguments: {} });
+    await client.close();
+
+    const text = result.content.at(0)?.type === "text" ? result.content[0].text : "{}";
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(MAX_TOOL_RESULT_BYTES);
+    const body = JSON.parse(text) as {
+      truncated?: boolean;
+      formatted?: string;
+      data?: unknown[];
+      total?: number;
+    };
+    expect(body.truncated).toBe(true);
+    expect(body.formatted?.endsWith(TRIMMED_OUTPUT_NOTE)).toBe(true);
+    expect(Array.isArray(body.data)).toBe(true);
+    expect(body.data?.length).toBe(10);
+    expect(body.total).toBe(40);
   });
 });

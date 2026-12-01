@@ -27,20 +27,26 @@ function parseResultBody(result: unknown): Record<string, unknown> {
   return { ok: true, data: result };
 }
 
-function trimLists(value: unknown): unknown {
+function trimLists(value: unknown, path: string[] = []): unknown {
   if (Array.isArray(value)) {
     if (value.length > 10) {
+      const items = value
+        .slice(0, 10)
+        .map((entry) => trimLists(entry, [...path, "*"]));
+      if (path.length === 1 && path[0] === "data") return items;
       return {
-        items: value.slice(0, 10).map((entry) => trimLists(entry)),
+        items,
         truncated: true,
         total: value.length,
       };
     }
-    return value.map((entry) => trimLists(entry));
+    return value.map((entry) => trimLists(entry, [...path, "*"]));
   }
   if (isRecord(value)) {
     const out: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(value)) out[key] = trimLists(entry);
+    for (const [key, entry] of Object.entries(value)) {
+      out[key] = trimLists(entry, [...path, key]);
+    }
     return out;
   }
   return value;
@@ -83,7 +89,15 @@ export function boundToolResult(result: unknown): {
     return { toolResult: createToolResult(body), body, trimmed: false };
   }
 
+  const dataTotal = Array.isArray(body.data) ? body.data.length : undefined;
   let trimmedBody = appendTrimNote(trimLists(body) as Record<string, unknown>);
+  if (dataTotal !== undefined && dataTotal > 10) {
+    trimmedBody = {
+      ...trimmedBody,
+      truncated: true,
+      total: dataTotal,
+    };
+  }
   let text = JSON.stringify(trimmedBody, null, 2);
   if (byteSize(text) > MAX_TOOL_RESULT_BYTES) {
     trimmedBody = compactBody(trimmedBody);
