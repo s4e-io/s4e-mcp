@@ -441,7 +441,7 @@ Example: "which account is this?"`,
   // ==================== HELP TOOLS ====================
   {
     name: "get_help",
-    description: `Use when: the user needs S4E usage help on a topic.
+    description: `Use when: the user asks what S4E or the operator can do, or how a feature works.
 Do not use when: they want live account data, findings, or a scan.
 Example: "how do I start a scan?"`,
     schema: z.object({
@@ -618,7 +618,7 @@ Example: "crawl example.com"`,
   },
   {
     name: "check_capability",
-    description: `Use when: the user asks if S4E has a named check, such as SQLi or a CVE.
+    description: `Use when: user asks if S4E can check or scan a named issue (clickjacking, csrf, spf) without running scans.
 Do not use when: it is a product question; this only searches the scan catalog.
 Example: "can S4E scan for SQL injection?"`,
     schema: z.object({
@@ -905,7 +905,7 @@ Example: "find a scan for dns"`,
 
   {
     name: "request_custom_scan",
-    description: `Use when: the user asks for a custom check the built-in scans do not cover.
+    description: `Use when: the user describes a condition, alarm, script, or monitoring need that no existing tool covers.
 Do not use when: a built-in scan covers it; use start_single_scan or list_scans.
 Example: "alert me if backup.zip appears on my site"`,
     schema: z.object({
@@ -1842,7 +1842,7 @@ Example: "how many critical findings do I have?"`,
   },
   {
     name: "group_findings",
-    description: `Use when: the user wants duplicate findings folded into stable groups.
+    description: `Use when: duplicate or same findings must be grouped or merged (tekrar eden, aynı bulgu, birleştir, grupla).
 Do not use when: they need raw rows; use get_vulnerabilities for that.
 Example: "group my open findings by issue"`,
     schema: z.object({
@@ -2604,8 +2604,8 @@ Example: "enable dns-controls for example.com"`,
   // ==================== SCAN INTROSPECTION ====================
   {
     name: "get_scan_activity_logs",
-    description: `Use when: the user wants group scan logs; scan_type is full, light, crawler, single.
-Do not use when: the scan is single; single scans have no group activity log.
+    description: `Use when: user wants the step by step log of one group scan (activity log, ne oldu, adımlar), not scan lists.
+Do not use when: scan_type is single; scan_type values are full, light, crawler, single.
 Example: "show activity logs for this full scan"`,
     schema: z.object({
       slug: z.string().max(400).describe("Group scan slug"),
