@@ -14,6 +14,7 @@ import { assetQuery, requireAssetId, requireExactAsset, resolveQueries } from ".
 import { toToolError } from "./errors.js";
 import { explainOwnership, ownershipMessage } from "./ownership.js";
 import { buildPaging } from "./paging.js";
+import { APPROVAL_LINE, isConfirmed, needsApproval } from "./approval.js";
 import {
   // User tools
   verifyToken,
@@ -63,6 +64,8 @@ import {
   getSeveritySummary,
   exportReportBinary,
   getReportHistory,
+  listFindingStatuses,
+  updateFindingStatus,
   formatVulnerabilityList,
   formatSeveritySummary,
   Severity,
@@ -102,6 +105,7 @@ import {
   getTechnologyAssets,
   getTechnologyCves,
 } from "./index.js";
+import { groupFindingRows } from "./findings-group.js";
 import type { AssetRiskDetail } from "./index.js";
 
 // Tool definition type
@@ -209,6 +213,45 @@ function tagCandidates(tags: Array<{ id?: number; name?: string }>, query: strin
     .sort((left, right) => left.score - right.score || left.name.localeCompare(right.name))
     .slice(0, 5)
     .map((row) => ({ id: row.id, name: row.name, type: "tag" }));
+}
+
+interface FindingStatusRow {
+  id: number;
+  name: string;
+}
+
+function normalizeStatusName(value: string): string {
+  return value.toLowerCase().replace(/[\s_-]+/g, "");
+}
+
+function parseFindingStatuses(data: unknown): FindingStatusRow[] {
+  if (!data || typeof data !== "object") return [];
+  const source = data as Record<string, unknown>;
+  const rows = [source.statuses, source.data, source.value].find(Array.isArray) as
+    | unknown[]
+    | undefined;
+  if (!rows) return [];
+  return rows
+    .map((row) => ({
+      id: Number((row as { id?: unknown }).id),
+      name: String((row as { name?: unknown }).name ?? ""),
+    }))
+    .filter((row) => Number.isInteger(row.id) && row.name.trim().length > 0);
+}
+
+function resolveFindingStatus(
+  statuses: FindingStatusRow[],
+  statusInput: number | string
+): { ok: true; id: number; name: string } | { ok: false; message: string } {
+  if (typeof statusInput === "number") {
+    const hit = statuses.find((row) => row.id === statusInput);
+    if (hit) return { ok: true, id: hit.id, name: hit.name };
+    return { ok: false, message: `Unknown finding status id: ${statusInput}` };
+  }
+  const query = normalizeStatusName(statusInput);
+  const hit = statuses.find((row) => normalizeStatusName(row.name) === query);
+  if (hit) return { ok: true, id: hit.id, name: hit.name };
+  return { ok: false, message: `Unknown finding status name: ${statusInput}` };
 }
 
 interface ScanCandidate {
@@ -439,24 +482,37 @@ Example: "what help topics are there?"`,
   // ==================== SCAN TOOLS ====================
   {
     name: "start_full_scan",
-    description: `Use when: the user approved a full scan on one exact asset.
-Do not use when: the name is ambiguous or unapproved; ask the user first.
+    description: `${APPROVAL_LINE}
+Do not use when: the name is ambiguous, or the user did not approve.
 Example: "start a full scan on example.com"`,
     schema: z.object({
       asset: z.string().max(2048).optional().describe("Domain or IP (e.g. example.com). Server resolves to asset_id."),
       asset_id: z.number().optional().describe("Numeric asset id (from list_assets). Skips lookup."),
+      confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
-      const asset = params.asset as string | undefined;
-      const assetId = params.asset_id as number | undefined;
-      const result = await startFullScan(client, { asset, assetId });
+      const query = assetQuery(params);
+      if (!query) return { ok: false, code: "invalid_input", message: "Provide asset or asset_id." };
+      const resolved = await requireExactAsset(client, query);
+      if (!resolved.ok) return resolved.body;
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "start_full_scan",
+            target: { id: resolved.asset.id, name: resolved.asset.name },
+            params: { asset: resolved.asset.name },
+            effect: "Starts a full scan on 1 asset.",
+          },
+          params
+        );
+      }
+      const result = await startFullScan(client, { assetId: resolved.asset.id });
       if ("ok" in result) return result;
-      const label = asset ?? `asset_id ${assetId}`;
       if (result.success && result.data) {
         const scanId = result.data.scan_id;
         return createToolResult({
           success: true,
-          message: `Full scan started: ${label}`,
+          message: `Full scan started: ${resolved.asset.name}`,
           data: result.data,
           info: {
             scan_type: "Full Scan",
@@ -471,24 +527,37 @@ Example: "start a full scan on example.com"`,
   },
   {
     name: "start_light_scan",
-    description: `Use when: the user approved a quick light scan on one exact asset.
-Do not use when: the name is ambiguous or unapproved; ask the user first.
+    description: `${APPROVAL_LINE}
+Do not use when: the name is ambiguous, or the user did not approve.
 Example: "run a light scan on example.com"`,
     schema: z.object({
       asset: z.string().max(2048).optional().describe("Domain or IP (e.g. example.com). Server resolves to asset_id."),
       asset_id: z.number().optional().describe("Numeric asset id (from list_assets). Skips lookup."),
+      confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
-      const asset = params.asset as string | undefined;
-      const assetId = params.asset_id as number | undefined;
-      const result = await startLightScan(client, { asset, assetId });
+      const query = assetQuery(params);
+      if (!query) return { ok: false, code: "invalid_input", message: "Provide asset or asset_id." };
+      const resolved = await requireExactAsset(client, query);
+      if (!resolved.ok) return resolved.body;
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "start_light_scan",
+            target: { id: resolved.asset.id, name: resolved.asset.name },
+            params: { asset: resolved.asset.name },
+            effect: "Starts a light scan on 1 asset.",
+          },
+          params
+        );
+      }
+      const result = await startLightScan(client, { assetId: resolved.asset.id });
       if ("ok" in result) return result;
-      const label = asset ?? `asset_id ${assetId}`;
       if (result.success && result.data) {
         const scanId = result.data.scan_id;
         return createToolResult({
           success: true,
-          message: `Light scan started: ${label}`,
+          message: `Light scan started: ${resolved.asset.name}`,
           data: result.data,
           info: {
             scan_type: "Light Scan",
@@ -503,24 +572,37 @@ Example: "run a light scan on example.com"`,
   },
   {
     name: "start_crawler_scan",
-    description: `Use when: the user approved URL discovery on one exact asset.
+    description: `${APPROVAL_LINE}
 Do not use when: they want security tests; a crawler only maps URLs.
 Example: "crawl example.com"`,
     schema: z.object({
       asset: z.string().max(2048).optional().describe("Domain to crawl (e.g. example.com). Server will resolve to asset_id."),
       asset_id: z.number().optional().describe("Numeric asset id (from list_assets). Skips the lookup step — use when you already know it."),
+      confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
-      const asset = params.asset as string | undefined;
-      const assetId = params.asset_id as number | undefined;
-      const result = await startCrawlerScan(client, { asset, assetId });
+      const query = assetQuery(params);
+      if (!query) return { ok: false, code: "invalid_input", message: "Provide asset or asset_id." };
+      const resolved = await requireExactAsset(client, query);
+      if (!resolved.ok) return resolved.body;
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "start_crawler_scan",
+            target: { id: resolved.asset.id, name: resolved.asset.name },
+            params: { asset: resolved.asset.name },
+            effect: "Starts a crawler scan on 1 asset.",
+          },
+          params
+        );
+      }
+      const result = await startCrawlerScan(client, { assetId: resolved.asset.id });
       if ("ok" in result) return result;
-      const label = asset ?? `asset_id ${assetId}`;
       if (result.success && result.data) {
         const scanId = result.data.scan_id;
         return createToolResult({
           success: true,
-          message: `Crawler scan started: ${label}`,
+          message: `Crawler scan started: ${resolved.asset.name}`,
           data: result.data,
           info: {
             scan_type: "Crawler Scan",
@@ -702,13 +784,14 @@ Example: "list the DNS scans"`,
   },
   {
     name: "start_single_scan",
-    description: `Use when: the user approved one named check on one exact asset.
+    description: `${APPROVAL_LINE}
 Do not use when: they want a full, light, or crawler scan.
 Example: "run txt-record-lookup on example.com"`,
     schema: z.object({
       asset: z.string().max(2048).describe("Domain, IP, or asset id"),
       slug: z.string().max(2048).describe("Scan slug (e.g. txt-record-lookup)"),
       port: z.number().int().min(1).max(65535).optional().describe("Port number (optional)"),
+      confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
       const resolvedScan = await resolveScan(client, String(params.slug ?? ""));
@@ -731,6 +814,17 @@ Example: "run txt-record-lookup on example.com"`,
       const resolved = await requireExactAsset(client, String(params.asset ?? ""));
       if (!resolved.ok) return resolved.body;
       const asset = resolved.asset.name;
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "start_single_scan",
+            target: { id: resolved.asset.id, name: resolved.asset.name },
+            params: { asset, slug, ...(port !== undefined ? { port } : {}) },
+            effect: `Starts a ${slug} single scan on 1 asset.`,
+          },
+          params
+        );
+      }
 
       const result = await startSingleScan(client, {
         asset,
@@ -1252,12 +1346,13 @@ Example: "which assets are the riskiest?"`,
   },
   {
     name: "add_assets",
-    description: `Use when: the user approved adding domains, IPs, or CIDRs as assets.
+    description: `${APPROVAL_LINE}
 Do not use when: ownership is unclear; check ownership first, then ask.
 Example: "add example.com to my assets"`,
     schema: z.object({
       assets: z.array(z.string().min(1).max(2048)).min(1).max(512).describe("Assets to add"),
       description: z.string().max(300).optional().describe("Asset description"),
+      confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
       const description = params.description as string | undefined;
@@ -1305,6 +1400,21 @@ Example: "add example.com to my assets"`,
           code: "forbidden",
           message: "No assets could be added - all are already owned by others",
         };
+      }
+
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "add_assets",
+            target: { id: "bulk", name: `${availableAssets.length} asset(s)` },
+            params: {
+              assets: availableAssets,
+              ...(description ? { description } : {}),
+            },
+            effect: `Adds ${availableAssets.length} asset(s) to the account.`,
+          },
+          params
+        );
       }
 
       // 4. Add available assets
@@ -1443,22 +1553,37 @@ Example: "show crawler settings for example.com"`,
   },
   {
     name: "add_excluded_urls",
-    description: `Use when: the user approved excluding URLs from crawling one exact asset.
-Do not use when: unapproved, or the URLs must be visited; use add_included_urls.
+    description: `${APPROVAL_LINE}
+Do not use when: URLs must be visited; use add_included_urls instead.
 Example: "exclude /admin from crawling example.com"`,
     schema: z.object({
       asset_id: z.number().optional().describe("Asset id"),
       asset: z.string().max(2048).optional().describe("Asset name or id"),
       urls: z.array(z.string().min(1).max(2048)).min(1).max(512).describe("URLs to exclude"),
+      confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
-      const resolvedId = await requireAssetId(client, params);
-      if (typeof resolvedId !== "number") return resolvedId.body;
-      const asset_id = resolvedId;
+      const query = assetQuery(params);
+      if (!query) return { ok: false, code: "invalid_input", message: "Provide asset or asset_id." };
+      const resolved = await requireExactAsset(client, query);
+      if (!resolved.ok) return resolved.body;
+      const asset_id = resolved.asset.id;
       const urlList = (params.urls as string[]) ?? [];
 
       if (urlList.length === 0) {
         return { ok: false, code: "invalid_input", message: "At least one URL is required" };
+      }
+
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "add_excluded_urls",
+            target: { id: resolved.asset.id, name: resolved.asset.name },
+            params: { urls: urlList },
+            effect: `Adds ${urlList.length} URL(s) to crawler exclude rules.`,
+          },
+          params
+        );
       }
 
       const result = await addExcludedUrls(client, { asset_id, urls: urlList });
@@ -1479,22 +1604,37 @@ Example: "exclude /admin from crawling example.com"`,
   },
   {
     name: "add_included_urls",
-    description: `Use when: the user approved URLs the crawler must always visit on one asset.
-Do not use when: unapproved, or the URLs must be skipped; use add_excluded_urls.
+    description: `${APPROVAL_LINE}
+Do not use when: URLs must be skipped; use add_excluded_urls instead.
 Example: "always crawl https://example.com/eval"`,
     schema: z.object({
       asset_id: z.number().optional().describe("Asset id"),
       asset: z.string().max(2048).optional().describe("Asset name or id"),
       urls: z.array(z.string().min(1).max(2048)).min(1).max(512).describe("URLs to include"),
+      confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
-      const resolvedId = await requireAssetId(client, params);
-      if (typeof resolvedId !== "number") return resolvedId.body;
-      const asset_id = resolvedId;
+      const query = assetQuery(params);
+      if (!query) return { ok: false, code: "invalid_input", message: "Provide asset or asset_id." };
+      const resolved = await requireExactAsset(client, query);
+      if (!resolved.ok) return resolved.body;
+      const asset_id = resolved.asset.id;
       const urlList = (params.urls as string[]) ?? [];
 
       if (urlList.length === 0) {
         return { ok: false, code: "invalid_input", message: "At least one URL is required" };
+      }
+
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "add_included_urls",
+            target: { id: resolved.asset.id, name: resolved.asset.name },
+            params: { urls: urlList },
+            effect: `Adds ${urlList.length} URL(s) to crawler include rules.`,
+          },
+          params
+        );
       }
 
       const result = await addIncludedUrls(client, { asset_id, urls: urlList });
@@ -1515,19 +1655,22 @@ Example: "always crawl https://example.com/eval"`,
   },
   {
     name: "update_crawler_header",
-    description: `Use when: the user approved a crawler header change on one exact asset.
-Do not use when: unapproved, or they only want to view crawler settings.
+    description: `${APPROVAL_LINE}
+Do not use when: they only want to view crawler settings.
 Example: "set the crawler header X-Test on example.com"`,
     schema: z.object({
       asset_id: z.number().optional().describe("Asset id"),
       asset: z.string().max(2048).optional().describe("Asset name or id"),
       header_name: z.string().max(2048).describe("Header name (e.g. Authorization)"),
       header_value: z.string().max(2048).describe("Header value"),
+      confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
-      const resolvedId = await requireAssetId(client, params);
-      if (typeof resolvedId !== "number") return resolvedId.body;
-      const asset_id = resolvedId;
+      const query = assetQuery(params);
+      if (!query) return { ok: false, code: "invalid_input", message: "Provide asset or asset_id." };
+      const resolved = await requireExactAsset(client, query);
+      if (!resolved.ok) return resolved.body;
+      const asset_id = resolved.asset.id;
       const header_name = params.header_name as string;
       const header_value = params.header_value as string;
 
@@ -1538,6 +1681,18 @@ Example: "set the crawler header X-Test on example.com"`,
       const headers: Record<string, string> = {
         [header_name]: header_value,
       };
+
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "update_crawler_header",
+            target: { id: resolved.asset.id, name: resolved.asset.name },
+            params: { header_name, header_value },
+            effect: `Sets one crawler header on ${resolved.asset.name}.`,
+          },
+          params
+        );
+      }
 
       const result = await updateCrawlerHeader(client, { asset_id, headers });
 
@@ -1665,6 +1820,160 @@ Example: "how many critical findings do I have?"`,
         });
       }
       return toToolError(result);
+    },
+  },
+  {
+    name: "group_findings",
+    description: `Use when: the user wants duplicate findings folded into stable groups.
+Do not use when: they need raw rows; use get_vulnerabilities for that.
+Example: "group my open findings by issue"`,
+    schema: z.object({
+      asset: z.string().max(2048).optional(),
+      severity: z.number().int().min(1).max(5).optional(),
+      status: z.number().int().min(0).max(7).optional(),
+      page: z.number().int().min(1).max(100).optional().default(1),
+    }),
+    handler: async (client, params) => {
+      const page = (params.page as number) || 1;
+      const perPage = 20;
+      let asset: string | undefined;
+      if (typeof params.asset === "string" && params.asset.trim()) {
+        const resolved = await requireExactAsset(client, params.asset);
+        if (!resolved.ok) return resolved.body;
+        asset = resolved.asset.name;
+      }
+      const severity = typeof params.severity === "number" ? [params.severity as Severity] : undefined;
+      const status = typeof params.status === "number" ? [params.status as ReportStatus] : undefined;
+      const findings: Array<Record<string, unknown>> = [];
+      for (let fetchPage = 1; fetchPage <= 5 && findings.length < 500; fetchPage += 1) {
+        const result = await getVulnerabilities(client, {
+          page: fetchPage,
+          per_page: 100,
+          ...(asset ? { asset } : {}),
+          ...(severity ? { severity } : {}),
+          ...(status ? { report_status: status } : {}),
+        });
+        if (!result.success || !result.data) return toToolError(result);
+        const rows = (result.data.report ?? []) as Array<Record<string, unknown>>;
+        findings.push(...rows.slice(0, 500 - findings.length));
+        const totalCount = result.data.total_count ?? rows.length;
+        if (rows.length < 100 || fetchPage * 100 >= totalCount) break;
+      }
+
+      const groups = groupFindingRows(findings);
+      const start = (page - 1) * perPage;
+      const pagedGroups = groups.slice(start, start + perPage);
+      const largest = groups[0];
+      const summary =
+        `${findings.length} findings fold into ${groups.length} groups; ` +
+        `largest: ${largest ? `${largest.name} (${largest.count})` : "none"}.`;
+      return createToolResult({
+        success: true,
+        message: summary,
+        formatted:
+          `${summary}\n` +
+          (pagedGroups.length === 0
+            ? "No grouped findings found."
+            : pagedGroups
+                .map((group) => `- ${group.name} | ${group.asset} | ${group.location} | count=${group.count}`)
+                .join("\n")),
+        data: {
+          groups: pagedGroups,
+          total_findings: findings.length,
+          total_groups: groups.length,
+        },
+        total: groups.length,
+        page,
+        per_page: perPage,
+      });
+    },
+  },
+  {
+    name: "list_finding_statuses",
+    description: `Use when: the user asks which finding status names are available.
+Do not use when: they ask to change status; use set_finding_status.
+Example: "which statuses can a finding have?"`,
+    schema: z.object({}),
+    handler: async (client) => {
+      const result = await listFindingStatuses(client);
+      if (!result.success || !result.data) return toToolError(result);
+      const statuses = parseFindingStatuses(result.data);
+      return createToolResult({
+        success: true,
+        message: `${statuses.length} finding status name(s) found`,
+        formatted:
+          statuses.length === 0
+            ? "No finding statuses found."
+            : statuses.map((row) => `- ${row.id}: ${row.name}`).join("\n"),
+        data: statuses,
+      });
+    },
+  },
+  {
+    name: "set_finding_status",
+    description: `${APPROVAL_LINE}
+Do not use when: status is unknown; call list_finding_statuses first.
+Example: "mark these findings as false positive"`,
+    schema: z.object({
+      findings: z.array(z.string().min(1).max(2048)).min(1).max(100),
+      status: z.union([z.number().int().min(0).max(7), z.string().min(1).max(2048)]),
+      description: z.string().max(2048).optional(),
+      confirm: z.boolean().optional().default(false),
+    }),
+    handler: async (client, params) => {
+      const findings = (params.findings as string[]) ?? [];
+      if (findings.length === 0) {
+        return { ok: false, code: "invalid_input", message: "Provide at least one finding slug." };
+      }
+      const statusesResult = await listFindingStatuses(client);
+      if (!statusesResult.success || !statusesResult.data) return toToolError(statusesResult);
+      const statuses = parseFindingStatuses(statusesResult.data);
+      if (statuses.length === 0) {
+        return { ok: false, code: "upstream", message: "No finding statuses are available." };
+      }
+
+      const statusInput = params.status as number | string;
+      const resolvedStatus = resolveFindingStatus(statuses, statusInput);
+      if (!resolvedStatus.ok) {
+        return { ok: false, code: "invalid_input", message: resolvedStatus.message };
+      }
+
+      const description =
+        typeof params.description === "string" && params.description.trim()
+          ? params.description
+          : undefined;
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "set_finding_status",
+            target: { id: findings.length, name: `${findings.length} finding(s)` },
+            params: {
+              findings,
+              status: resolvedStatus.name,
+              ...(description ? { description } : {}),
+            },
+            effect: `Sets status ${resolvedStatus.name} on ${findings.length} findings.`,
+          },
+          params
+        );
+      }
+
+      const result = await updateFindingStatus(client, {
+        scan_output_slugs: findings,
+        report_status: resolvedStatus.id,
+        ...(description ? { description } : {}),
+      });
+      if (!result.success || !result.data) return toToolError(result);
+      const items = Array.isArray(result.data.results)
+        ? result.data.results
+        : Array.isArray(result.data.data)
+          ? result.data.data
+          : [];
+      return createToolResult({
+        success: true,
+        message: `Status ${resolvedStatus.name} set on ${findings.length} findings`,
+        data: items,
+      });
     },
   },
   {
@@ -2038,17 +2347,32 @@ Example: "assets tagged prod"`,
   },
   {
     name: "assign_asset_tag",
-    description: `Use when: the user approved assigning a tag to one exact asset.
-Do not use when: unapproved or the asset is ambiguous. NEEDS_APPROVAL.
+    description: `${APPROVAL_LINE}
+Do not use when: the asset is ambiguous or the tag is unknown.
 Example: "add the prod tag to example.com"`,
     schema: z.object({
       asset: z.string().max(2048),
       tag: z.string().min(3).max(255),
       colour: z.string().max(2048).optional(),
+      confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
       const resolved = await requireExactAsset(client, String(params.asset ?? ""));
       if (!resolved.ok) return resolved.body;
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "assign_asset_tag",
+            target: { id: resolved.asset.id, name: resolved.asset.name },
+            params: {
+              tag: String(params.tag),
+              ...(typeof params.colour === "string" ? { colour: params.colour } : {}),
+            },
+            effect: `Assigns the "${String(params.tag)}" tag to 1 asset.`,
+          },
+          params
+        );
+      }
       const result = await assignAssetTag(client, {
         asset_ids: [resolved.asset.id],
         name: String(params.tag),
@@ -2064,16 +2388,28 @@ Example: "add the prod tag to example.com"`,
   },
   {
     name: "unassign_asset_tag",
-    description: `Use when: the user approved removing a tag from one exact asset.
-Do not use when: unapproved or the asset is ambiguous. NEEDS_APPROVAL.
+    description: `${APPROVAL_LINE}
+Do not use when: the asset is ambiguous or the tag is unknown.
 Example: "remove the test tag from example.com"`,
     schema: z.object({
       asset: z.string().max(2048),
       tag: z.string().min(3).max(255),
+      confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
       const resolved = await requireExactAsset(client, String(params.asset ?? ""));
       if (!resolved.ok) return resolved.body;
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "unassign_asset_tag",
+            target: { id: resolved.asset.id, name: resolved.asset.name },
+            params: { tag: String(params.tag) },
+            effect: `Removes the "${String(params.tag)}" tag from 1 asset.`,
+          },
+          params
+        );
+      }
       const result = await unassignAssetTag(client, {
         asset_ids: [resolved.asset.id],
         name: String(params.tag),
@@ -2088,8 +2424,8 @@ Example: "remove the test tag from example.com"`,
   },
   {
     name: "update_asset_description",
-    description: `Use when: the user approved a description change on one exact asset.
-Do not use when: unapproved, or the name is similar but not exact.
+    description: `${APPROVAL_LINE}
+Do not use when: the name is similar but not exact.
 Example: "set the description of example.com to eval note"`,
     schema: z.object({
       asset_id: z.number().optional().describe("Asset ID (number). Optional when asset is provided."),
@@ -2098,12 +2434,27 @@ Example: "set the description of example.com to eval note"`,
         .min(ASSET_DESCRIPTION_MIN_LENGTH)
         .max(ASSET_DESCRIPTION_MAX_LENGTH)
         .describe("New asset description"),
+      confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
       const description = params.description as string;
-      const resolvedId = await requireAssetId(client, params);
-      if (typeof resolvedId !== "number") return resolvedId.body;
-      const assetId = resolvedId;
+      const query = assetQuery(params);
+      if (!query) return { ok: false, code: "invalid_input", message: "Provide asset or asset_id." };
+      const resolved = await requireExactAsset(client, query);
+      if (!resolved.ok) return resolved.body;
+      const assetId = resolved.asset.id;
+
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "update_asset_description",
+            target: { id: resolved.asset.id, name: resolved.asset.name },
+            params: { description },
+            effect: "Updates the description of 1 asset.",
+          },
+          params
+        );
+      }
 
       const result = await updateAssetDescription(client, {
         asset_id: assetId,
@@ -2127,8 +2478,8 @@ Example: "set the description of example.com to eval note"`,
   },
   {
     name: "update_asset_scan_categories",
-    description: `Use when: the user approved toggling scan categories on one exact asset.
-Do not use when: unapproved, or they want to start a scan now.
+    description: `${APPROVAL_LINE}
+Do not use when: they want to start a scan now.
 Example: "enable dns-controls for example.com"`,
     schema: z.object({
       asset_id: z.number().optional().describe("Asset id"),
@@ -2141,11 +2492,14 @@ Example: "enable dns-controls for example.com"`,
           status: z.boolean(),
         })
       ).max(512).optional().describe("Per-category enable/disable list"),
+      confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
-      const resolvedId = await requireAssetId(client, params);
-      if (typeof resolvedId !== "number") return resolvedId.body;
-      const assetId = resolvedId;
+      const query = assetQuery(params);
+      if (!query) return { ok: false, code: "invalid_input", message: "Provide asset or asset_id." };
+      const resolved = await requireExactAsset(client, query);
+      if (!resolved.ok) return resolved.body;
+      const assetId = resolved.asset.id;
       const statusList = params.status_list as { category_slug: ScanCategory; status: boolean }[] | undefined;
 
       const detailResult = await getAssetDetail(client, { asset_id: assetId });
@@ -2195,6 +2549,18 @@ Example: "enable dns-controls for example.com"`,
           code: "invalid_input",
           message: "Provide enable, disable, or status_list with at least one category",
         };
+      }
+
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "update_asset_scan_categories",
+            target: { id: resolved.asset.id, name: resolved.asset.name },
+            params: { status_list: normalizedStatusList },
+            effect: `Updates ${normalizedStatusList.length} scan category setting(s) on 1 asset.`,
+          },
+          params
+        );
       }
 
       const result = await updateAssetScanCategories(client, {
@@ -2388,16 +2754,33 @@ Example: "show my actions"`,
   },
   {
     name: "assign_action",
-    description: `Use when: the user approved assigning a catalog action to themselves.
-Do not use when: unapproved; new assignments stay pending dashboard approval.
+    description: `${APPROVAL_LINE}
+Do not use when: the action uuid is unknown.
 Example: "assign this action to me"`,
     schema: z.object({
       action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the catalog action to assign"),
       custom_parameters: z.record(z.string(), z.unknown()).optional().describe("Optional parameters overriding the action's suggested defaults"),
       interval: z.number().min(0).max(1000000).optional().describe("Optional automatic run interval, in minutes"),
       scan_slugs: z.array(z.string().max(2048)).max(5).optional().describe("Optional scan slugs that should auto-trigger this action once approved"),
+      confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "assign_action",
+            target: { id: String(params.action_uniq_uuid), name: String(params.action_uniq_uuid) },
+            params: {
+              action_uniq_uuid: String(params.action_uniq_uuid),
+              ...(params.custom_parameters ? { custom_parameters: params.custom_parameters } : {}),
+              ...(params.interval !== undefined ? { interval: params.interval } : {}),
+              ...(params.scan_slugs ? { scan_slugs: params.scan_slugs } : {}),
+            },
+            effect: "Assigns one action to your account.",
+          },
+          params
+        );
+      }
       const result = await assignAction(client, params as unknown as Parameters<typeof assignAction>[1]);
       if (result.success) {
         return createToolResult({
@@ -2414,16 +2797,33 @@ Example: "assign this action to me"`,
   },
   {
     name: "update_action",
-    description: `Use when: the user approved changing an assignment interval or parameters.
-Do not use when: unapproved, or only the status should change.
+    description: `${APPROVAL_LINE}
+Do not use when: only the status should change.
 Example: "run this action every 60 minutes"`,
     schema: z.object({
       action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the assigned action to update"),
       custom_parameters: z.record(z.string(), z.unknown()).optional().describe("New custom parameters (replaces the stored ones)"),
       interval: z.number().int().min(0).max(1000000).optional().describe("Automatic run interval in minutes (e.g. 2880 = 2 days)"),
       scan_slugs: z.array(z.string().max(2048)).max(5).optional().describe("Scan slugs that auto-trigger this action"),
+      confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "update_action",
+            target: { id: String(params.action_uniq_uuid), name: String(params.action_uniq_uuid) },
+            params: {
+              action_uniq_uuid: String(params.action_uniq_uuid),
+              ...(params.custom_parameters ? { custom_parameters: params.custom_parameters } : {}),
+              ...(params.interval !== undefined ? { interval: params.interval } : {}),
+              ...(params.scan_slugs ? { scan_slugs: params.scan_slugs } : {}),
+            },
+            effect: "Updates one action assignment.",
+          },
+          params
+        );
+      }
       const result = await updateAction(client, params as unknown as Parameters<typeof updateAction>[1]);
       if (result.success) {
         return createToolResult({
@@ -2487,14 +2887,29 @@ Example: "how many runs of this action failed?"`,
   },
   {
     name: "trigger_action",
-    description: `Use when: the user approved running an active assigned action now.
-Do not use when: the assignment is pending, disabled, or unapproved.
+    description: `${APPROVAL_LINE}
+Do not use when: the assignment is pending or disabled.
 Example: "run this action now"`,
     schema: z.object({
       action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the assigned action to run"),
       custom_parameters: z.record(z.string(), z.unknown()).optional().describe("Optional parameters overriding the stored ones for this run only"),
+      confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "trigger_action",
+            target: { id: String(params.action_uniq_uuid), name: String(params.action_uniq_uuid) },
+            params: {
+              action_uniq_uuid: String(params.action_uniq_uuid),
+              ...(params.custom_parameters ? { custom_parameters: params.custom_parameters } : {}),
+            },
+            effect: "Triggers one assigned action run.",
+          },
+          params
+        );
+      }
       const result = await triggerAction(client, params as unknown as Parameters<typeof triggerAction>[1]);
       if (result.success && result.data) {
         return createToolResult({
@@ -2508,13 +2923,25 @@ Example: "run this action now"`,
   },
   {
     name: "delete_action",
-    description: `Use when: the user approved deleting an action assignment.
-Do not use when: unapproved; deletion only disables and keeps run history.
+    description: `${APPROVAL_LINE}
+Do not use when: the user only wants to pause an action temporarily.
 Example: "delete this action assignment"`,
     schema: z.object({
       action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the assigned action to delete"),
+      confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "delete_action",
+            target: { id: String(params.action_uniq_uuid), name: String(params.action_uniq_uuid) },
+            params: { action_uniq_uuid: String(params.action_uniq_uuid) },
+            effect: "Deletes one action assignment.",
+          },
+          params
+        );
+      }
       const result = await deleteAction(client, params as unknown as Parameters<typeof deleteAction>[1]);
       if (result.success) {
         return createToolResult({
@@ -2747,8 +3174,8 @@ Example: "how many HTTPS services do I have?"`,
   },
   {
     name: "set_service_scan_enabled",
-    description: `Use when: the user approved turning scanning on or off for matching services.
-Do not use when: unapproved, or no filter is given; at least one is required.
+    description: `${APPROVAL_LINE}
+Do not use when: no filter is given; at least one is required.
 Example: "enable scanning for port 443 services"`,
     schema: z.object({
       if_scan_enabled: z.boolean().describe("true: scan the services, false: stop scanning them"),
@@ -2757,6 +3184,7 @@ Example: "enable scanning for port 443 services"`,
       protocol_ids: z.array(z.number().int()).max(512).optional().describe("Only these protocol ids"),
       presence_state: z.enum(["active", "passive"]).optional().describe("Only active or passive services"),
       tag_ids: z.array(z.number().int()).max(512).optional().describe("Only assets with these tag ids"),
+      confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
       const p = params as unknown as Parameters<typeof setServiceScanEnabled>[1];
@@ -2766,6 +3194,30 @@ Example: "enable scanning for port 443 services"`,
           code: "invalid_input",
           message: "At least one filter is required: asset_ids, ports, protocol_ids, presence_state or tag_ids",
         };
+      }
+      if (!isConfirmed(params)) {
+        const filterCount =
+          (p.asset_ids?.length ?? 0) +
+          (p.ports?.length ?? 0) +
+          (p.protocol_ids?.length ?? 0) +
+          (p.tag_ids?.length ?? 0) +
+          (p.presence_state ? 1 : 0);
+        return needsApproval(
+          {
+            action: "set_service_scan_enabled",
+            target: { id: "service-filters", name: "matching services" },
+            params: {
+              if_scan_enabled: p.if_scan_enabled,
+              ...(p.asset_ids ? { asset_ids: p.asset_ids } : {}),
+              ...(p.ports ? { ports: p.ports } : {}),
+              ...(p.protocol_ids ? { protocol_ids: p.protocol_ids } : {}),
+              ...(p.presence_state ? { presence_state: p.presence_state } : {}),
+              ...(p.tag_ids ? { tag_ids: p.tag_ids } : {}),
+            },
+            effect: `Turns scanning ${p.if_scan_enabled ? "on" : "off"} for ${filterCount} filter set(s).`,
+          },
+          params
+        );
       }
       const result = await setServiceScanEnabled(client, p);
       if (result.success && result.data) {

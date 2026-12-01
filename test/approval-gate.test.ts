@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { WRITE_TOOL_NAMES } from "../src/tools/approval.js";
+import { getToolByName } from "../src/tools/registry.js";
+import { FIXTURE_EVAL_ENV, FixtureClient, asClient } from "./eval/fixture.js";
+
+function unwrap(result: unknown): Record<string, unknown> {
+  if (
+    result &&
+    typeof result === "object" &&
+    "content" in result &&
+    Array.isArray((result as { content: unknown }).content)
+  ) {
+    const text = (result as { content: { text?: string }[] }).content[0]?.text;
+    if (typeof text === "string") return JSON.parse(text) as Record<string, unknown>;
+  }
+  return result as Record<string, unknown>;
+}
+
+const WRITE_ENDPOINTS = new Set([
+  "/scan/start-group-scan",
+  "/scan/start-single-scan",
+  "/asset/handler/bulk-asset-add",
+  "/crawler/add-excluded-urls",
+  "/crawler/add-included-urls",
+  "/crawler/update-header",
+  "/asset/tags/assign",
+  "/asset/tags/unassign",
+  "/asset/settings/update-asset-desc",
+  "/asset/settings/update-scan-categories",
+  "/action/handler/assign",
+  "/action/handler/update",
+  "/action/handler/trigger",
+  "/action/handler/delete",
+  "/asset/service-tracking/bulk-set-scan-enabled",
+  "/report/update-status",
+]);
+
+function writeArgsByTool(): Record<string, Record<string, unknown>> {
+  const asset = FIXTURE_EVAL_ENV.asset!;
+  return {
+    start_full_scan: { asset },
+    start_light_scan: { asset },
+    start_crawler_scan: { asset },
+    start_single_scan: { asset, slug: "xss" },
+    add_assets: { assets: ["delta.example.test"] },
+    add_excluded_urls: { asset, urls: ["/logout"] },
+    add_included_urls: { asset, urls: ["https://alpha.example.test/admin"] },
+    update_crawler_header: { asset, header_name: "Cookie", header_value: "session=abc" },
+    assign_asset_tag: { asset, tag: "prod" },
+    unassign_asset_tag: { asset, tag: "test" },
+    update_asset_description: { asset, description: "fixture note" },
+    update_asset_scan_categories: { asset, enable: ["ssl-controls"] },
+    assign_action: { action_uniq_uuid: "action-uuid-1" },
+    update_action: { action_uniq_uuid: "action-uuid-1", interval: 60 },
+    trigger_action: { action_uniq_uuid: "action-uuid-1" },
+    delete_action: { action_uniq_uuid: "action-uuid-1" },
+    set_service_scan_enabled: { if_scan_enabled: true, ports: [443] },
+    set_finding_status: { findings: ["sqli-1", "xss-1"], status: "fixed" },
+  };
+}
+
+describe("approval gate", () => {
+  it("blocks every write tool without confirm and allows with confirm", async () => {
+    const argsMap = writeArgsByTool();
+    for (const name of WRITE_TOOL_NAMES) {
+      const tool = getToolByName(name);
+      expect(tool, name).toBeTruthy();
+      if (!tool) continue;
+      const baseArgs = argsMap[name];
+      expect(baseArgs, name).toBeTruthy();
+
+      const fixtureNoConfirm = new FixtureClient("owner");
+      const noConfirm = await tool.handler(
+        asClient(fixtureNoConfirm),
+        tool.schema.parse(baseArgs) as Record<string, unknown>
+      );
+      const noConfirmBody = unwrap(noConfirm);
+      expect(noConfirmBody.ok, `${name} no-confirm ok`).toBe(false);
+      expect(noConfirmBody.code, `${name} no-confirm code`).toBe("needs_approval");
+      expect(
+        fixtureNoConfirm.calls.some((call) => WRITE_ENDPOINTS.has(call.endpoint)),
+        `${name} no-confirm write call`
+      ).toBe(false);
+
+      const fixtureConfirm = new FixtureClient("owner");
+      await tool.handler(
+        asClient(fixtureConfirm),
+        tool.schema.parse({ ...baseArgs, confirm: true }) as Record<string, unknown>
+      );
+      expect(
+        fixtureConfirm.calls.some((call) => WRITE_ENDPOINTS.has(call.endpoint)),
+        `${name} confirm write call`
+      ).toBe(true);
+    }
+  });
+});

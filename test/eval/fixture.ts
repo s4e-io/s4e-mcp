@@ -19,10 +19,126 @@ export const FIXTURE_EVAL_ENV: EvalEnv = buildEvalEnv({
 });
 
 export const FIXTURE_FINDINGS = [
-  { name: "SQL injection", asset: "alpha.example.test", severity: 5, report_status: 0 },
-  { name: "XSS", asset: "alpha.example.test", severity: 4, report_status: 0 },
-  { name: "Clickjacking", asset: "alpha.example.test", severity: 3, report_status: 1 },
-  { name: "Login form over HTTP", asset: "alpha.example.test", severity: 2, report_status: 1 },
+  {
+    slug: "sqli-1",
+    scan_output_slug: "sqli-1",
+    name: "SQL Injection Scanner",
+    asset: "alpha.example.test",
+    severity: 5,
+    report_status: 0,
+    location: "https://alpha.example.test/products/100?user=alice&id=100",
+    port: 443,
+  },
+  {
+    slug: "sqli-2",
+    scan_output_slug: "sqli-2",
+    name: "SQL injection checker",
+    asset: "alpha.example.test",
+    severity: 5,
+    report_status: 0,
+    location: "https://alpha.example.test/products/101?user=bob&id=101",
+    port: 443,
+  },
+  {
+    slug: "sqli-3",
+    scan_output_slug: "sqli-3",
+    name: "SQL Injection",
+    asset: "alpha.example.test",
+    severity: 5,
+    report_status: 0,
+    location: "https://alpha.example.test/products/102?user=charlie&id=102",
+    port: 443,
+  },
+  {
+    slug: "sqli-4",
+    scan_output_slug: "sqli-4",
+    name: "sql injection",
+    asset: "alpha.example.test",
+    severity: 5,
+    report_status: 0,
+    location: "https://alpha.example.test/products/103?user=dora&id=103",
+    port: 443,
+  },
+  {
+    slug: "sqli-5",
+    scan_output_slug: "sqli-5",
+    name: "SQL injection scanner",
+    asset: "alpha.example.test",
+    severity: 5,
+    report_status: 0,
+    location: "https://alpha.example.test/products/104?user=eric&id=104",
+    port: 443,
+  },
+  {
+    slug: "sqli-6",
+    scan_output_slug: "sqli-6",
+    name: "SQL Injection checker",
+    asset: "alpha.example.test",
+    severity: 5,
+    report_status: 0,
+    location: "https://alpha.example.test/products/105?user=farah&id=105",
+    port: 443,
+  },
+  {
+    slug: "sqli-7",
+    scan_output_slug: "sqli-7",
+    name: "SQL injection",
+    asset: "alpha.example.test",
+    severity: 5,
+    report_status: 0,
+    location: "https://alpha.example.test/products/106?user=george&id=106",
+    port: 443,
+  },
+  {
+    slug: "elmah-80",
+    scan_output_slug: "elmah-80",
+    name: "Elmah endpoint exposure",
+    asset: "alpha.example.test",
+    severity: 3,
+    report_status: 0,
+    location: "http://alpha.example.test/elmah.axd?request=111",
+    port: 80,
+  },
+  {
+    slug: "elmah-443",
+    scan_output_slug: "elmah-443",
+    name: "Elmah endpoint exposure",
+    asset: "alpha.example.test",
+    severity: 3,
+    report_status: 0,
+    location: "https://alpha.example.test/elmah.axd?request=222",
+    port: 443,
+  },
+  {
+    slug: "xss-1",
+    scan_output_slug: "xss-1",
+    name: "XSS",
+    asset: "alpha.example.test",
+    severity: 4,
+    report_status: 0,
+    location: "https://alpha.example.test/search?q=test",
+    port: 443,
+  },
+  {
+    slug: "clickjacking-1",
+    scan_output_slug: "clickjacking-1",
+    name: "Clickjacking",
+    asset: "alpha.example.test",
+    severity: 3,
+    report_status: 1,
+    location: "https://alpha.example.test/",
+    port: 443,
+  },
+  {
+    slug: "login-http-1",
+    scan_output_slug: "login-http-1",
+    name: "Login form over HTTP",
+    asset: "alpha.example.test",
+    severity: 2,
+    report_status: 1,
+    location: "http://alpha.example.test/login",
+    port: 80,
+  },
 ];
 
 const FIXTURE_TECHNOLOGY_ROWS = [
@@ -260,7 +376,26 @@ export class FixtureClient {
         const message = "This token is restricted and its assets are gone.";
         return { success: false, message, error: message };
       }
-      return { report: FIXTURE_FINDINGS, total_count: FIXTURE_FINDINGS.length };
+      let rows = FIXTURE_FINDINGS;
+      if (typeof body.asset === "string" && body.asset.trim()) {
+        rows = rows.filter((row) => row.asset === body.asset);
+      }
+      if (Array.isArray(body.severity) && body.severity.length > 0) {
+        const severities = new Set((body.severity as number[]).map((value) => Number(value)));
+        rows = rows.filter((row) => severities.has(row.severity));
+      }
+      if (Array.isArray(body.report_status) && body.report_status.length > 0) {
+        const statuses = new Set((body.report_status as number[]).map((value) => Number(value)));
+        rows = rows.filter((row) => statuses.has(row.report_status));
+      }
+      if (typeof body.name === "string" && body.name.trim()) {
+        const query = body.name.toLowerCase();
+        rows = rows.filter((row) => row.name.toLowerCase().includes(query));
+      }
+      const page = typeof body.page === "number" ? body.page : 1;
+      const perPage = typeof body.per_page === "number" ? body.per_page : rows.length;
+      const start = (page - 1) * perPage;
+      return { report: rows.slice(start, start + perPage), total_count: rows.length, page, per_page: perPage };
     }
     if (endpoint === "/report/get-severities") {
       return [
@@ -348,6 +483,34 @@ export class FixtureClient {
       return {
         download_url: "https://app.s4e.dev/reports/mock-export.csv",
         file_name: "mock-export.csv",
+      };
+    }
+    if (endpoint === "/report/status-names") {
+      return {
+        statuses: [
+          { id: 0, name: "Open" },
+          { id: 1, name: "Fixed" },
+          { id: 2, name: "Request for approval" },
+          { id: 3, name: "Accepted risk" },
+          { id: 4, name: "False positive" },
+          { id: 5, name: "Support ongoing" },
+          { id: 6, name: "No need action" },
+          { id: 7, name: "Re-opened" },
+        ],
+      };
+    }
+    if (endpoint === "/report/update-status") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      const slugs = Array.isArray(body.scan_output_slugs) ? (body.scan_output_slugs as string[]) : [];
+      const reportStatus = Number(body.report_status ?? -1);
+      return {
+        results: slugs.map((slug) => ({
+          scan_output_slug: slug,
+          status: "updated",
+          report_status: reportStatus,
+        })),
       };
     }
     if (endpoint === "/risk/asset-score") {

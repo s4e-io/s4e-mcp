@@ -1,0 +1,53 @@
+export const APPROVAL_LINE =
+  "Call without confirm first; show the preview; call again with confirm: true after the user agrees.";
+
+export const WRITE_TOOL_NAMES = [
+  "start_full_scan",
+  "start_light_scan",
+  "start_crawler_scan",
+  "start_single_scan",
+  "add_assets",
+  "add_excluded_urls",
+  "add_included_urls",
+  "update_crawler_header",
+  "assign_asset_tag",
+  "unassign_asset_tag",
+  "update_asset_description",
+  "update_asset_scan_categories",
+  "assign_action",
+  "update_action",
+  "trigger_action",
+  "delete_action",
+  "set_service_scan_enabled",
+  "set_finding_status",
+] as const;
+
+export type WriteToolName = (typeof WRITE_TOOL_NAMES)[number];
+
+export interface ApprovalPreview {
+  action: string;
+  target: { id: number | string; name: string };
+  params: Record<string, unknown>;
+  effect: string;
+}
+
+export function isConfirmed(params: Record<string, unknown>): boolean {
+  return params.confirm === true;
+}
+
+export function needsApproval(
+  preview: ApprovalPreview,
+  params: Record<string, unknown>
+): {
+  ok: false;
+  code: "needs_approval";
+  preview: ApprovalPreview;
+  confirm_with: Record<string, unknown>;
+} {
+  return {
+    ok: false,
+    code: "needs_approval",
+    preview,
+    confirm_with: { ...params, confirm: true },
+  };
+}

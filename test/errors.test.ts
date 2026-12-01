@@ -64,9 +64,15 @@ describe("registry error contract", () => {
       checked++;
       if (body.success === false) offenders.push(tool.name);
       if (body.ok === false) {
-        expect(Object.keys(body), tool.name).toEqual(
-          expect.arrayContaining(["ok", "code", "message"])
-        );
+        if (body.code === "needs_approval") {
+          expect(Object.keys(body), tool.name).toEqual(
+            expect.arrayContaining(["ok", "code", "preview", "confirm_with"])
+          );
+        } else {
+          expect(Object.keys(body), tool.name).toEqual(
+            expect.arrayContaining(["ok", "code", "message"])
+          );
+        }
       }
     }
     expect(checked).toBeGreaterThan(30);

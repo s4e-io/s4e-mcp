@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { TOOL_DEFINITIONS } from "../src/tools/registry.js";
+import { APPROVAL_LINE, WRITE_TOOL_NAMES } from "../src/tools/approval.js";
 
 describe("tool descriptions", () => {
   it("every description has three short lines: use, do not use, example", () => {
+    const writeTools = new Set<string>(WRITE_TOOL_NAMES);
     for (const tool of TOOL_DEFINITIONS) {
       const lines = tool.description.split("\n");
       expect(lines, tool.name).toHaveLength(3);
-      expect(lines[0], tool.name).toMatch(/^Use when: /);
+      if (writeTools.has(tool.name)) {
+        expect(lines[0], tool.name).toBe(APPROVAL_LINE);
+      } else {
+        expect(lines[0], tool.name).toMatch(/^Use when: /);
+      }
       expect(lines[1], tool.name).toMatch(/^Do not use when: /);
       expect(lines[2], tool.name).toMatch(/^Example: "/);
       for (const line of lines) expect(line.length, `${tool.name}: ${line}`).toBeLessThan(120);

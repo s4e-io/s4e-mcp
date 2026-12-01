@@ -111,6 +111,8 @@ export {
   exportReport,
   exportReportBinary,
   getReportHistory,
+  listFindingStatuses,
+  updateFindingStatus,
   formatVulnerabilityList,
   formatSeveritySummary,
   REPORT_TOPICS,
@@ -132,6 +134,11 @@ export type {
   ReportHistoryParams,
   ReportHistoryResponse,
   ReportHistoryEntry,
+  FindingStatusName,
+  FindingStatusNamesResponse,
+  UpdateFindingStatusParams,
+  UpdateFindingStatusResponse,
+  UpdateFindingStatusItem,
 } from "./reports/index.js";
 
 // Risk tools

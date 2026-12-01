@@ -13,6 +13,9 @@ import {
   ExportReportResponse,
   ReportHistoryParams,
   ReportHistoryResponse,
+  FindingStatusNamesResponse,
+  UpdateFindingStatusParams,
+  UpdateFindingStatusResponse,
   SEVERITY_LABELS,
   REPORT_STATUS_LABELS,
   Severity,
@@ -145,6 +148,23 @@ export async function getReportHistory(
     ...(params.order_type && { order_type: params.order_type }),
     page: params.page ?? 1,
     per_page: params.per_page ?? 20,
+  });
+}
+
+export async function listFindingStatuses(
+  client: S4EClient
+): Promise<S4EApiResponse<FindingStatusNamesResponse>> {
+  return client.request<FindingStatusNamesResponse>("/report/status-names", {});
+}
+
+export async function updateFindingStatus(
+  client: S4EClient,
+  params: UpdateFindingStatusParams
+): Promise<S4EApiResponse<UpdateFindingStatusResponse>> {
+  return client.request<UpdateFindingStatusResponse>("/report/update-status", {
+    scan_output_slugs: params.scan_output_slugs,
+    report_status: params.report_status,
+    ...(params.description ? { description: params.description } : {}),
   });
 }
 

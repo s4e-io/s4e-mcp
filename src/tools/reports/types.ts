@@ -172,3 +172,34 @@ export interface ReportHistoryResponse {
   page?: number;
   per_page?: number;
 }
+
+export interface FindingStatusName {
+  id: number;
+  name: string;
+}
+
+export interface FindingStatusNamesResponse {
+  statuses?: FindingStatusName[];
+  data?: FindingStatusName[];
+  value?: FindingStatusName[];
+  [key: string]: unknown;
+}
+
+export interface UpdateFindingStatusParams {
+  scan_output_slugs: string[];
+  report_status: number;
+  description?: string;
+}
+
+export interface UpdateFindingStatusItem {
+  scan_output_slug: string;
+  status: string;
+  report_status?: number;
+  [key: string]: unknown;
+}
+
+export interface UpdateFindingStatusResponse {
+  results?: UpdateFindingStatusItem[];
+  data?: UpdateFindingStatusItem[];
+  [key: string]: unknown;
+}
