@@ -76,6 +76,7 @@ export function normalizeFindingLocation(raw: string, port?: number): string {
 }
 
 export interface GroupableFinding {
+  uniq_report_value?: string;
   slug?: string;
   scan_output_slug?: string;
   name?: string;
@@ -97,6 +98,7 @@ export interface FindingGroup {
   count: number;
   severity: number;
   members: string[];
+  unaddressable: number;
 }
 
 function rowLocation(row: GroupableFinding): string {
@@ -110,9 +112,11 @@ function rowLocation(row: GroupableFinding): string {
   );
 }
 
-function rowSlug(row: GroupableFinding, index: number): string {
+function rowMemberId(row: GroupableFinding): string | null {
+  const uniqReportValue = String(row.uniq_report_value ?? "").trim();
+  if (uniqReportValue) return uniqReportValue;
   const slug = String(row.slug ?? row.scan_output_slug ?? "").trim();
-  return slug || `finding-${index + 1}`;
+  return slug || null;
 }
 
 export function findingGroupKey(row: GroupableFinding): {
@@ -134,7 +138,7 @@ export function findingGroupKey(row: GroupableFinding): {
 
 export function groupFindingRows(rows: GroupableFinding[]): FindingGroup[] {
   const groups = new Map<string, FindingGroup>();
-  rows.forEach((row, index) => {
+  rows.forEach((row) => {
     const { key, normalizedName, normalizedAsset, normalizedLocation } =
       findingGroupKey(row);
     const current = groups.get(key) ?? {
@@ -145,10 +149,13 @@ export function groupFindingRows(rows: GroupableFinding[]): FindingGroup[] {
       count: 0,
       severity: Number(row.severity ?? 0),
       members: [] as string[],
+      unaddressable: 0,
     };
     current.count += 1;
     current.severity = Math.max(current.severity, Number(row.severity ?? 0));
-    current.members.push(rowSlug(row, index));
+    const memberId = rowMemberId(row);
+    if (memberId) current.members.push(memberId);
+    else current.unaddressable += 1;
     groups.set(key, current);
   });
   return [...groups.values()].sort(

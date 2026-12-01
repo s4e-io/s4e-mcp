@@ -83,6 +83,30 @@ describe("finding grouping", () => {
     const memberSets = groups.map((group) => group.members.join(",")).sort();
     expect(memberSets).toEqual(["a,b", "c,d"]);
     expect(groups.every((group) => group.count === 2)).toBe(true);
+    expect(groups.every((group) => group.unaddressable === 0)).toBe(true);
+  });
+
+  it("prefers uniq_report_value and tracks unaddressable rows", () => {
+    const groups = groupFindingRows([
+      {
+        uniq_report_value: "uniq-1",
+        slug: "legacy-slug",
+        name: "SQL Injection",
+        asset: "alpha.example.test",
+        location: "https://alpha.example.test/orders/100?user=alice",
+        severity: 5,
+      },
+      {
+        name: "SQL Injection",
+        asset: "alpha.example.test",
+        location: "https://alpha.example.test/orders/101?user=bob",
+        severity: 5,
+      },
+    ]);
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0].members).toEqual(["uniq-1"]);
+    expect(groups[0].unaddressable).toBe(1);
   });
 
   it("returns grouped output through group_findings", async () => {
