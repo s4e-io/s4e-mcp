@@ -145,9 +145,46 @@ export class S4EClient {
       });
 
       const contentType = response.headers.get("content-type")?.toLowerCase() || "";
-      if (contentType.includes("application/json")) {
+      const isJson = contentType.includes("application/json");
+      const isBinaryExportType =
+        contentType.includes("application/pdf") ||
+        contentType.includes("application/octet-stream");
+
+      if (!response.ok) {
+        if (isJson) {
+          const raw = (await response.json()) as S4ERawApiResponse<unknown>;
+          return { kind: "json", response: this.normalizeResponse(raw) };
+        }
+        const text = (await response.text()).trim();
+        const message = text || `HTTP ${response.status} ${response.statusText}`;
+        return {
+          kind: "json",
+          response: {
+            success: false,
+            message,
+            error: message,
+          },
+        };
+      }
+
+      if (isJson) {
         const raw = (await response.json()) as S4ERawApiResponse<unknown>;
         return { kind: "json", response: this.normalizeResponse(raw) };
+      }
+
+      if (!isBinaryExportType) {
+        const text = (await response.text()).trim();
+        const message =
+          text ||
+          `Unexpected content-type for export: ${contentType || "unknown"}`;
+        return {
+          kind: "json",
+          response: {
+            success: false,
+            message,
+            error: message,
+          },
+        };
       }
 
       const bytes = new Uint8Array(await response.arrayBuffer());
