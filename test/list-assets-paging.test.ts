@@ -51,4 +51,13 @@ describe("list_assets paging", () => {
     expect(body.total).toBe(47);
     expect(body.page).toBe(3);
   });
+
+  it("shows beyond-last-page message when page has no rows", async () => {
+    const tool = getToolByName("list_assets")!;
+    const body = bodyOf(await tool.handler(stubClient47(), { page: 4 }));
+    expect(body.formatted).toMatch(/^Showing 0 of 47 \(page beyond the last page\)\./);
+    expect(body.total).toBe(47);
+    expect(body.page).toBe(4);
+    expect(body.data).toHaveLength(0);
+  });
 });
