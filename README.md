@@ -404,6 +404,10 @@ Failure is always a single body with nothing else in it:
 | `rate_limited` | Too many requests; slow down |
 | `upstream` | Any other failure from the S4E API at https://api.s4e.io |
 
+Tool output is bounded by `MAX_TOOL_RESULT_BYTES` in `src/core/tool-output.ts`
+(currently 32768 bytes). Oversized results keep contract fields and keep `data`
+with trimmed rows.
+
 ## Asset resolution
 
 Tools that name an asset accept a name or a numeric id and resolve it first:

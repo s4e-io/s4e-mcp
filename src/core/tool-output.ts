@@ -1,7 +1,10 @@
 import { createToolResult, type ToolResult } from "./types.js";
 
-export const MAX_TOOL_RESULT_BYTES = 8 * 1024;
+export const MAX_TOOL_RESULT_BYTES = 32 * 1024;
 export const TRIMMED_OUTPUT_NOTE = "Output trimmed; use page or filters for more.";
+const MAX_ROW_STRING_LENGTH = 200;
+const STEP_C_MAX_ROWS = 3;
+const STEP_A_MAX_ROWS = 10;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -32,9 +35,9 @@ function parseResultBody(result: unknown): Record<string, unknown> {
 
 function trimLists(value: unknown, path: string[] = []): unknown {
   if (Array.isArray(value)) {
-    if (value.length > 10) {
+    if (value.length > STEP_A_MAX_ROWS) {
       const items = value
-        .slice(0, 10)
+        .slice(0, STEP_A_MAX_ROWS)
         .map((entry) => trimLists(entry, [...path, "*"]));
       if (path.length === 1 && path[0] === "data") return items;
       return {
@@ -56,6 +59,15 @@ function trimLists(value: unknown, path: string[] = []): unknown {
 }
 
 function appendTrimNote(body: Record<string, unknown>): Record<string, unknown> {
+  const trimNoteIncluded =
+    typeof body.formatted === "string" &&
+    body.formatted.includes(TRIMMED_OUTPUT_NOTE);
+  if (trimNoteIncluded) {
+    return {
+      ...body,
+      truncated: true,
+    };
+  }
   const base =
     typeof body.formatted === "string" && body.formatted.trim().length > 0
       ? body.formatted.trimEnd()
@@ -69,16 +81,73 @@ function appendTrimNote(body: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
-function compactBody(body: Record<string, unknown>): Record<string, unknown> {
-  const compact: Record<string, unknown> = {
-    truncated: true,
-    formatted: TRIMMED_OUTPUT_NOTE,
-  };
-  for (const key of ["ok", "success", "code", "message", "total", "page", "per_page"]) {
-    if (body[key] !== undefined) compact[key] = body[key];
+function keepContractFields(
+  source: Record<string, unknown>,
+  target: Record<string, unknown>
+): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...target, truncated: true };
+  for (const key of ["ok", "success", "code", "message", "total", "page", "per_page"] as const) {
+    if (source[key] !== undefined && next[key] === undefined) {
+      next[key] = source[key];
+    }
   }
-  if (body.data !== undefined) compact.data = trimLists(body.data);
-  return compact;
+  if (source.data !== undefined && next.data === undefined) {
+    next.data = source.data;
+  }
+  return next;
+}
+
+function clipString(value: string, limit = MAX_ROW_STRING_LENGTH): string {
+  return value.length > limit ? value.slice(0, limit) : value;
+}
+
+function scalarOnlyRow(value: unknown): unknown {
+  if (typeof value === "string") return clipString(value);
+  if (typeof value === "number" || typeof value === "boolean") return value;
+  if (!isRecord(value)) return {};
+
+  const out: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry === "string") {
+      out[key] = clipString(entry);
+      continue;
+    }
+    if (typeof entry === "number" || typeof entry === "boolean") {
+      out[key] = entry;
+    }
+  }
+  return out;
+}
+
+function reduceRowsToScalars(data: unknown): unknown {
+  if (!Array.isArray(data)) return data;
+  return data.map((row) => scalarOnlyRow(row));
+}
+
+function trimToRows(data: unknown, limit: number): unknown {
+  if (!Array.isArray(data)) return data;
+  return data.slice(0, limit);
+}
+
+function applyStepA(body: Record<string, unknown>): Record<string, unknown> {
+  const trimmed = appendTrimNote(trimLists(body) as Record<string, unknown>);
+  return keepContractFields(body, trimmed);
+}
+
+function applyStepB(body: Record<string, unknown>): Record<string, unknown> {
+  const reduced = appendTrimNote({
+    ...body,
+    data: reduceRowsToScalars(body.data),
+  });
+  return keepContractFields(body, reduced);
+}
+
+function applyStepC(body: Record<string, unknown>): Record<string, unknown> {
+  const reduced = appendTrimNote({
+    ...body,
+    data: trimToRows(body.data, STEP_C_MAX_ROWS),
+  });
+  return keepContractFields(body, reduced);
 }
 
 export function boundToolResult(result: unknown): {
@@ -92,29 +161,14 @@ export function boundToolResult(result: unknown): {
     return { toolResult: createToolResult(body), body, trimmed: false };
   }
 
-  const dataTotal = Array.isArray(body.data) ? body.data.length : undefined;
-  let trimmedBody = appendTrimNote(trimLists(body) as Record<string, unknown>);
-  if (dataTotal !== undefined && dataTotal > 10) {
-    trimmedBody = {
-      ...trimmedBody,
-      truncated: true,
-      total: dataTotal,
-    };
-  }
+  let trimmedBody = applyStepA(body);
   let text = JSON.stringify(trimmedBody, null, 2);
   if (byteSize(text) > MAX_TOOL_RESULT_BYTES) {
-    trimmedBody = compactBody(trimmedBody);
+    trimmedBody = applyStepB(trimmedBody);
     text = JSON.stringify(trimmedBody, null, 2);
   }
   if (byteSize(text) > MAX_TOOL_RESULT_BYTES) {
-    trimmedBody = {
-      truncated: true,
-      formatted: TRIMMED_OUTPUT_NOTE,
-      message:
-        typeof body.message === "string" && body.message.trim().length > 0
-          ? body.message
-          : "Result is too large; refine with page or filters.",
-    };
+    trimmedBody = applyStepC(trimmedBody);
   }
 
   return { toolResult: createToolResult(trimmedBody), body: trimmedBody, trimmed: true };
