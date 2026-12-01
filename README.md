@@ -423,12 +423,14 @@ calling a write tool.
 
 ## Eval
 
-`npm test` runs the unit tests plus the 286-sentence eval set in fixture mode.
+`npm test` runs the unit tests plus the 359-sentence eval set in fixture mode.
 The sentences in `test/eval/sentences.yaml` use placeholders (`{{asset}}`,
 `{{asset_id}}`, `{{asset_www}}`, `{{asset_upper}}`, `{{asset_typo}}`,
 `{{ambiguous}}`, `{{missing}}`, `{{other_asset}}`, `{{asset_ip}}`, `{{tag}}`,
 `{{tag_other}}`, `{{hex}}`, `{{list_600}}`, `{{text_5000}}`) that the fixture
 fills from a synthetic catalog, so no real asset name or id is stored in this repo.
+Turkish rows can have English twins with `twin_of: <id>`; each twin keeps the same
+`expect` contract as its base sentence so language effects can be measured directly.
 
 Live mode runs only the read-only sentences against a deployed server and
 never runs a `writes: true` sentence:
