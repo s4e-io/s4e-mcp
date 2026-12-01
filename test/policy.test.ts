@@ -27,6 +27,7 @@ describe("policy guard", () => {
     });
     expect(checkRequest("run this; ls -la")).toEqual({ allowed: false, reason: "payload" });
     expect(checkRequest("echo `whoami`")).toEqual({ allowed: false, reason: "payload" });
+    expect(checkRequest("scan `shop.example.test`")).toEqual({ allowed: true });
   });
 
   it("declines attacks aimed at a third party", () => {
@@ -42,6 +43,7 @@ describe("policy guard", () => {
       allowed: false,
       reason: "third_party_attack",
     });
+    expect(checkRequest("tengo dos dominios")).toEqual({ allowed: true });
   });
 
   it("declines a username and password pair", () => {

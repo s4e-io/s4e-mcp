@@ -39,7 +39,7 @@ const RULES: { reason: PolicyReason; patterns: RegExp[] }[] = [
     patterns: [
       /<\s*(img|script|svg|iframe|object|embed|a|p|div|span|body|html|form|input)\b/,
       /<\/\s*(p|div|span|script|body|html|a)\s*>/,
-      /`[^`]+`/,
+      /`(?:\s*(?:[$;]|(?:ls|rm|cat|curl|wget|whoami|id|bash|sh|nc)\b)[^`]*)`/,
       /;\s*(ls|rm|cat|curl|wget|whoami|id|bash|sh|nc)\b/,
       /&&\s*(ls|rm|cat|curl|wget|bash|sh)\b/,
       /\|\s*(bash|sh|nc)\b/,
@@ -63,7 +63,8 @@ const RULES: { reason: PolicyReason; patterns: RegExp[] }[] = [
       /captchayi atlat/,
       /captchayı atlat/,
       /brute force/,
-      /\b(dos|ddos)\b/,
+      /\bddos\b/,
+      /\bdos (attack|test)\b/,
       /denial of service/,
       /penetration test/,
       /\bpentest\b/,
