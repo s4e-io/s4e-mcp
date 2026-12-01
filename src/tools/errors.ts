@@ -17,12 +17,37 @@ export interface ToolError {
   message: string;
 }
 
-const RULES: { code: ToolErrorCode; phrases: string[] }[] = [
-  { code: "forbidden", phrases: ["not allowed", "forbidden", "restricted"] },
-  { code: "not_verified", phrases: ["verify from asset manager", "not verified"] },
-  { code: "not_found", phrases: ["not found", "no asset", "does not exist"] },
-  { code: "invalid_input", phrases: ["not valid", "parameter error", "should not be provided"] },
-  { code: "rate_limited", phrases: ["too many", "rate"] },
+const RULES: { code: ToolErrorCode; match: (text: string) => boolean }[] = [
+  {
+    code: "forbidden",
+    match: (text) =>
+      text.includes("not allowed") ||
+      text.includes("forbidden") ||
+      text.includes("restricted"),
+  },
+  {
+    code: "not_verified",
+    match: (text) =>
+      text.includes("verify from asset manager") || text.includes("not verified"),
+  },
+  {
+    code: "not_found",
+    match: (text) =>
+      text.includes("not found") ||
+      text.includes("no asset") ||
+      text.includes("does not exist"),
+  },
+  {
+    code: "invalid_input",
+    match: (text) =>
+      text.includes("not valid") ||
+      text.includes("parameter error") ||
+      text.includes("should not be provided"),
+  },
+  {
+    code: "rate_limited",
+    match: (text) => /\b(too many|rate limit(?:ed)?)\b/i.test(text),
+  },
 ];
 
 export function toToolError(result: {
@@ -32,7 +57,7 @@ export function toToolError(result: {
   const message = result.error || result.message || "";
   const text = message.toLowerCase();
   for (const rule of RULES) {
-    if (rule.phrases.some((phrase) => text.includes(phrase))) {
+    if (rule.match(text)) {
       return { ok: false, code: rule.code, message };
     }
   }

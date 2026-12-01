@@ -16,6 +16,7 @@ describe("toToolError", () => {
     ["asset_id is not valid", "invalid_input"],
     ["Parameter error: page is missing", "invalid_input"],
     ["category_slugs should not be provided for this scan", "invalid_input"],
+    ["Failed to generate report", "upstream"],
     ["Too many requests, slow down", "rate_limited"],
     ["Rate limit exceeded", "rate_limited"],
     ["The upstream service returned a broken response", "upstream"],
