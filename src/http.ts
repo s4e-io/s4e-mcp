@@ -19,6 +19,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 
 import { S4EClient, resolveApiConfig, warnOnceIfS4eTlsInsecure } from "./core/index.js";
+import { checkRequest } from "./core/policy.js";
 import { logToolCall } from "./core/tool-log.js";
 import { TOOL_DEFINITIONS } from "./tools/registry.js";
 
@@ -46,6 +47,7 @@ function resolveListenPort(raw: string | undefined, fallback: number): number {
 
 const DEFAULT_HOST = process.env.MCP_HOST?.trim() || "0.0.0.0";
 const DEFAULT_RESOLVED_PORT = resolveListenPort(process.env.MCP_PORT, DEFAULT_PORT);
+const POLICY_SENTENCE_MAX = 4096;
 
 /** Gelen /mcp isteklerini ve transport hatalarını görmek için: MCP_DEBUG=1 */
 function isMcpDebugEnabled(): boolean {
@@ -217,6 +219,28 @@ export function createHttpApp(deps: HttpAppDependencies = {}) {
       sessions: sessions.size,
     })
   );
+
+  app.post("/policy", async (c) => {
+    const token = c.req.header("S4E-API-Token")?.trim();
+    if (!token) {
+      return c.json(
+        { error: "S4E API token required. Pass via S4E-API-Token header." },
+        401
+      );
+    }
+    const body = await c.req.json().catch(() => null);
+    const sentence = typeof body?.sentence === "string" ? body.sentence : "";
+    if (!sentence.trim()) {
+      return c.json({ error: "sentence must be a non-empty string" }, 400);
+    }
+    if (sentence.length > POLICY_SENTENCE_MAX) {
+      return c.json(
+        { error: `sentence must be at most ${POLICY_SENTENCE_MAX} characters` },
+        400
+      );
+    }
+    return c.json(checkRequest(sentence));
+  });
 
   app.post("/mcp", async (c) => {
     const tokenRaw = c.req.header("S4E-API-Token");
