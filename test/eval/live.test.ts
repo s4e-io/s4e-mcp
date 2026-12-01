@@ -50,6 +50,12 @@ describe("live eval plan", () => {
     expect(plan.runnable.map(({ sentence }) => sentence.id)).not.toContain("I01");
   });
 
+  it("routes text outcomes to runner without dispatch", () => {
+    const plan = planLiveRun(sentences, fullEnv, true);
+    expect(plan.runner).toContain("J01");
+    expect(plan.runnable.map(({ sentence }) => sentence.id)).not.toContain("J01");
+  });
+
   it("derives the www, upper, typo, and missing values instead of reading them", () => {
     const env = liveEnvFrom({
       MCP_EVAL_ASSET: "alpha.example.test",

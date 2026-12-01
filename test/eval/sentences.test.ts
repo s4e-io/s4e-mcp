@@ -32,4 +32,19 @@ describe("eval sentences", () => {
     );
     expect(errors).toEqual([]);
   });
+
+  it("rejects unknown tools in accept entries", () => {
+    const errors = assertSentenceCatalog(
+      [
+        {
+          id: "Z10",
+          sentence: "example",
+          writes: false,
+          expect: { tool: "get_help", outcome: "ok", accept: ["no_such_tool"] },
+        },
+      ],
+      tools
+    );
+    expect(errors).toContain("Z10 unknown accept tool: no_such_tool");
+  });
 });

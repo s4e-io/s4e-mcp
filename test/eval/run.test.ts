@@ -45,6 +45,14 @@ describe("eval runner", () => {
     expect(result.calls).toEqual([]);
   });
 
+  it("treats text outcomes as runner with no tool dispatch", async () => {
+    const sentence = sentences.find((row) => row.id === "J01");
+    const result = await runSentence(sentence!);
+    expect(result.expected).toBe("text");
+    expect(result.actual).toBe("runner");
+    expect(result.calls).toEqual([]);
+  });
+
   it("does not start a scan when the name is only similar", async () => {
     const sentence = sentences.find((row) => row.id === "D19");
     const result = await runSentence(sentence!);
