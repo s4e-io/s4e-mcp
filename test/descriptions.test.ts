@@ -8,14 +8,21 @@ describe("tool descriptions", () => {
     for (const tool of TOOL_DEFINITIONS) {
       const lines = tool.description.split("\n");
       expect(lines, tool.name).toHaveLength(3);
+      expect(lines[0], tool.name).toMatch(/^Use when: /);
       if (writeTools.has(tool.name)) {
         expect(lines[0], tool.name).toBe(APPROVAL_LINE);
-      } else {
-        expect(lines[0], tool.name).toMatch(/^Use when: /);
       }
       expect(lines[1], tool.name).toMatch(/^Do not use when: /);
       expect(lines[2], tool.name).toMatch(/^Example: "/);
       for (const line of lines) expect(line.length, `${tool.name}: ${line}`).toBeLessThan(120);
+    }
+  });
+
+  it("every first line is concise and model-ready", () => {
+    for (const tool of TOOL_DEFINITIONS) {
+      const firstLine = tool.description.split("\n")[0] ?? "";
+      expect(firstLine, tool.name).toMatch(/^Use when: /);
+      expect(firstLine.length, tool.name).toBeLessThan(120);
     }
   });
 

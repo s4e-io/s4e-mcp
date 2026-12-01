@@ -1,5 +1,5 @@
 export const APPROVAL_LINE =
-  "Call without confirm first; show the preview; call again with confirm: true after the user agrees.";
+  "Use when: a write tool has a known target input; preview first, then call with confirm: true.";
 
 export const WRITE_TOOL_NAMES = [
   "start_full_scan",
