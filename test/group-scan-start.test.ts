@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { startFullScan } from "../src/tools/scans/group-scan.js";
-import { asClient, FixtureClient } from "./eval/fixture.js";
+import { asClient, FixtureClient } from "../src/fixture/index.js";
 
 describe("startFullScan error contract", () => {
   it("returns structured candidates for an ambiguous name and does not call start-group-scan", async () => {

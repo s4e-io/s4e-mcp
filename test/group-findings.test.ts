@@ -6,7 +6,7 @@ import {
   normalizeFindingName,
 } from "../src/tools/findings-group.js";
 import { getToolByName } from "../src/tools/registry.js";
-import { FIXTURE_EVAL_ENV, FixtureClient, asClient } from "./eval/fixture.js";
+import { FIXTURE_EVAL_ENV, FixtureClient, asClient } from "../src/fixture/index.js";
 
 function unwrap(result: unknown): Record<string, unknown> {
   if (

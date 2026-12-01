@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getToolByName } from "../src/tools/registry.js";
-import { FixtureClient, asClient } from "./eval/fixture.js";
+import { FixtureClient, asClient } from "../src/fixture/index.js";
 
 function unwrap(result: unknown): Record<string, unknown> {
   if (

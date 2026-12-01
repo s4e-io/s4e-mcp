@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getToolByName } from "../src/tools/registry.js";
-import { asClient, FixtureClient } from "./eval/fixture.js";
+import { asClient, FixtureClient } from "../src/fixture/index.js";
 import { unwrapToolResult } from "./eval/outcome.js";
 
 describe("export_report tool", () => {

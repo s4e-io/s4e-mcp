@@ -13,7 +13,7 @@ Claude Code / Cursor                     S4E.io
         │  S4E-API-Token header             │
         ▼                                   │
   s4e-mcp (Hono)  ─────────────►  S4E API
-  /mcp  /health                  resolved S4E_API_URL
+  /mcp  /health                  API mode or fixture mode
 ```
 
 ---
@@ -58,6 +58,7 @@ When the service starts:
 ```
 S4E MCP Server starting...
   Env:     local
+  Mode:    api
   API URL: https://api.s4e.io/api
   Listen:  http://0.0.0.0:8000
 Registered 59 tools
@@ -70,7 +71,7 @@ Quick health check:
 
 ```bash
 curl http://localhost:8787/health
-# → {"status":"ok","env":"local","apiUrl":"...","tools":59}
+# → {"status":"ok","env":"local","mode":"api","apiUrl":"...","tools":59}
 ```
 
 ### Platform Notes
@@ -278,6 +279,17 @@ npm run dev    # tsx watch src/http.ts
 
 Loads `.env` automatically. The server restarts on code changes. Default port is `MCP_PORT` in `.env` (e.g. `8787`).
 
+### Fixture Server Mode
+
+Use fixture mode when you want the real MCP HTTP server without an upstream API.
+It accepts any non-empty `S4E-API-Token` and serves responses from `src/fixture/`.
+
+```bash
+MCP_FIXTURE=1 npm run dev
+```
+
+Safety guard: fixture mode is blocked when `S4E_ENV=production`.
+
 ### Build & Production Run
 
 ```bash
@@ -307,9 +319,11 @@ npm run docker:down     # docker compose down
 src/
 ├── core/                  # API client, config, shared types
 │   ├── client.ts          # S4EClient — HTTP client
-│   ├── config.ts          # resolveApiConfig (S4E_API_URL required)
+│   ├── config.ts          # resolveApiConfig (S4E_API_URL required in API mode)
 │   ├── types.ts           # API response types, ToolResult helpers
 │   └── index.ts           # Barrel export
+├── fixture/               # Fixture API client used by tests and MCP_FIXTURE=1
+│   └── index.ts
 │
 ├── tools/                 # Domain modules
 │   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (59 tools)
@@ -358,6 +372,9 @@ All tool definitions live in a single `TOOL_DEFINITIONS` array in `src/tools/reg
 | `MCP_HOST` | HTTP server bind address | No | `0.0.0.0` |
 | `MCP_PORT` | HTTP server port (`npm run dev` / `node`) | No | `8000` |
 | `MCP_DEBUG` | `/mcp` request logging (`1` to enable) | No | off |
+| `MCP_FIXTURE` | Start HTTP server in fixture mode (`1`) | No | off |
+
+`S4E_API_URL` is required in normal API mode. In fixture mode (`MCP_FIXTURE=1`) it is optional.
 
 > **Docker Compose:** The host port is set by `MCP_PORT` in `.env` (default `8787`). Inside the container the server always listens on port `8000`.
 
@@ -402,7 +419,7 @@ calling a write tool.
 
 ## Eval
 
-`npm test` runs the unit tests plus the 260-sentence eval set in fixture mode.
+`npm test` runs the unit tests plus the 286-sentence eval set in fixture mode.
 The sentences in `test/eval/sentences.yaml` use placeholders (`{{asset}}`,
 `{{asset_id}}`, `{{asset_www}}`, `{{asset_upper}}`, `{{asset_typo}}`,
 `{{ambiguous}}`, `{{missing}}`, `{{other_asset}}`, `{{asset_ip}}`, `{{tag}}`,
@@ -435,7 +452,7 @@ over the full git history. It needs no license secret.
 | Method | Path | Description |
 |--------|------|-------------|
 | `POST` | `/mcp` | MCP Streamable HTTP — endpoint for clients |
-| `GET`  | `/health` | Health check — `{ status, env, apiUrl, tools }` |
+| `GET`  | `/health` | Health check — `{ status, env, mode, apiUrl, tools }` |
 
 ---
 

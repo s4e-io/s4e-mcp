@@ -655,7 +655,7 @@ Example: "can S4E scan for SQL injection?"`,
       }
 
       // Run all searches and merge results
-      const allScans: Array<{ slug: string; name: string; description?: string; cvss_score?: number }> = [];
+      const allScans: Array<Record<string, unknown>> = [];
       const seenSlugs = new Set<string>();
 
       for (const term of [...new Set(searchTerms)].slice(0, 3)) {
@@ -672,20 +672,32 @@ Example: "can S4E scan for SQL injection?"`,
       }
 
       if (allScans.length > 0) {
-        const scanList = allScans.slice(0, 10).map(s => {
-          const score = s.cvss_score ? ` (CVSS: ${s.cvss_score})` : "";
-          return `- **${s.name}**${score}\n  Slug: \`${s.slug}\``;
-        }).join("\n");
+        const compactScans = allScans.slice(0, 10).map((scan) => {
+          const protocolIds = Array.isArray(scan.protocol_ids) ? scan.protocol_ids : [];
+          const matchedChecks =
+            typeof scan.matched_checks === "number"
+              ? scan.matched_checks
+              : protocolIds.length;
+          return {
+            slug: String(scan.slug ?? ""),
+            name: String(scan.name ?? scan.slug ?? ""),
+            category: String(scan.scan_category_slug ?? scan.category ?? ""),
+            matched_checks: matchedChecks,
+          };
+        });
+        const scanList = compactScans
+          .map((scan) => `- **${scan.name}**\n  Slug: \`${scan.slug}\` | Category: ${scan.category || "unknown"} | Matched checks: ${scan.matched_checks}`)
+          .join("\n");
 
         return createToolResult({
           success: true,
           message: `Yes! S4E can perform ${allScans.length} different checks related to "${query}"`,
           answer: `✅ S4E supports this feature!`,
-          found_scans: allScans.slice(0, 10),
+          found_scans: compactScans,
           formatted: `# Can S4E Check "${query}"?\n\n✅ **YES!** ${allScans.length} related scan(s) found:\n\n${scanList}`,
           info: {
             how_to_use: `To start one of these scans, use the start_single_scan tool`,
-            example: `start_single_scan(asset: "example.com", slug: "${allScans[0].slug}")`,
+            example: `start_single_scan(asset: "example.com", slug: "${compactScans[0].slug}")`,
           },
         });
       }
@@ -707,11 +719,17 @@ Example: "can S4E scan for SQL injection?"`,
         if (categoryResult.success && categoryResult.data) {
           const scans = categoryResult.data.scans || categoryResult.data.data || [];
           if (scans.length > 0) {
+            const compactScans = scans.slice(0, 5).map((scan) => ({
+              slug: String(scan.slug ?? ""),
+              name: String(scan.name ?? scan.slug ?? ""),
+              category: String(scan.scan_category_slug ?? scan.category ?? ""),
+              matched_checks: Array.isArray(scan.protocol_ids) ? scan.protocol_ids.length : 0,
+            }));
             return createToolResult({
               success: true,
               message: `No direct results for "${query}" but related scans found in "${categoryMatch}" category`,
               answer: `🔍 No direct match, but a related category was found`,
-              found_scans: scans.slice(0, 5),
+              found_scans: compactScans,
               info: {
                 category: categoryMatch,
                 suggestion: "Try a more specific term or use list_scans to see all scans",

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { startHttpServer } from "../../src/http.js";
 import { loadSentences } from "./check.js";
 import { executeLivePlan, expectedMap } from "./live-exec.js";
-import { asClient, FIXTURE_EVAL_ENV, FixtureClient } from "./fixture.js";
+import { asClient, FIXTURE_EVAL_ENV, FixtureClient } from "../../src/fixture/index.js";
 import { liveEnvFrom, planLiveRun } from "./live-run.js";
 
 const sentencesPath = fileURLToPath(new URL("./sentences.yaml", import.meta.url));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { WRITE_TOOL_NAMES } from "../src/tools/approval.js";
 import { getToolByName } from "../src/tools/registry.js";
-import { FIXTURE_EVAL_ENV, FixtureClient, asClient } from "./eval/fixture.js";
+import { FIXTURE_EVAL_ENV, FixtureClient, asClient } from "../src/fixture/index.js";
 
 function unwrap(result: unknown): Record<string, unknown> {
   if (

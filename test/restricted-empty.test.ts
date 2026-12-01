@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { resolveAsset } from "../src/core/resolve.js";
 import { clientAssetCatalog } from "../src/core/resolve-client.js";
 import { getToolByName } from "../src/tools/registry.js";
-import { asClient, FixtureClient } from "./eval/fixture.js";
+import { asClient, FixtureClient } from "../src/fixture/index.js";
 import { unwrapToolResult } from "./eval/outcome.js";
 
 const MESSAGE = "This token is restricted and its assets are gone.";

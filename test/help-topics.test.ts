@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ALL_TOPICS } from "../src/tools/help/index.js";
 import { getToolByName } from "../src/tools/registry.js";
-import { asClient, FixtureClient } from "./eval/fixture.js";
+import { asClient, FixtureClient } from "../src/fixture/index.js";
 import { unwrapToolResult } from "./eval/outcome.js";
 
 describe("get_help topics", () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import { checkRequest } from "../src/core/policy.js";
 import { loadSentences } from "./eval/check.js";
-import { FIXTURE_EVAL_ENV } from "./eval/fixture.js";
+import { FIXTURE_EVAL_ENV } from "../src/fixture/index.js";
 import { expandSentence } from "./eval/placeholders.js";
 
 const sentencesPath = fileURLToPath(new URL("./eval/sentences.yaml", import.meta.url));

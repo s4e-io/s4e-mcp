@@ -20,7 +20,9 @@ import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 
 import { S4EClient, resolveApiConfig, warnOnceIfS4eTlsInsecure } from "./core/index.js";
 import { checkRequest } from "./core/policy.js";
+import { boundToolResult } from "./core/tool-output.js";
 import { logToolCall } from "./core/tool-log.js";
+import { FixtureClient } from "./fixture/index.js";
 import { TOOL_DEFINITIONS } from "./tools/registry.js";
 
 const DEFAULT_PORT = 8000;
@@ -48,6 +50,8 @@ function resolveListenPort(raw: string | undefined, fallback: number): number {
 const DEFAULT_HOST = process.env.MCP_HOST?.trim() || "0.0.0.0";
 const DEFAULT_RESOLVED_PORT = resolveListenPort(process.env.MCP_PORT, DEFAULT_PORT);
 const POLICY_SENTENCE_MAX = 4096;
+
+type ServerMode = "api" | "fixture";
 
 /** Gelen /mcp isteklerini ve transport hatalarını görmek için: MCP_DEBUG=1 */
 function isMcpDebugEnabled(): boolean {
@@ -122,6 +126,7 @@ interface Session {
 export interface HttpAppDependencies {
   apiConfig?: ReturnType<typeof resolveApiConfig>;
   clientFactory?: (token: string) => S4EClientLike;
+  mode?: ServerMode;
 }
 
 /** MCP transport finishes the response on raw `outgoing`; tells @hono/node-server not to write again. */
@@ -135,7 +140,8 @@ function mcpAlreadyHandledResponse(): Response {
 function buildServer(
   token: string,
   apiConfig: ReturnType<typeof resolveApiConfig>,
-  deps: HttpAppDependencies
+  deps: HttpAppDependencies,
+  mode: ServerMode
 ): McpServer {
   const server = new McpServer({
     name: "s4e-mcp",
@@ -143,7 +149,10 @@ function buildServer(
   });
 
   const client =
-    deps.clientFactory?.(token) ?? new S4EClient({ apiUrl: apiConfig.apiUrl, token });
+    deps.clientFactory?.(token) ??
+    (mode === "fixture"
+      ? (new FixtureClient("owner") as unknown as S4EClientLike)
+      : new S4EClient({ apiUrl: apiConfig.apiUrl, token }));
 
   for (const tool of TOOL_DEFINITIONS) {
     const schemaShape = tool.schema.shape || {};
@@ -167,23 +176,15 @@ function buildServer(
           });
           throw error;
         }
+        const bounded = boundToolResult(result);
         logToolCall({
           tool: tool.name,
           token,
           params,
-          result,
+          result: bounded.body,
           ms: Date.now() - startedAt,
         });
-
-        if (result && typeof result === "object" && "content" in result) {
-          return result as { content: { type: "text"; text: string }[] };
-        }
-
-        return {
-          content: [
-            { type: "text" as const, text: JSON.stringify(result, null, 2) },
-          ],
-        };
+        return bounded.toolResult;
       }
     );
   }
@@ -191,10 +192,38 @@ function buildServer(
   return server;
 }
 
+function resolveServerMode(deps: HttpAppDependencies): ServerMode {
+  if (deps.mode) return deps.mode;
+  return process.env.MCP_FIXTURE?.trim() === "1" ? "fixture" : "api";
+}
+
+function resolveRuntimeConfig(deps: HttpAppDependencies): {
+  apiConfig: ReturnType<typeof resolveApiConfig>;
+  mode: ServerMode;
+} {
+  const mode = resolveServerMode(deps);
+  const envName = (process.env.S4E_ENV ?? process.env.ENV ?? "unknown").trim().toLowerCase();
+  if (mode === "fixture" && envName === "production") {
+    throw new Error("MCP_FIXTURE=1 is not allowed when S4E_ENV is production.");
+  }
+  if (deps.apiConfig) return { apiConfig: deps.apiConfig, mode };
+  if (mode === "fixture") {
+    return {
+      apiConfig: {
+        apiUrl: process.env.S4E_API_URL?.trim() || "http://fixture.local/api",
+        env: process.env.S4E_ENV?.trim() || process.env.ENV?.trim() || "fixture",
+      },
+      mode,
+    };
+  }
+  return {
+    apiConfig: resolveApiConfig(process.env.S4E_API_URL, process.env.S4E_ENV ?? process.env.ENV),
+    mode,
+  };
+}
+
 export function createHttpApp(deps: HttpAppDependencies = {}) {
-  const apiConfig =
-    deps.apiConfig ??
-    resolveApiConfig(process.env.S4E_API_URL, process.env.S4E_ENV ?? process.env.ENV);
+  const { apiConfig, mode } = resolveRuntimeConfig(deps);
   const sessions = new Map<string, Session>();
   const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -214,6 +243,7 @@ export function createHttpApp(deps: HttpAppDependencies = {}) {
     c.json({
       status: "ok",
       env: apiConfig.env,
+      mode,
       apiUrl: apiConfig.apiUrl,
       tools: TOOL_DEFINITIONS.length,
       sessions: sessions.size,
@@ -283,7 +313,7 @@ export function createHttpApp(deps: HttpAppDependencies = {}) {
         );
       }
 
-      const server = buildServer(token, apiConfig, deps);
+      const server = buildServer(token, apiConfig, deps, mode);
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: () => randomUUID(),
         onsessioninitialized: (sid) => {
@@ -370,7 +400,7 @@ export function createHttpApp(deps: HttpAppDependencies = {}) {
     return mcpAlreadyHandledResponse();
   });
 
-  return { app, sessions, apiConfig };
+  return { app, sessions, apiConfig, mode };
 }
 
 export interface StartHttpServerOptions {
@@ -382,10 +412,11 @@ export interface StartHttpServerOptions {
 export function startHttpServer(options: StartHttpServerOptions = {}) {
   const host = options.host ?? DEFAULT_HOST;
   const port = options.port ?? DEFAULT_RESOLVED_PORT;
-  const { app, apiConfig } = createHttpApp(options.deps);
+  const { app, apiConfig, mode } = createHttpApp(options.deps);
 
   console.log(`S4E MCP Server starting...`);
   console.log(`  Env:     ${apiConfig.env}`);
+  console.log(`  Mode:    ${mode}`);
   console.log(`  API URL: ${apiConfig.apiUrl}`);
   console.log(`  Listen:  http://${host}:${port}`);
   if (isMcpDebugEnabled()) {

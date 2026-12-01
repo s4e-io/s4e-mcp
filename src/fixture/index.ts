@@ -1,5 +1,4 @@
-import type { S4EClient } from "../../src/core/client.js";
-import { buildEvalEnv, type EvalEnv } from "./placeholders.js";
+import type { S4EClient } from "../core/client.js";
 
 const ASSETS = [
   { id: 1001, asset: "alpha.example.test", asset_type: "domain", if_verified: true },
@@ -9,14 +8,30 @@ const ASSETS = [
   { id: 30, asset: "192.0.2.10", asset_type: "ipv4", if_verified: true },
 ];
 
-export const FIXTURE_EVAL_ENV: EvalEnv = buildEvalEnv({
+function typoOf(asset: string): string {
+  const dot = asset.indexOf(".");
+  const head = dot >= 0 ? asset.slice(0, dot) : asset;
+  const rest = dot >= 0 ? asset.slice(dot) : "";
+  const first = head.charAt(0) === "a" ? "b" : "a";
+  return `${first}${head.slice(1)}${rest}`;
+}
+
+export const FIXTURE_EVAL_ENV = {
   asset: ASSETS[0].asset,
-  asset_id: ASSETS[0].id,
+  asset_id: String(ASSETS[0].id),
   ambiguous: "beta",
   asset_ip: ASSETS[4].asset,
   tag: "prod",
   tag_other: "test",
-});
+  asset_www: `https://www.${ASSETS[0].asset}/`,
+  asset_upper: ASSETS[0].asset.toUpperCase(),
+  asset_typo: typoOf(ASSETS[0].asset),
+  missing: "no-such-asset.example.invalid",
+  other_asset: "not-my-asset.example.invalid",
+  hex: "0123456789abcdef0123456789abcdef",
+  list_600: Array.from({ length: 600 }, (_row, index) => `host-${index}.example.test`),
+  text_5000: "x".repeat(5000),
+};
 
 export const FIXTURE_FINDINGS = [
   {
@@ -340,7 +355,8 @@ export class FixtureClient {
         rows = rows.filter((row) => ids.has(row.id));
       }
       if (typeof body.tag === "string" && body.tag.trim()) {
-        const hit = FIXTURE_TAGS.find((row) => row.name.toLowerCase() === body.tag.toLowerCase());
+        const tagQuery = body.tag.toLowerCase();
+        const hit = FIXTURE_TAGS.find((row) => row.name.toLowerCase() === tagQuery);
         const ids = new Set(hit?.asset_ids ?? []);
         rows = rows.filter((row) => ids.has(row.id));
       }
@@ -456,11 +472,11 @@ export class FixtureClient {
     }
     if (endpoint === "/scan/list") {
       const scans = [
-        { slug: "xss", name: "xss" },
-        { slug: "sql-injection", name: "sql injection" },
-        { slug: "dns-a-record", name: "dns" },
-        { slug: "ping", name: "ping" },
-        { slug: "ssl-certificate", name: "ssl certificate" },
+        { slug: "xss", name: "xss", scan_category_slug: "web-vulnerabilities", protocol_ids: [1, 2] },
+        { slug: "sql-injection", name: "sql injection", scan_category_slug: "web-vulnerabilities", protocol_ids: [1, 2, 3] },
+        { slug: "dns-a-record", name: "dns", scan_category_slug: "dns-controls", protocol_ids: [4] },
+        { slug: "ping", name: "ping", scan_category_slug: "network-vulnerabilities", protocol_ids: [5] },
+        { slug: "ssl-certificate", name: "ssl certificate", scan_category_slug: "ssl-controls", protocol_ids: [6, 7] },
       ];
       const query = typeof body.query === "string" ? body.query.trim().toLowerCase() : "";
       const filtered = !query

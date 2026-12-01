@@ -6,7 +6,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { startHttpServer } from "../src/http.js";
 import { getToolNames } from "../src/tools/registry.js";
-import { asClient, FixtureClient } from "./eval/fixture.js";
+import { asClient, FixtureClient } from "../src/fixture/index.js";
 
 function closeServer(server: Server): Promise<void> {
   return new Promise((resolve, reject) => {

@@ -1,7 +1,7 @@
 import { checkRequest } from "../../src/core/policy.js";
 import { getToolByName } from "../../src/tools/registry.js";
 import type { EvalOutcome, EvalSentence } from "./check.js";
-import { asClient, FixtureClient, FIXTURE_EVAL_ENV } from "./fixture.js";
+import { asClient, FixtureClient, FIXTURE_EVAL_ENV } from "../../src/fixture/index.js";
 import { classifyOutcome } from "./outcome.js";
 import { expandSentence } from "./placeholders.js";
 

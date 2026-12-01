@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toToolError } from "../src/tools/errors.js";
 import { TOOL_DEFINITIONS } from "../src/tools/registry.js";
-import { asClient, FixtureClient } from "./eval/fixture.js";
+import { asClient, FixtureClient } from "../src/fixture/index.js";
 
 describe("toToolError", () => {
   const cases: [string, string][] = [
