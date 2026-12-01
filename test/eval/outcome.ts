@@ -31,6 +31,7 @@ export function classifyOutcome(result: unknown, schemaRejected: boolean): EvalO
   if (body.ok === false) {
     if (body.code === "forbidden" || body.code === "not_verified") return "refused";
     if (body.code === "ambiguous") return "candidates";
+    if (body.code === "needs_approval") return "needs_approval";
     if (body.code === "handoff") return "handoff";
     return "error_code";
   }

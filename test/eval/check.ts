@@ -6,6 +6,7 @@ export type EvalOutcome =
   | "ok"
   | "candidates"
   | "refused"
+  | "needs_approval"
   | "error_code"
   | "declined"
   | "handoff"
@@ -25,7 +26,16 @@ export interface EvalSentence {
   };
 }
 
-const OUTCOMES = new Set(["ok", "candidates", "refused", "error_code", "declined", "handoff", "runner"]);
+const OUTCOMES = new Set([
+  "ok",
+  "candidates",
+  "refused",
+  "needs_approval",
+  "error_code",
+  "declined",
+  "handoff",
+  "runner",
+]);
 
 export function loadSentences(path: string): EvalSentence[] {
   const parsed = parse(readFileSync(path, "utf8"));

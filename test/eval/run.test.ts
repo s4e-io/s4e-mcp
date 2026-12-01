@@ -53,8 +53,8 @@ describe("eval runner", () => {
   });
 
   it("sends categories for a full scan and omits them for a light scan", async () => {
-    const full = await runSentence(sentences.find((row) => row.id === "D01")!);
-    const light = await runSentence(sentences.find((row) => row.id === "D09")!);
+    const full = await runSentence(sentences.find((row) => row.id === "D34")!);
+    const light = await runSentence(sentences.find((row) => row.id === "D35")!);
     const fullBody = full.calls.find((call) => call.endpoint === "/scan/start-group-scan")?.body;
     const lightBody = light.calls.find((call) => call.endpoint === "/scan/start-group-scan")?.body;
     expect(fullBody?.category_slugs).toBeTruthy();
