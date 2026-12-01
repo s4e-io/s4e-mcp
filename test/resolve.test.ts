@@ -59,6 +59,14 @@ describe("matchAssets", () => {
     }
   });
 
+  it("returns both candidates for the beta.example placeholder query", () => {
+    const result = matchAssets("beta.example", catalog);
+    expect(result.kind).toBe("similar");
+    if (result.kind === "similar") {
+      expect(result.candidates.map((item) => item.name).sort()).toEqual(["beta.example.test", "beta.other.test"]);
+    }
+  });
+
   it("does not treat a shared parent domain as a match", () => {
     const fleet: AssetRef[] = [
       asset(1, "vestel.example.test"),

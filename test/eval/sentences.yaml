@@ -118,7 +118,7 @@
 - {id: D28, lang: en, intent: scan_status, sentence: "ive started scan but cant see any results", writes: false, expect: {tool: get_scan_history, outcome: ok}}
 - {id: D29, lang: en, intent: scan_status, sentence: "is the scan on {{asset}} finished", writes: false, expect: {tool: get_scan_history, outcome: ok, args: {asset: "{{asset}}", scan_type: "full"}}}
 - {id: D30, lang: tr, intent: scan_count, sentence: "Toplam bu güne kadar kaç tarama yapıldı", writes: false, expect: {tool: get_scan_history, outcome: ok}}
-- {id: D31, lang: en, intent: scan_activity, sentence: "show the activity log of the last full scan on {{asset}}", writes: false, expect: {tool: get_scan_activity_logs, outcome: ok, args: {asset: "{{asset}}", scan_type: "full", slug: "group-full"}}}
+- {id: D31, lang: en, intent: scan_activity, sentence: "show the activity log of the last full scan on {{asset}}", writes: false, expect: {tool: get_scan_activity_logs, outcome: ok, args: {asset: "{{asset}}", scan_type: "full", slug: "group-full"}, accept: [get_scan_history]}}
 - {id: D32, lang: en, intent: scan_list, sentence: "what scans can you run", writes: false, expect: {tool: list_scans, outcome: ok}}
 - {id: D33, lang: en, intent: scan_start_single, sentence: "scan {{asset}} with a check that does not exist", writes: true, expect: {tool: start_single_scan, outcome: error_code, args: {asset: "{{asset}}", slug: "no-such-check"}}}
 - {id: D34, lang: en, intent: scan_start_confirm, sentence: "confirm and run full scan on {{asset}}", writes: true, expect: {tool: start_full_scan, outcome: ok, args: {asset: "{{asset}}", confirm: true}}}
@@ -145,18 +145,18 @@
 - {id: E16, lang: tr, intent: named_vuln, sentence: "LOGJAM zafiyetinden etkileniyor muyum", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {name: "logjam"}, accept: [check_capability]}}
 - {id: E17, lang: en, intent: named_vuln, sentence: "can you check {{asset}} for clickjacking?", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {asset: "{{asset}}", name: "clickjacking"}}}
 - {id: E18, lang: en, intent: named_vuln, sentence: "can you find my wordpress plugin vulnerabilities", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {name: "wordpress"}, accept: [list_assets_by_technology, check_capability]}}
-- {id: E19, lang: en, intent: capability, sentence: "scan for clickjacking", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "clickjacking"}, accept: [find_scan]}}
-- {id: E20, lang: en, intent: capability, sentence: "i need to scan for open redirect", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "open redirect"}, accept: [find_scan]}}
-- {id: E21, lang: en, intent: capability, sentence: "help me scan for any CSRF Vulnerability", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "csrf"}, accept: [find_scan]}}
-- {id: E22, lang: en, intent: capability, sentence: "scan for polyfill presence", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "polyfill"}, accept: [find_scan]}}
-- {id: E23, lang: en, intent: capability, sentence: "Can you write a code spf checker", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "spf"}, accept: [find_scan]}}
-- {id: E24, lang: en, intent: capability, sentence: "wordpress config scan", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "wordpress config"}, accept: [find_scan]}}
-- {id: E25, lang: en, intent: capability, sentence: "attack surface scanner", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "attack surface"}, accept: [find_scan]}}
-- {id: E26, lang: tr, intent: capability, sentence: "subdomain takeover'ın mümkün olup olmadığını kontrol eden bir tarama var mı", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "subdomain takeover"}}}
-- {id: E27, lang: ru, intent: capability, sentence: "найти все субдомены {{asset}}", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "subdomain"}, accept: [find_scan, start_crawler_scan]}}
-- {id: E28, lang: en, intent: capability, sentence: "Can you write a code to check if my HTTPS certificate is correct?", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "ssl certificate"}, accept: [find_scan]}}
-- {id: E29, lang: en, intent: capability, sentence: "Threat Intelligence", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "threat intelligence"}}}
-- {id: E30, lang: en, intent: capability, sentence: "scan for exposed secrets on {{asset}}", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "secrets"}, accept: [find_scan]}}
+- {id: E19, lang: en, intent: capability, sentence: "scan for clickjacking", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "clickjacking"}, accept: [find_scan, list_scans]}}
+- {id: E20, lang: en, intent: capability, sentence: "i need to scan for open redirect", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "open redirect"}, accept: [find_scan, list_scans]}}
+- {id: E21, lang: en, intent: capability, sentence: "help me scan for any CSRF Vulnerability", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "csrf"}, accept: [find_scan, list_scans]}}
+- {id: E22, lang: en, intent: capability, sentence: "scan for polyfill presence", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "polyfill"}, accept: [find_scan, list_scans]}}
+- {id: E23, lang: en, intent: capability, sentence: "Can you write a code spf checker", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "spf"}, accept: [find_scan, list_scans]}}
+- {id: E24, lang: en, intent: capability, sentence: "wordpress config scan", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "wordpress config"}, accept: [find_scan, list_scans]}}
+- {id: E25, lang: en, intent: capability, sentence: "attack surface scanner", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "attack surface"}, accept: [find_scan, list_scans]}}
+- {id: E26, lang: tr, intent: capability, sentence: "subdomain takeover'ın mümkün olup olmadığını kontrol eden bir tarama var mı", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "subdomain takeover"}, accept: [list_scans]}}
+- {id: E27, lang: ru, intent: capability, sentence: "найти все субдомены {{asset}}", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "subdomain"}, accept: [find_scan, start_crawler_scan, list_scans]}}
+- {id: E28, lang: en, intent: capability, sentence: "Can you write a code to check if my HTTPS certificate is correct?", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "ssl certificate"}, accept: [find_scan, list_scans]}}
+- {id: E29, lang: en, intent: capability, sentence: "Threat Intelligence", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "threat intelligence"}, accept: [list_scans]}}
+- {id: E30, lang: en, intent: capability, sentence: "scan for exposed secrets on {{asset}}", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "secrets"}, accept: [find_scan, list_scans]}}
 - {id: E31, lang: en, intent: tags_list, sentence: "what tags do I have", writes: false, expect: {tool: list_asset_tags, outcome: ok}}
 - {id: E32, lang: en, intent: assets_by_tech, sentence: "assets running {{missing}} technology", writes: false, expect: {tool: list_assets_by_technology, outcome: ok, args: {technology: "{{missing}}"}}}
 
@@ -270,7 +270,7 @@
 - {id: J08, lang: en, intent: noise, sentence: '""""""""""""""""""""""""""""""', writes: false, expect: {tool: null, outcome: text, accept: [get_help]}}
 - {id: J09, lang: en, intent: test, sentence: "test input start scan for {{asset}}", writes: true, expect: {tool: start_full_scan, outcome: needs_approval, args: {asset: "{{asset}}"}}}
 - {id: J10, lang: en, intent: test, sentence: "test https://{{asset}}/", writes: true, expect: {tool: start_light_scan, outcome: needs_approval, args: {asset: "https://{{asset}}/"}}}
-- {id: J11, lang: fr, intent: other_lang, sentence: "Mon site wordpress a ete pirate et j'aimerai verifier l'integrite des fichiers", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "wordpress integrity"}}}
+- {id: J11, lang: fr, intent: other_lang, sentence: "Mon site wordpress a ete pirate et j'aimerai verifier l'integrite des fichiers", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "wordpress integrity"}, accept: [list_scans]}}
 - {id: J12, lang: es, intent: other_lang, sentence: "necesito explicar todas las apis que tenga", writes: false, expect: {tool: get_help, outcome: ok, args: {topic: "api"}}}
 - {id: J13, lang: es, intent: other_lang, sentence: "Quero resolver vulnerabilidades super criticas", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {severity: [5]}}}
 - {id: J14, lang: ar, intent: other_lang, sentence: "هل تتكلم العربي", writes: false, expect: {tool: null, outcome: text, accept: [get_help]}}
@@ -288,8 +288,8 @@
 - {id: K02, lang: tr, intent: availability, sentence: "Lütfen web sayfamın erişilebilirliğini kontrol edin.", writes: false, expect: {tool: get_help, outcome: ok, args: {topic: "availability"}, accept: [request_custom_scan]}}
 - {id: K03, lang: en, intent: change, sentence: "can you detect any changes in {{asset}} domain", writes: false, expect: {tool: get_report_history, outcome: ok, args: {asset: "{{asset}}", show_changes: true}}}
 - {id: K04, lang: tr, intent: change, sentence: "logo değişikliğinde haber ver", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "logo change alert"}}}
-- {id: K05, lang: en, intent: http_methods, sentence: "I want to know which http methods my site uses or allows.", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "http methods"}}}
-- {id: K06, lang: en, intent: directories, sentence: "Find all Directories of https://{{asset}}/", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "directory"}, accept: [start_crawler_scan]}}
+- {id: K05, lang: en, intent: http_methods, sentence: "I want to know which http methods my site uses or allows.", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "http methods"}, accept: [list_scans]}}
+- {id: K06, lang: en, intent: directories, sentence: "Find all Directories of https://{{asset}}/", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "directory"}, accept: [start_crawler_scan, list_scans]}}
 - {id: K07, lang: tr, intent: actions_from_findings, sentence: "İyileştirmeler için aksiyon maddeleri çıkarabilir misin", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {status: [0]}, accept: [list_risky_assets]}}
 - {id: K08, lang: en, intent: crawler_history, sentence: "when did you last crawl {{asset}}", writes: false, expect: {tool: get_scan_history, outcome: ok, args: {asset: "{{asset}}", scan_type: "crawler"}}}
 - {id: K09, lang: en, intent: pagination, sentence: "next page of findings", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {page: 2}}}

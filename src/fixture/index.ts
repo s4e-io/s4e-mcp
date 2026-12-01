@@ -19,7 +19,7 @@ function typoOf(asset: string): string {
 export const FIXTURE_EVAL_ENV = {
   asset: ASSETS[0].asset,
   asset_id: String(ASSETS[0].id),
-  ambiguous: "beta",
+  ambiguous: "beta.example",
   asset_ip: ASSETS[4].asset,
   tag: "prod",
   tag_other: "test",
