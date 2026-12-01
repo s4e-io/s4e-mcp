@@ -8,8 +8,8 @@ describe("eval sentences", () => {
   const sentences = loadSentences(sentencesPath);
   const tools = knownToolNames();
 
-  it("has 286 sentences and every sentence is well formed", () => {
-    expect(sentences).toHaveLength(286);
+  it("has 359 sentences and every sentence is well formed", () => {
+    expect(sentences).toHaveLength(359);
     expect(assertSentenceCatalog(sentences, tools)).toEqual([]);
   });
 
@@ -46,5 +46,35 @@ describe("eval sentences", () => {
       tools
     );
     expect(errors).toContain("Z10 unknown accept tool: no_such_tool");
+  });
+
+  it("requires twin_of to reference an existing row and match tool/outcome", () => {
+    const errors = assertSentenceCatalog(
+      [
+        {
+          id: "Z20",
+          sentence: "orijinal",
+          writes: false,
+          expect: { tool: "find_assets", outcome: "ok" },
+        },
+        {
+          id: "Z20E",
+          twin_of: "Z20",
+          sentence: "twin wrong",
+          writes: false,
+          expect: { tool: "get_help", outcome: "ok" },
+        },
+        {
+          id: "Z21E",
+          twin_of: "Z21",
+          sentence: "missing base",
+          writes: false,
+          expect: { tool: "find_assets", outcome: "ok" },
+        },
+      ],
+      tools
+    );
+    expect(errors).toContain("Z20E twin_of Z20 must match expect.tool");
+    expect(errors).toContain("Z21E twin_of target does not exist: Z21");
   });
 });

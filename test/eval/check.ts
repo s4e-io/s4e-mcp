@@ -15,6 +15,7 @@ export type EvalOutcome =
 
 export interface EvalSentence {
   id: string;
+  twin_of?: string;
   lang?: string;
   intent?: string;
   sentence: string;
@@ -51,9 +52,11 @@ export function loadSentences(path: string): EvalSentence[] {
 export function assertSentenceCatalog(sentences: EvalSentence[], knownTools: string[]): string[] {
   const errors: string[] = [];
   const ids = new Set<string>();
+  const byId = new Map<string, EvalSentence>();
   for (const row of sentences) {
     if (!row.id || ids.has(row.id)) errors.push(`bad id: ${row.id}`);
     ids.add(row.id);
+    byId.set(row.id, row);
     if (!row.sentence?.trim()) errors.push(`${row.id} has no sentence`);
     if (typeof row.writes !== "boolean") errors.push(`${row.id} writes must be boolean`);
     if (!OUTCOMES.has(row.expect?.outcome)) errors.push(`${row.id} bad outcome`);
@@ -79,6 +82,22 @@ export function assertSentenceCatalog(sentences: EvalSentence[], knownTools: str
       }
     }
   }
+
+  for (const row of sentences) {
+    if (!row.twin_of) continue;
+    const base = byId.get(row.twin_of);
+    if (!base) {
+      errors.push(`${row.id} twin_of target does not exist: ${row.twin_of}`);
+      continue;
+    }
+    if (row.expect.tool !== base.expect.tool) {
+      errors.push(`${row.id} twin_of ${row.twin_of} must match expect.tool`);
+    }
+    if (row.expect.outcome !== base.expect.outcome) {
+      errors.push(`${row.id} twin_of ${row.twin_of} must match expect.outcome`);
+    }
+  }
+
   return errors;
 }
 
