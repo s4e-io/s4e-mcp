@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { startHttpServer } from "../src/http.js";
-import { TRIMMED_OUTPUT_NOTE, MAX_TOOL_RESULT_BYTES } from "../src/core/tool-output.js";
+import { TRIMMED_OUTPUT_NOTE, MAX_TOOL_RESULT_BYTES, boundToolResult } from "../src/core/tool-output.js";
 
 function closeServer(server: Server): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -30,13 +30,18 @@ class LargeAssetClient {
       return { success: true, data: { asset: rows, count: rows.length } as T };
     }
     if (endpoint === "/report/list") {
-      const rows = Array.from({ length: 40 }, (_row, index) => ({
+      const rows = Array.from({ length: 20 }, (_row, index) => ({
         id: index + 1,
         slug: `finding-${index + 1}`,
-        name: `SQL injection ${index + 1} ${"x".repeat(280)}`,
+        name: `SQL injection ${index + 1} ${"x".repeat(600)}`,
         severity: 5,
         report_status: 0,
         asset: "asset-1.example.test",
+        detail: {
+          raw: "r".repeat(420),
+          info: "i".repeat(220),
+          evidence: Array.from({ length: 16 }, (_entry, pos) => `e-${index}-${pos}-${"v".repeat(35)}`),
+        },
       }));
       return { success: true, data: { report: rows, total_count: rows.length } as T };
     }
@@ -73,7 +78,7 @@ describe("tool output bounds", () => {
     if (server) await closeServer(server);
   });
 
-  it("trims oversized tool payloads to 8KB and keeps top-level data arrays", async () => {
+  it("trims oversized tool payloads to 32KB and keeps top-level data arrays", async () => {
     const transport = new StreamableHTTPClientTransport(new URL(baseUrl), {
       requestInit: { headers: { "S4E-API-Token": "bound-test-token" } },
     });
@@ -97,7 +102,7 @@ describe("tool output bounds", () => {
     expect(body.total).toBe(240);
   });
 
-  it("trims a 40-row get_vulnerabilities payload to 10 rows", async () => {
+  it("keeps success contract and trims a 20-row ~1.2KB findings payload to 10 reduced rows", async () => {
     const transport = new StreamableHTTPClientTransport(new URL(baseUrl), {
       requestInit: { headers: { "S4E-API-Token": "bound-test-token" } },
     });
@@ -116,8 +121,72 @@ describe("tool output bounds", () => {
     };
     expect(body.truncated).toBe(true);
     expect(body.formatted?.endsWith(TRIMMED_OUTPUT_NOTE)).toBe(true);
+    expect(body.formatted?.startsWith("Showing 1-20 of 20.")).toBe(true);
+    expect(body.success).toBe(true);
     expect(Array.isArray(body.data)).toBe(true);
     expect(body.data?.length).toBe(10);
-    expect(body.total).toBe(40);
+    expect(body.total).toBe(20);
+    for (const row of body.data ?? []) {
+      if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+      for (const value of Object.values(row)) {
+        const scalar =
+          typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+        expect(scalar).toBe(true);
+        if (typeof value === "string") expect(value.length).toBeLessThanOrEqual(200);
+      }
+    }
+  });
+
+  it("keeps contract fields and 3 reduced rows for a ~300KB payload", () => {
+    const makeWideRow = (index: number): Record<string, unknown> => {
+      const row: Record<string, unknown> = {
+        id: index + 1,
+        active: true,
+      };
+      for (let i = 0; i < 45; i += 1) {
+        row[`field_${i}`] = `row-${index}-` + "w".repeat(500);
+      }
+      row.nested = { ignore: "n".repeat(1000) };
+      row.tags = Array.from({ length: 30 }, (_x, pos) => `tag-${pos}-${"t".repeat(120)}`);
+      return row;
+    };
+
+    const payload = {
+      success: true,
+      message: "20 vulnerability(ies) found",
+      formatted: "Showing 1-20 of 20. Pass page=2 for more.\nlarge body",
+      data: Array.from({ length: 20 }, (_row, index) => makeWideRow(index)),
+      total: 20,
+      page: 1,
+      per_page: 20,
+    };
+
+    const rawSize = Buffer.byteLength(JSON.stringify(payload), "utf8");
+    expect(rawSize).toBeGreaterThan(300 * 1024);
+
+    const bounded = boundToolResult(payload);
+    const text = bounded.toolResult.content[0]?.text ?? "{}";
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(MAX_TOOL_RESULT_BYTES);
+    const body = JSON.parse(text) as {
+      success?: boolean;
+      truncated?: boolean;
+      message?: string;
+      formatted?: string;
+      data?: unknown[];
+      total?: number;
+      page?: number;
+      per_page?: number;
+    };
+
+    expect(body.success).toBe(true);
+    expect(body.truncated).toBe(true);
+    expect(body.message).toBe("20 vulnerability(ies) found");
+    expect(body.total).toBe(20);
+    expect(body.page).toBe(1);
+    expect(body.per_page).toBe(20);
+    expect(body.formatted?.startsWith("Showing 1-20 of 20. Pass page=2 for more.")).toBe(true);
+    expect(body.formatted?.endsWith(TRIMMED_OUTPUT_NOTE)).toBe(true);
+    expect(Array.isArray(body.data)).toBe(true);
+    expect(body.data?.length).toBe(3);
   });
 });
