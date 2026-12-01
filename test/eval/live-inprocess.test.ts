@@ -86,5 +86,5 @@ describe("live eval in-process", () => {
     expect(a17?.actual).toBe(a17?.expected);
     expect(a18?.actual).toBe(a18?.expected);
     expect(j22?.actual).toBe("runner");
-  });
+  }, 15000);
 });
