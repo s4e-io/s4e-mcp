@@ -19,7 +19,10 @@ function parseResultBody(result: unknown): Record<string, unknown> {
         const parsed = JSON.parse(text) as unknown;
         if (isRecord(parsed)) return parsed;
       } catch {
-        return { ok: false, code: "upstream", message: text };
+        if (result.isError === true) {
+          return { ok: false, code: "upstream", message: text };
+        }
+        return { ok: true, text };
       }
     }
   }
