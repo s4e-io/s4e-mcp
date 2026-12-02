@@ -87,6 +87,31 @@ describe("schedules", () => {
     );
     expect(written.success).toBe(true);
   });
+
+  it("pages past the first 100 schedules and group scans when resolving by id or slug", async () => {
+    const update = getToolByName("update_schedule")!;
+    const updateFixture = new FixtureClient();
+    const updatePreview = unwrapToolResult(
+      await update.handler(
+        asClient(updateFixture),
+        update.schema.parse({ id: 1105, cron: "0 9-17 * * *" })
+      )
+    );
+    expect(updatePreview).toMatchObject({ ok: false, code: "needs_approval" });
+    expect(
+      updateFixture.calls.filter((call) => call.endpoint === "/scan/schedule/list").length
+    ).toBeGreaterThan(1);
+
+    const cancel = getToolByName("cancel_scan")!;
+    const cancelFixture = new FixtureClient();
+    const cancelPreview = unwrapToolResult(
+      await cancel.handler(asClient(cancelFixture), cancel.schema.parse({ slug: "group-deep" }))
+    );
+    expect(cancelPreview).toMatchObject({ ok: false, code: "needs_approval" });
+    expect(
+      cancelFixture.calls.filter((call) => call.endpoint === "/scan/history-group-scan").length
+    ).toBeGreaterThan(1);
+  });
 });
 
 describe("cancel_scan", () => {

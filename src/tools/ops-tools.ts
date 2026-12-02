@@ -213,6 +213,54 @@ function compactSchedule(row: ScheduleRow) {
   };
 }
 
+async function findScheduleById(
+  client: S4EClient,
+  id: number
+): Promise<{ ok: true; row: ScheduleRow } | { ok: false; body: unknown }> {
+  const perPage = 100;
+  let page = 1;
+  let total = Infinity;
+  while ((page - 1) * perPage < total && page <= 20) {
+    const listed = await listSchedules(client, { page, per_page: perPage });
+    const restricted = restrictedEmpty(listed);
+    if (restricted) return { ok: false, body: restricted };
+    if (!listed.success || !listed.data) return { ok: false, body: toToolError(listed) };
+    const rows = listed.data.scheduled_scans || [];
+    total = listed.data.count ?? rows.length;
+    const hit = rows.find((row) => row.id === id);
+    if (hit) return { ok: true, row: hit };
+    if (rows.length === 0) break;
+    page += 1;
+  }
+  return {
+    ok: false,
+    body: { ok: false, code: "not_found", message: `Schedule ${id} was not found.` },
+  };
+}
+
+async function findGroupScanBySlug(
+  client: S4EClient,
+  slug: string
+): Promise<
+  | { ok: true; row: { slug?: string; asset?: string } }
+  | { ok: false; body: unknown; checkedSingle?: boolean }
+> {
+  const perPage = 100;
+  let page = 1;
+  let total = Infinity;
+  while ((page - 1) * perPage < total && page <= 20) {
+    const group = await getScanHistoryGroup(client, { page, per_page: perPage });
+    if (!group.success || !group.data) return { ok: false, body: toToolError(group) };
+    const rows = group.data.data || [];
+    total = group.data.total_count ?? rows.length;
+    const hit = rows.find((row) => String(row.slug) === slug);
+    if (hit) return { ok: true, row: hit };
+    if (rows.length === 0) break;
+    page += 1;
+  }
+  return { ok: false, body: { ok: false, code: "not_found", message: `No group scan matches "${slug}".` } };
+}
+
 export const OPS_TOOL_DEFINITIONS: ToolDefinition[] = [
   {
     name: "list_schedules",
@@ -443,12 +491,9 @@ Example: "change schedule 12 to skip 8am-8pm"`,
           message: "Re-enabling is not supported; add a new schedule or update cron_expression / until_date.",
         };
       }
-      const listed = await listSchedules(client, { page: 1, per_page: 100 });
-      if (!listed.success || !listed.data) return toToolError(listed);
-      const existing = (listed.data.scheduled_scans || []).find((row) => row.id === id);
-      if (!existing) {
-        return { ok: false, code: "not_found", message: `Schedule ${id} was not found.` };
-      }
+      const found = await findScheduleById(client, id);
+      if (!found.ok) return found.body;
+      const existing = found.row;
       const cron = cronFromParams(params) || existing.cron_expression;
       const minute = cron.trim().split(/\s+/)[0];
       if (minute !== "0" && minute !== "00") {
@@ -545,41 +590,55 @@ Example: "disable skip schedule 12"`,
             ? params.id
             : undefined;
       if (scheduleId === undefined) {
-        const listed = await listSchedules(client, { page: 1, per_page: 100 });
-        const listedRestricted = restrictedEmpty(listed);
-        if (listedRestricted) return listedRestricted;
-        if (!listed.success || !listed.data) return toToolError(listed);
-        let rows = listed.data.scheduled_scans || [];
+        const perPage = 100;
+        let page = 1;
+        let total = Infinity;
+        const matches: ScheduleRow[] = [];
+        let assetIdFilter: number | undefined;
+        let tagIds: Set<number> | undefined;
         if (typeof params.asset === "string" && params.asset.trim()) {
           const resolved = await requireExactAsset(client, params.asset);
           if (!resolved.ok) return resolved.body;
-          rows = rows.filter(
-            (row) =>
-              row.if_all_asset ||
-              (row.assets || []).some((asset) => asset.id === resolved.asset.id)
-          );
+          assetIdFilter = resolved.asset.id;
         } else if (typeof params.tag === "string" && params.tag.trim()) {
-          const tagged = await listAssets(client, { tag: params.tag.trim(), page: 1, per_page: 100 });
-          const taggedRestricted = restrictedEmpty(tagged);
-          if (taggedRestricted) return taggedRestricted;
-          if (!tagged.success || !tagged.data) return toToolError(tagged);
-          const ids = new Set((tagged.data.asset || []).map((row) => row.id));
-          rows = rows.filter(
-            (row) => row.if_all_asset || (row.assets || []).some((asset) => ids.has(asset.id))
-          );
+          const tagged = await listAssetsByTagPaged(client, params.tag.trim());
+          if (!tagged.ok) return tagged.body;
+          tagIds = new Set(tagged.rows.map((row) => row.id));
         }
-        if (rows.length === 0) {
+        while ((page - 1) * perPage < total && page <= 20 && matches.length < 11) {
+          const listed = await listSchedules(client, { page, per_page: perPage });
+          const listedRestricted = restrictedEmpty(listed);
+          if (listedRestricted) return listedRestricted;
+          if (!listed.success || !listed.data) return toToolError(listed);
+          const rows = listed.data.scheduled_scans || [];
+          total = listed.data.count ?? rows.length;
+          for (const row of rows) {
+            const ok =
+              assetIdFilter === undefined && tagIds === undefined
+                ? true
+                : row.if_all_asset ||
+                  (row.assets || []).some((asset) =>
+                    assetIdFilter !== undefined
+                      ? asset.id === assetIdFilter
+                      : tagIds!.has(asset.id)
+                  );
+            if (ok) matches.push(row);
+          }
+          if (rows.length === 0) break;
+          page += 1;
+        }
+        if (matches.length === 0) {
           return { ok: false, code: "not_found", message: "No matching schedule to disable." };
         }
-        if (rows.length > 1) {
+        if (matches.length > 1) {
           return {
             ok: false,
             code: "ambiguous",
             message: "More than one schedule matches. Pass schedule_id.",
-            candidates: rows.slice(0, 10).map((row) => ({ id: row.id, cron: row.cron_expression })),
+            candidates: matches.slice(0, 10).map((row) => ({ id: row.id, cron: row.cron_expression })),
           };
         }
-        scheduleId = rows[0]!.id;
+        scheduleId = matches[0]!.id;
       }
       if (!isConfirmed(params)) {
         return needsApproval(
@@ -615,10 +674,8 @@ Example: "cancel the running full scan group-full"`,
       const slug = String(params.slug ?? params.scan_id ?? "").trim();
       if (!slug) return { ok: false, code: "invalid_input", message: "slug is required." };
 
-      const group = await getScanHistoryGroup(client, { page: 1, per_page: 100 });
-      if (!group.success || !group.data) return toToolError(group);
-      const groupRows = group.data.data || [];
-      const hit = groupRows.find((row) => String(row.slug) === slug);
+      const found = await findGroupScanBySlug(client, slug);
+      let hit = found.ok ? found.row : undefined;
       if (!hit) {
         const single = await getScanHistorySingle(client, { page: 1, per_page: 100 });
         const singleRows = single.success && single.data ? single.data.data || [] : [];
@@ -629,7 +686,9 @@ Example: "cancel the running full scan group-full"`,
             message: "Only group scans (full, light, crawler) can be cancelled.",
           };
         }
-        return { ok: false, code: "not_found", message: `No group scan matches "${slug}".` };
+        return found.ok
+          ? { ok: false, code: "not_found", message: `No group scan matches "${slug}".` }
+          : found.body;
       }
       if (!isConfirmed(params)) {
         return needsApproval(

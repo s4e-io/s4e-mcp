@@ -702,6 +702,25 @@ export class FixtureClient {
         },
         { slug: "group-light", asset_id: 1001, asset: ASSETS[0].asset, scan_type: 2, scan_status: 1, finished_at: 2, queued_at: 2 },
         { slug: "group-full-2", asset_id: 11, asset: ASSETS[1].asset, scan_type: 1, scan_status: 1, finished_at: 3, queued_at: 3 },
+        ...Array.from({ length: 102 }, (_row, index) => ({
+          slug: `group-pad-${index + 1}`,
+          asset_id: 1001,
+          asset: ASSETS[0].asset,
+          scan_type: 1,
+          scan_status: 1,
+          finished_at: 10 + index,
+          queued_at: 10 + index,
+        })),
+        {
+          slug: "group-deep",
+          asset_id: 1001,
+          asset: ASSETS[0].asset,
+          scan_type: 1,
+          scan_status: 0,
+          finished_at: null,
+          queued_at: 200,
+          status: "running",
+        },
       ];
       const assetIds = Array.isArray(body.asset_ids) ? new Set(body.asset_ids as number[]) : null;
       const typeFilter = Array.isArray(body.scan_type) ? new Set(body.scan_type as number[]) : null;
@@ -710,7 +729,15 @@ export class FixtureClient {
           (!assetIds || assetIds.has(row.asset_id)) &&
           (!typeFilter || typeFilter.has(row.scan_type))
       );
-      return { data: filtered, total_count: filtered.length, page: body.page ?? 1, per_page: body.per_page ?? 10 };
+      const page = typeof body.page === "number" ? body.page : 1;
+      const perPage = typeof body.per_page === "number" ? body.per_page : filtered.length;
+      const start = (page - 1) * perPage;
+      return {
+        data: filtered.slice(start, start + perPage),
+        total_count: filtered.length,
+        page,
+        per_page: perPage,
+      };
     }
     if (endpoint === "/scan/history-single-scan") {
       return {
@@ -1132,6 +1159,16 @@ export class FixtureClient {
           assets: [{ id: ASSETS[0].id, asset: ASSETS[0].asset }],
           added_at: Date.parse("2026-01-01T00:00:00Z"),
         },
+        ...Array.from({ length: 104 }, (_row, index) => ({
+          id: 1002 + index,
+          cron_expression: "0 8-20 * * *",
+          readable_cron_expression: "Skip window: hours 8-20",
+          if_all_asset: false,
+          until_date: Date.parse("2027-01-01T00:00:00Z"),
+          enabled: true,
+          assets: [{ id: ASSETS[1].id, asset: ASSETS[1].asset }],
+          added_at: Date.parse("2026-01-01T00:00:00Z") + index,
+        })),
       ];
       if (Array.isArray(body.asset_ids) && body.asset_ids.length > 0) {
         const ids = new Set(body.asset_ids as number[]);
@@ -1139,7 +1176,10 @@ export class FixtureClient {
           (row) => row.if_all_asset || (row.assets || []).some((asset) => ids.has(asset.id))
         );
       }
-      return { scheduled_scans: rows, count: rows.length };
+      const page = typeof body.page === "number" ? body.page : 1;
+      const perPage = typeof body.per_page === "number" ? body.per_page : rows.length;
+      const start = (page - 1) * perPage;
+      return { scheduled_scans: rows.slice(start, start + perPage), count: rows.length };
     }
     if (endpoint === "/scan/schedule/add" || endpoint === "/scan/schedule/update") {
       if (this.profile === "restricted") {
