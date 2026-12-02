@@ -64,6 +64,7 @@ import {
   formatCrawlerSettings,
   // Report tools
   getVulnerabilities,
+  getFindingOutput,
   getSeveritySummary,
   exportReportBinary,
   getReportHistory,
@@ -125,6 +126,7 @@ import {
 import { groupFindingRows } from "./findings-group.js";
 import type { AssetRiskDetail } from "./index.js";
 import { OPS_TOOL_DEFINITIONS } from "./ops-tools.js";
+import { TASK31_TOOL_DEFINITIONS } from "./task31-tools.js";
 
 // Tool definition type
 export interface ToolDefinition {
@@ -2061,12 +2063,14 @@ Example: "set the crawler header X-Test on example.com"`,
   // ==================== REPORT TOOLS ====================
   {
     name: "get_vulnerabilities",
-    description: `Use when: findings on one asset; severity 1-5; status 0-8 (open,fixed,accepted,reopened...).
-Do not use when: the asset is ambiguous or only counts are wanted.
+    description: `Use when: findings list, or one finding's full output via finding/finding_id.
+Do not use when: the asset is ambiguous or only severity counts are wanted.
 Example: "any critical findings on example.com?"`,
     schema: z.object({
       asset: z.string().max(2048).optional().describe("Domain, IP, or asset id"),
       name: z.string().max(2048).optional().describe("Substring of the finding name"),
+      finding: z.string().min(1).max(256).optional().describe("Scan output slug for full detail"),
+      finding_id: z.string().min(1).max(256).optional().describe("Alias for finding"),
       severity: z.array(z.number().int()).max(512).optional(),
       status: z
         .array(z.number().int().min(0).max(8))
@@ -2077,6 +2081,27 @@ Example: "any critical findings on example.com?"`,
       per_page: z.number().int().min(1).max(100).optional().default(20),
     }),
     handler: async (client, params) => {
+      const findingId =
+        (typeof params.finding_id === "string" && params.finding_id.trim()) ||
+        (typeof params.finding === "string" && params.finding.trim()) ||
+        "";
+      if (findingId) {
+        const detail = await getFindingOutput(client, { scan_output_slug: findingId });
+        if (!detail.success || !detail.data) {
+          if (detail.message && /not found/i.test(detail.message)) {
+            return { ok: false, code: "not_found", message: `No finding matches "${findingId}".` };
+          }
+          return toToolError(detail);
+        }
+        const row = detail.data;
+        return createToolResult({
+          success: true,
+          message: `Finding detail for ${findingId}`,
+          formatted: `${row.name ?? findingId} on ${row.asset ?? "?"} (severity ${row.severity ?? "?"})`,
+          data: row,
+        });
+      }
+
       const severity = params.severity as Severity[] | undefined;
       if (severity && severity.some((value) => value < 1 || value > 5)) {
         return {
@@ -4106,6 +4131,7 @@ Example: "which ports changed in the last week?"`,
     },
   },
   ...(OPS_TOOL_DEFINITIONS as ToolDefinition[]),
+  ...(TASK31_TOOL_DEFINITIONS as ToolDefinition[]),
 ];
 
 // Find tool by name

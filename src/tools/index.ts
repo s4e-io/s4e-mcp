@@ -118,6 +118,10 @@ export {
   getCrawlerSettings,
   addExcludedUrls,
   addIncludedUrls,
+  removeExcludedUrls,
+  removeIncludedUrls,
+  updateEnrichmentSetting,
+  getAuthSession,
   updateCrawlerHeader,
   listCrawledUrls,
   getExtensionSurfaceStats,
@@ -154,6 +158,7 @@ export type {
 // Report tools
 export {
   getVulnerabilities,
+  getFindingOutput,
   getSeveritySummary,
   exportReport,
   exportReportBinary,
@@ -306,6 +311,7 @@ export {
   getTechnologies,
   getTechnologyAssets,
   getTechnologyCves,
+  getTechnologyTags,
 } from "./technology/index.js";
 export type {
   TechnologyListParams,

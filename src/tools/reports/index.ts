@@ -58,6 +58,17 @@ export async function getVulnerabilities(
   });
 }
 
+/** Full finding detail for one scan output slug. */
+export async function getFindingOutput(
+  client: S4EClient,
+  params: { scan_output_slug: string; lang?: "en" | "tr" }
+): Promise<S4EApiResponse<Record<string, unknown>>> {
+  return client.request<Record<string, unknown>>("/report/single-scan-result", {
+    scan_output_slug: params.scan_output_slug,
+    ...(params.lang ? { lang: params.lang } : {}),
+  });
+}
+
 /**
  * Get severity summary
  */

@@ -32,6 +32,11 @@ export const WRITE_TOOL_NAMES = [
   "send_finding_email",
   "create_shareable_link",
   "send_integration_message",
+  "update_enrichment_setting",
+  "remove_included_urls",
+  "remove_excluded_urls",
+  "start_verification",
+  "set_branding",
 ] as const;
 
 export type WriteToolName = (typeof WRITE_TOOL_NAMES)[number];

@@ -36,4 +36,5 @@ export type {
   EmergencyStopValue,
   EmergencyStopAsset,
 } from "./ops.js";
+export { startVerification, getScanCategoriesWithCount } from "./verify.js";
 export { SCAN_TOPICS } from "./topics.js";

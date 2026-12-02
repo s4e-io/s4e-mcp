@@ -200,6 +200,56 @@ export async function getMonthlyUniqueRequest(
   });
 }
 
+export async function removeExcludedUrls(
+  client: S4EClient,
+  params: AddExcludedUrlsParams
+): Promise<S4EApiResponse<CrawlerUrlResponse>> {
+  return client.request<CrawlerUrlResponse>("/crawler/remove-excluded-urls", {
+    asset_id: params.asset_id,
+    urls: params.urls,
+  });
+}
+
+export async function removeIncludedUrls(
+  client: S4EClient,
+  params: AddIncludedUrlsParams
+): Promise<S4EApiResponse<CrawlerUrlResponse>> {
+  return client.request<CrawlerUrlResponse>("/crawler/remove-included-urls", {
+    asset_id: params.asset_id,
+    urls: params.urls,
+  });
+}
+
+export async function updateEnrichmentSetting(
+  client: S4EClient,
+  params: { asset_id: number; if_enrichment: boolean }
+): Promise<S4EApiResponse<unknown>> {
+  return client.request("/crawler/update-enrichment-setting", {
+    asset_id: params.asset_id,
+    if_enrichment: params.if_enrichment,
+  });
+}
+
+export interface AuthSessionMeta {
+  asset_id?: number;
+  mode?: string | null;
+  source?: string | null;
+  status?: string | null;
+  expires_at?: number | null;
+  last_verified_at?: number | null;
+  updated_at?: number | null;
+}
+
+export async function getAuthSession(
+  client: S4EClient,
+  params: { asset_id?: number; asset?: string }
+): Promise<S4EApiResponse<{ data: AuthSessionMeta | null }>> {
+  return client.request("/crawler/auth-session/get", {
+    ...(params.asset_id !== undefined ? { asset_id: params.asset_id } : {}),
+    ...(params.asset ? { asset: params.asset } : {}),
+  });
+}
+
 /**
  * Format crawler settings
  */

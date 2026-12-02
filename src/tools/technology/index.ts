@@ -26,3 +26,10 @@ export async function getTechnologyCves(
 ): Promise<S4EApiResponse<CveListResponse>> {
   return client.request<CveListResponse>("/technology/get-cves", { ...params });
 }
+
+export async function getTechnologyTags(
+  client: S4EClient,
+  params: Record<string, unknown> = {}
+): Promise<S4EApiResponse<{ data?: unknown[]; count?: number } | unknown[]>> {
+  return client.request("/technology/get-tags", { ...params });
+}
