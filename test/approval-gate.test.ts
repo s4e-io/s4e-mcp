@@ -45,6 +45,11 @@ const WRITE_ENDPOINTS = new Set([
   "/mail-queue/add",
   "/mail-queue/shareable-email/add",
   "/integrate/send",
+  "/crawler/update-enrichment-setting",
+  "/crawler/remove-included-urls",
+  "/crawler/remove-excluded-urls",
+  "/scan/start-verify",
+  "/user/branding/set",
 ]);
 
 function writeArgsByTool(): Record<string, Record<string, unknown>> {
@@ -80,6 +85,11 @@ function writeArgsByTool(): Record<string, Record<string, unknown>> {
     send_finding_email: { finding_id: "sqli-1", to: ["user@example.test"] },
     create_shareable_link: { finding_id: "sqli-1" },
     send_integration_message: { integration: "slack", message: "S4E test message" },
+    update_enrichment_setting: { asset, enabled: false },
+    remove_included_urls: { asset, urls: ["/admin"] },
+    remove_excluded_urls: { asset, urls: ["/logout"] },
+    start_verification: { asset },
+    set_branding: { company_name: "Acme" },
   };
 }
 

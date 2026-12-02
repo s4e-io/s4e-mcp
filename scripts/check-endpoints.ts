@@ -84,6 +84,21 @@ const MINIMAL_ARGS: Record<string, Record<string, unknown>> = {
   send_finding_email: { finding_id: "sqli-1", to: ["user@example.test"] },
   create_shareable_link: { finding_id: "sqli-1" },
   send_integration_message: { integration: "slack", message: "S4E test message" },
+  get_insights_summary: { period: 30 },
+  get_category_trends: { period: 30 },
+  get_risk_changes: { period: 30 },
+  list_ssl_expiry: { within_days: 7 },
+  get_inventory_counts: {},
+  list_notifications: { per_page: 5 },
+  update_enrichment_setting: { asset: FIXTURE_EVAL_ENV.asset, enabled: false },
+  remove_included_urls: { asset: FIXTURE_EVAL_ENV.asset, urls: ["/admin"] },
+  remove_excluded_urls: { asset: FIXTURE_EVAL_ENV.asset, urls: ["/logout"] },
+  get_auth_session: { asset: FIXTURE_EVAL_ENV.asset },
+  get_scan_categories_with_count: {},
+  start_verification: { asset: FIXTURE_EVAL_ENV.asset },
+  get_branding: {},
+  set_branding: { company_name: "Acme" },
+  list_technology_tags: {},
 };
 
 const PRIORITY_ENDPOINTS = [
@@ -109,6 +124,22 @@ const PRIORITY_ENDPOINTS = [
   "/mail-queue/add",
   "/mail-queue/shareable-email/add",
   "/integrate/send",
+  "/insights/summary",
+  "/insights/category-trends",
+  "/insights/risk-changes",
+  "/insights/ssl-expiry",
+  "/insights/inventory-counts",
+  "/notification/list",
+  "/crawler/update-enrichment-setting",
+  "/crawler/remove-included-urls",
+  "/crawler/remove-excluded-urls",
+  "/crawler/auth-session/get",
+  "/scan/scan-categories-with-count",
+  "/scan/start-verify",
+  "/user/branding/get",
+  "/user/branding/set",
+  "/technology/get-tags",
+  "/report/single-scan-result",
 ];
 
 async function collectFixtureEndpoints(): Promise<Map<string, Set<string>>> {
@@ -132,6 +163,12 @@ async function collectFixtureEndpoints(): Promise<Map<string, Set<string>>> {
         const active = tool.schema.safeParse({ active_only: true });
         if (active.success) {
           await tool.handler(asClient(fixture), active.data as Record<string, unknown>);
+        }
+      }
+      if (name === "get_vulnerabilities") {
+        const detail = tool.schema.safeParse({ finding: "sqli-1" });
+        if (detail.success) {
+          await tool.handler(asClient(fixture), detail.data as Record<string, unknown>);
         }
       }
     } catch {

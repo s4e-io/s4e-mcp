@@ -61,7 +61,7 @@ S4E MCP Server starting...
   Mode:    api
   API URL: https://api.s4e.io/api
   Listen:  http://0.0.0.0:8000
-Registered 82 tools
+Registered 97 tools
 MCP endpoint: http://0.0.0.0:8000/mcp
 ```
 
@@ -71,7 +71,7 @@ Quick health check:
 
 ```bash
 curl http://localhost:8787/health
-# → {"status":"ok","env":"local","mode":"api","apiUrl":"...","tools":82}
+# → {"status":"ok","env":"local","mode":"api","apiUrl":"...","tools":97}
 ```
 
 ### Platform Notes
@@ -241,7 +241,7 @@ After adding the client, try simple prompts:
 - "Show my asset list"
 - "Start a full scan for example.com"
 
-If the first request doesn't return `/health` 200 + `tools: 82`, see **Troubleshooting** below.
+If the first request doesn't return `/health` 200 + `tools: 97`, see **Troubleshooting** below.
 
 ---
 
@@ -326,7 +326,7 @@ src/
 │   └── index.ts
 │
 ├── tools/                 # Domain modules
-│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (82 tools)
+│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (97 tools)
 │   ├── user/              # Token verify, user info
 │   ├── scans/             # Full / light / crawler scan
 │   ├── assets/            # Domain, IP, CIDR asset management
@@ -458,6 +458,16 @@ Schedules are skip windows (they pause scanning; they do not start scans). Help 
 - `send_integration_message` — `/integrate/send` (`slack` or `discord`; `send-email` out of scope)
 
 Every write tool above requires `confirm: true` after the approval preview.
+
+## Insights, notifications, crawler extras, branding
+
+- `get_insights_summary`, `get_category_trends`, `get_risk_changes`, `list_ssl_expiry`, `get_inventory_counts`
+- `list_notifications` (no mark_read / delete on the public API)
+- `update_enrichment_setting`, `remove_included_urls`, `remove_excluded_urls`, `get_auth_session`
+- `get_scan_categories_with_count`, `start_verification`
+- `get_branding` / `set_branding` (company_name only; logo upload out of scope)
+- `list_technology_tags`
+- Finding detail: pass `finding` / `finding_id` to `get_vulnerabilities` (calls `/report/single-scan-result`)
 
 ## Eval
 

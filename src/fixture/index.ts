@@ -1163,6 +1163,174 @@ export class FixtureClient {
       }
       return { ok: true, integration_endpoint: body.integration_endpoint };
     }
+    if (endpoint === "/insights/summary") {
+      if (this.profile === "restricted") {
+        return { success: true, data: { scope: "restricted_empty" }, message: "This token is restricted and its assets are gone." };
+      }
+      return {
+        score: 72,
+        score_change: 3,
+        open_issues: 12,
+        open_issues_change: -2,
+        scan_coverage_percent: 80,
+        excluded_asset_count: 1,
+        ssl_expiring_count: 2,
+        risk_change: 3,
+        critical_issues: 1,
+        critical_issues_change: 0,
+        average_fix_time_seconds: 86400,
+        range: { start_date: 1, end_date: 2, days: Number(body.range ?? 7) },
+      };
+    }
+    if (endpoint === "/insights/category-trends") {
+      if (this.profile === "restricted") {
+        return { success: true, data: { categories: [], count: 0, scope: "restricted_empty" }, message: "This token is restricted and its assets are gone." };
+      }
+      return {
+        categories: [
+          { slug: "web-vulnerabilities", name: "Web", start_count: 4, end_count: 6, change: 2 },
+          { slug: "ssl-controls", name: "SSL", start_count: 1, end_count: 1, change: 0 },
+        ],
+        count: 2,
+      };
+    }
+    if (endpoint === "/insights/risk-changes") {
+      if (this.profile === "restricted") {
+        return { success: true, data: { assets: [], count: 0, scope: "restricted_empty" }, message: "This token is restricted and its assets are gone." };
+      }
+      return {
+        assets: [
+          { asset_id: 1001, asset: ASSETS[0].asset, risk_score: 70, compare_risk_score: 80, risk_change: -10 },
+          { asset_id: 11, asset: ASSETS[1].asset, risk_score: 75, compare_risk_score: 60, risk_change: 15 },
+        ],
+        count: 2,
+      };
+    }
+    if (endpoint === "/insights/ssl-expiry") {
+      if (this.profile === "restricted") {
+        return {
+          success: true,
+          data: { certificates: [], count: 0, stats: { expired_count: 0, expiring_within_count: 0 }, scope: "restricted_empty" },
+          message: "This token is restricted and its assets are gone.",
+        };
+      }
+      const rows = [
+        { asset: ASSETS[0].asset, asset_id: ASSETS[0].id, days_left: 5, expire_date: Date.parse("2026-12-08T00:00:00Z") },
+        { asset: ASSETS[1].asset, asset_id: ASSETS[1].id, days_left: -2, expire_date: Date.parse("2026-12-01T00:00:00Z") },
+      ];
+      const includeExpired = body.include_expired !== false;
+      const filtered = includeExpired ? rows : rows.filter((row) => Number(row.days_left) >= 0);
+      return {
+        certificates: filtered,
+        count: filtered.length,
+        stats: { expired_count: 1, expiring_within_count: 1 },
+      };
+    }
+    if (endpoint === "/insights/inventory-counts") {
+      if (this.profile === "restricted") {
+        return { success: true, data: { scope: "restricted_empty" }, message: "This token is restricted and its assets are gone." };
+      }
+      return {
+        live_domain_count: 2,
+        passive_domain_count: 1,
+        live_subdomain_count: 1,
+        passive_subdomain_count: 0,
+        live_ip_count: 1,
+        passive_ip_count: 0,
+      };
+    }
+    if (endpoint === "/notification/list") {
+      if (this.profile === "restricted") {
+        return { success: true, data: { notifications: [], count: 0, scope: "restricted_empty" }, message: "This token is restricted and its assets are gone." };
+      }
+      return {
+        notifications: [
+          { id: 1, notification_title: "Shareable link visited", type: 2 },
+          { id: 2, notification_title: "Weekly report ready", type: 0 },
+        ],
+        count: 2,
+      };
+    }
+    if (
+      endpoint === "/crawler/remove-excluded-urls" ||
+      endpoint === "/crawler/remove-included-urls" ||
+      endpoint === "/crawler/update-enrichment-setting"
+    ) {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return { ok: true };
+    }
+    if (endpoint === "/crawler/auth-session/get") {
+      return {
+        data: {
+          asset_id: typeof body.asset_id === "number" ? body.asset_id : ASSETS[0].id,
+          mode: "browser",
+          source: "extension",
+          status: "valid",
+          expires_at: Date.now() + 86400000,
+          last_verified_at: Date.now() - 3600000,
+          updated_at: Date.now() - 3600000,
+        },
+      };
+    }
+    if (endpoint === "/scan/scan-categories-with-count") {
+      return [
+        { slug: "web-vulnerabilities", name: "Web vulnerabilities", count: 120, disabled: false },
+        { slug: "ssl-controls", name: "SSL controls", count: 20, disabled: false },
+        { slug: "dns-controls", name: "DNS controls", count: 15, disabled: false },
+      ];
+    }
+    if (endpoint === "/scan/start-verify") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return {
+        asset_id: body.asset_id,
+        methods: [
+          { method: "dns", record: "asset-verify=fixture-token" },
+          { method: "file", path: "/.well-known/s4e-verify.txt", body: "fixture-token" },
+          { method: "meta", content: '<meta name="s4e-verify" content="fixture-token" />' },
+        ],
+      };
+    }
+    if (endpoint === "/report/single-scan-result") {
+      const slug = String(body.scan_output_slug ?? "");
+      const hit = FIXTURE_FINDINGS.find((row) => row.slug === slug || row.scan_output_slug === slug);
+      if (!hit) {
+        return { success: false, message: "Report not found", error: "Report not found" };
+      }
+      return {
+        name: hit.name,
+        asset: hit.asset,
+        severity: hit.severity,
+        slug: hit.slug,
+        scan_output_slug: hit.scan_output_slug,
+        result: { summary: "fixture finding detail" },
+      };
+    }
+    if (endpoint === "/user/branding/get") {
+      return { company_name: "Fixture Co", logo_url: null, updated_at: Date.parse("2026-01-01T00:00:00Z") };
+    }
+    if (endpoint === "/user/branding/set") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return {
+        company_name: body.company_name ?? null,
+        logo_url: null,
+        updated_at: Date.now(),
+      };
+    }
+    if (endpoint === "/technology/get-tags") {
+      return {
+        data: [
+          { id: 1, name: "prod", technology_count: 3, risk_score: 70 },
+          { id: 2, name: "test", technology_count: 1, risk_score: 80 },
+        ],
+        count: 2,
+      };
+    }
     if (endpoint.startsWith("/scan/start-") || endpoint.startsWith("/asset/settings/") || endpoint.startsWith("/crawler/")) {
       return { scan_id: "eval-scan" };
     }
