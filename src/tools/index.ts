@@ -28,6 +28,18 @@ export {
   listScans,
   formatScanList,
   getScanActivityLogs,
+  listSchedules,
+  addSchedule,
+  updateSchedule,
+  disableSchedule,
+  cancelGroupScan,
+  getSlowMode,
+  setSlowMode,
+  getEmergencyStop,
+  setEmergencyStop,
+  cancelEmergencyStop,
+  readableCronExpression,
+  coerceUntilDate,
   SCAN_CATEGORY_SLUGS,
   SCAN_TOPICS,
 } from "./scans/index.js";
@@ -42,7 +54,17 @@ export type {
   ListScansResponse,
   ScanItem,
   ScanActivityLogEntry,
+  ScheduleRow,
+  ScheduleListResponse,
+  SlowModeValue,
+  EmergencyStopValue,
+  EmergencyStopAsset,
 } from "./scans/index.js";
+
+export { sendFindingEmail, createShareableLink } from "./mail/index.js";
+export type { ShareableLinkResult } from "./mail/index.js";
+export { sendIntegrationMessage } from "./integrate/index.js";
+export type { IntegrationChannel } from "./integrate/index.js";
 
 // Asset tools
 export {

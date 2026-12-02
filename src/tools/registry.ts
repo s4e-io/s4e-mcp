@@ -124,6 +124,7 @@ import {
 } from "./index.js";
 import { groupFindingRows } from "./findings-group.js";
 import type { AssetRiskDetail } from "./index.js";
+import { OPS_TOOL_DEFINITIONS } from "./ops-tools.js";
 
 // Tool definition type
 export interface ToolDefinition {
@@ -4104,6 +4105,7 @@ Example: "which ports changed in the last week?"`,
       });
     },
   },
+  ...(OPS_TOOL_DEFINITIONS as ToolDefinition[]),
 ];
 
 // Find tool by name

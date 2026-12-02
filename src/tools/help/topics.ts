@@ -237,6 +237,7 @@ export const ALL_TOPICS = {
   "scan:full_scan": SCAN_TOPICS.full_scan,
   "scan:light_scan": SCAN_TOPICS.light_scan,
   "scan:crawler_scan": SCAN_TOPICS.crawler_scan,
+  "scan:schedules": SCAN_TOPICS.schedules,
 
   // Asset topics (with prefix)
   "asset:overview": ASSET_TOPICS.overview,
@@ -291,7 +292,7 @@ export type HelpTopic = keyof typeof ALL_TOPICS;
 export const TOPIC_CATEGORIES = {
   general: ["overview", "quickstart", "asset_guide", "troubleshooting", "about", "ports", "scans", "ownership", "reports", "api", "remediation", "custom_scans", "availability"],
   user: ["user:verify_token", "user:info", "user:api_token"],
-  scan: ["scan:overview", "scan:full_scan", "scan:light_scan", "scan:crawler_scan"],
+  scan: ["scan:overview", "scan:full_scan", "scan:light_scan", "scan:crawler_scan", "scan:schedules"],
   asset: ["asset:overview", "asset:list_assets", "asset:asset_detail", "asset:verify_asset", "asset:add_assets", "asset:check_ownership", "asset:query_language"],
   report: ["report:overview", "report:get_vulnerabilities", "report:severity_summary", "report:export_report", "report:vulnerability_categories"],
   dashboard: ["dashboard:overview", "dashboard:security_summary", "dashboard:scan_history", "dashboard:open_ports", "dashboard:monthly_stats", "dashboard:terminal"],
@@ -327,6 +328,7 @@ export const TOPIC_DESCRIPTIONS: Record<HelpTopic, string> = {
   "scan:full_scan": "Full scan - comprehensive security scan",
   "scan:light_scan": "Light scan - quick security scan",
   "scan:crawler_scan": "Crawler scan - URL and link discovery",
+  "scan:schedules": "Skip windows: cron schedules that pause scanning",
 
   // Asset
   "asset:overview": "Asset management overview",

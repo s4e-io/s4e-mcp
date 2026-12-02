@@ -5,7 +5,17 @@ import { asClient, FixtureClient } from "../src/fixture/index.js";
 import { unwrapToolResult } from "./eval/outcome.js";
 
 describe("get_help topics", () => {
-  for (const topic of ["ports", "scans", "ownership", "reports", "api", "remediation", "custom_scans", "availability"]) {
+  for (const topic of [
+    "ports",
+    "scans",
+    "ownership",
+    "reports",
+    "api",
+    "remediation",
+    "custom_scans",
+    "availability",
+    "scan:schedules",
+  ]) {
     it(`has the ${topic} topic`, () => {
       expect(ALL_TOPICS[topic as keyof typeof ALL_TOPICS]).toBeTruthy();
     });

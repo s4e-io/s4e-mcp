@@ -22,6 +22,16 @@ export const WRITE_TOOL_NAMES = [
   "set_finding_status",
   "set_advanced_security",
   "delete_assets",
+  "add_schedule",
+  "update_schedule",
+  "disable_schedule",
+  "cancel_scan",
+  "set_slow_mode",
+  "set_emergency_stop",
+  "cancel_emergency_stop",
+  "send_finding_email",
+  "create_shareable_link",
+  "send_integration_message",
 ] as const;
 
 export type WriteToolName = (typeof WRITE_TOOL_NAMES)[number];
