@@ -256,6 +256,8 @@ export {
   getTimelineList,
   getActiveTimeline,
   isPortChangeEvent,
+  resolveTimelineWindow,
+  TIMELINE_MAX_SPAN_MS,
   getCombinedScanHistory,
   getUserRiskScore,
   formatScanHistory,

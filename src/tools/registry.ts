@@ -85,6 +85,7 @@ import {
   getTimelineList,
   getActiveTimeline,
   isPortChangeEvent,
+  resolveTimelineWindow,
   formatGroupScanHistory,
   formatOpenPorts,
   formatSecuritySummary,
@@ -4015,14 +4016,14 @@ Example: "monthly scan stats for this account"`,
   },
   {
     name: "get_scan_timeline",
-    description: `Use when: the scan activity timeline for assets over a date range (default last 7 days).
+    description: `Use when: the scan activity timeline for assets over a date range (default last 7 days, max 90).
 Do not use when: they only want port open/close events; use get_port_changes.
 Example: "show the scan timeline for the last week"`,
     schema: z.object({
       asset: z.string().max(2048).optional(),
       asset_ids: z.array(z.number().int()).max(200).optional(),
-      started_at: z.number().int().optional(),
-      finished_at: z.number().int().optional(),
+      started_at: z.number().int().min(0).optional(),
+      finished_at: z.number().int().min(0).optional(),
       page: z.number().int().min(1).max(100).optional().default(1),
       per_page: z.number().int().min(1).max(100).optional().default(20),
       active_only: z.boolean().optional(),
@@ -4034,10 +4035,12 @@ Example: "show the scan timeline for the last week"`,
         if (!resolved.ok) return resolved.body;
         assetIds = [resolved.asset.id];
       }
-      const now = Date.now();
-      const finishedAt = typeof params.finished_at === "number" ? params.finished_at : now;
-      const startedAt =
-        typeof params.started_at === "number" ? params.started_at : finishedAt - 7 * 24 * 60 * 60 * 1000;
+      const window = resolveTimelineWindow({
+        started_at: typeof params.started_at === "number" ? params.started_at : undefined,
+        finished_at: typeof params.finished_at === "number" ? params.finished_at : undefined,
+      });
+      if (!window.ok) return { ok: false, code: window.code, message: window.message };
+      const { startedAt, finishedAt } = window;
       const page = (params.page as number) || 1;
       const per_page = (params.per_page as number) || 20;
       if (params.active_only === true) {
@@ -4057,6 +4060,7 @@ Example: "show the scan timeline for the last week"`,
           },
         });
       }
+      // API timeline-list has no page/per_page; slice client-side.
       const result = await getTimelineList(client, {
         ...(assetIds ? { asset_ids: assetIds } : {}),
         started_at: startedAt,
@@ -4089,14 +4093,14 @@ Example: "show the scan timeline for the last week"`,
   },
   {
     name: "get_port_changes",
-    description: `Use when: ports that opened or closed (active/passive) on assets in a date range.
+    description: `Use when: ports that opened or closed (active/passive) on assets in a date range (max 90 days).
 Do not use when: they want the full scan timeline; use get_scan_timeline.
 Example: "which ports changed in the last week?"`,
     schema: z.object({
       asset: z.string().max(2048).optional(),
       asset_ids: z.array(z.number().int()).max(200).optional(),
-      started_at: z.number().int().optional(),
-      finished_at: z.number().int().optional(),
+      started_at: z.number().int().min(0).optional(),
+      finished_at: z.number().int().min(0).optional(),
       page: z.number().int().min(1).max(100).optional().default(1),
       per_page: z.number().int().min(1).max(100).optional().default(20),
     }),
@@ -4107,13 +4111,15 @@ Example: "which ports changed in the last week?"`,
         if (!resolved.ok) return resolved.body;
         assetIds = [resolved.asset.id];
       }
-      const now = Date.now();
-      const finishedAt = typeof params.finished_at === "number" ? params.finished_at : now;
-      const startedAt =
-        typeof params.started_at === "number" ? params.started_at : finishedAt - 7 * 24 * 60 * 60 * 1000;
+      const window = resolveTimelineWindow({
+        started_at: typeof params.started_at === "number" ? params.started_at : undefined,
+        finished_at: typeof params.finished_at === "number" ? params.finished_at : undefined,
+      });
+      if (!window.ok) return { ok: false, code: window.code, message: window.message };
+      const { startedAt, finishedAt } = window;
       const page = (params.page as number) || 1;
       const per_page = (params.per_page as number) || 20;
-      // Same /dashboard/timeline-list payload as get_scan_timeline; filter port events client side.
+      // API timeline-list has no page/per_page; filter and slice client-side.
       const result = await getTimelineList(client, {
         ...(assetIds ? { asset_ids: assetIds } : {}),
         started_at: startedAt,

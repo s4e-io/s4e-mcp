@@ -489,6 +489,37 @@ export interface TimelineParams {
   finished_at?: number;
 }
 
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+export const TIMELINE_MAX_SPAN_MS = 90 * MS_PER_DAY;
+export const TIMELINE_DEFAULT_SPAN_MS = 7 * MS_PER_DAY;
+
+/** Clamp a timeline window to at most 90 days and require started_at >= 0. */
+export function resolveTimelineWindow(params: {
+  started_at?: number;
+  finished_at?: number;
+}):
+  | { ok: true; startedAt: number; finishedAt: number }
+  | { ok: false; code: "invalid_input"; message: string } {
+  const now = Date.now();
+  const finishedAt = typeof params.finished_at === "number" ? params.finished_at : now;
+  let startedAt =
+    typeof params.started_at === "number" ? params.started_at : finishedAt - TIMELINE_DEFAULT_SPAN_MS;
+  if (startedAt < 0) {
+    return { ok: false, code: "invalid_input", message: "started_at must be >= 0." };
+  }
+  if (finishedAt < startedAt) {
+    return {
+      ok: false,
+      code: "invalid_input",
+      message: "finished_at must be greater than or equal to started_at.",
+    };
+  }
+  if (finishedAt - startedAt > TIMELINE_MAX_SPAN_MS) {
+    startedAt = finishedAt - TIMELINE_MAX_SPAN_MS;
+  }
+  return { ok: true, startedAt, finishedAt };
+}
+
 export async function getTimelineList(
   client: S4EClient,
   params: TimelineParams

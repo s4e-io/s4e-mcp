@@ -148,4 +148,26 @@ describe("get_scan_timeline and get_port_changes", () => {
     ]);
     expect(fixture.calls.every((call) => call.endpoint === "/dashboard/timeline-list")).toBe(true);
   });
+
+  it("clamps timeline spans to 90 days and rejects negative started_at", async () => {
+    const tool = getToolByName("get_scan_timeline")!;
+    expect(tool.schema.safeParse({ started_at: -1 }).success).toBe(false);
+
+    const finishedAt = Date.parse("2026-06-01T00:00:00Z");
+    const startedAt = finishedAt - 120 * 24 * 60 * 60 * 1000;
+    const fixture = new FixtureClient();
+    const body = unwrapToolResult(
+      await tool.handler(
+        asClient(fixture),
+        tool.schema.parse({ started_at: startedAt, finished_at: finishedAt })
+      )
+    );
+    expect(body.success).toBe(true);
+    const call = fixture.calls.find((row) => row.endpoint === "/dashboard/timeline-list");
+    expect(call).toBeTruthy();
+    const sentStart = (call!.body as { started_at: number }).started_at;
+    const sentFinish = (call!.body as { finished_at: number }).finished_at;
+    expect(sentFinish - sentStart).toBe(90 * 24 * 60 * 60 * 1000);
+    expect(sentStart).toBe(finishedAt - 90 * 24 * 60 * 60 * 1000);
+  });
 });
