@@ -745,6 +745,7 @@ Example: "emergency stop scans for example.com"`,
       assets: z.array(z.string().max(2048)).max(200).optional(),
       asset: z.string().max(2048).optional(),
       tag: z.string().min(1).max(2048).optional(),
+      scope: z.enum(["account"]).optional().describe('Required for account-wide stop: scope "account"'),
       days: z.union([z.number(), z.string().max(16)]).optional().describe("Ignored; asset stops last five days"),
       confirm: z.boolean().optional().default(false),
     }),
@@ -753,6 +754,7 @@ Example: "emergency stop scans for example.com"`,
       let tag: string | undefined;
       let names: string[] = [];
       let total = 0;
+      let accountWide = false;
       if (typeof params.tag === "string" && params.tag.trim()) {
         tag = params.tag.trim();
         const listed = await listAssets(client, { tag, page: 1, per_page: 100 });
@@ -767,6 +769,13 @@ Example: "emergency stop scans for example.com"`,
         const rows = listed.data.asset || [];
         names = rows.slice(0, 20).map((row) => row.asset);
         total = listed.data.count ?? rows.length;
+        if (total === 0) {
+          return {
+            ok: false,
+            code: "invalid_input",
+            message: `Tag "${tag}" matches no assets.`,
+          };
+        }
       } else if (Array.isArray(params.assets) && params.assets.length > 0) {
         const resolved = await resolveQueries(client, params.assets as string[]);
         if (!resolved.ok) return resolved.body;
@@ -787,23 +796,33 @@ Example: "emergency stop scans for example.com"`,
             ? listed.data.asset.map((row) => row.asset)
             : assetIds.map(String);
         total = listed.data?.count ?? assetIds.length;
+      } else if (params.scope === "account") {
+        accountWide = true;
+      } else {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: 'Provide asset, assets, asset_ids, tag, or scope: "account".',
+        };
       }
-      const scopeLabel = tag
-        ? `tag ${tag}`
-        : assetIds
-          ? names.join(", ") || `${total} asset(s)`
-          : "the whole account";
+      const namesLine = accountWide
+        ? "the whole account"
+        : names.length === 0
+          ? "no matching assets"
+          : names.length < total
+            ? `${names.join(", ")} (and ${total - names.length} more)`
+            : names.join(", ");
       if (!isConfirmed(params)) {
         return needsApproval(
           {
             action: "set_emergency_stop",
-            target: { id: tag ?? assetIds?.[0] ?? "account", name: scopeLabel },
+            target: { id: tag ?? assetIds?.[0] ?? "account", name: namesLine },
             params: {
-              ...(tag ? { tag } : assetIds ? { asset_ids: assetIds } : {}),
+              ...(tag ? { tag, total } : assetIds ? { asset_ids: assetIds, total } : { scope: "account" }),
             },
-            effect: assetIds || tag
-              ? `Stops scans for ${scopeLabel} for five days. Cancel with cancel_emergency_stop and the stop_id from get_emergency_stop.`
-              : "Stops every scan for this account for 24 hours. Cancel with cancel_emergency_stop (no stop_id).",
+            effect: accountWide
+              ? "Stops every scan for this account for 24 hours. Cancel with cancel_emergency_stop (no stop_id)."
+              : `Stops scans for ${namesLine} for five days. Cancel with cancel_emergency_stop and the stop_id from get_emergency_stop.`,
           },
           params
         );
@@ -815,7 +834,7 @@ Example: "emergency stop scans for example.com"`,
       if (!result.success) return toToolError(result);
       return createToolResult({
         success: true,
-        message: `Emergency stop set for ${scopeLabel}`,
+        message: `Emergency stop set for ${namesLine}`,
         data: result.data ?? { ok: true },
       });
     },

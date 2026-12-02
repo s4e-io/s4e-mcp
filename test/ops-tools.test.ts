@@ -165,6 +165,50 @@ describe("emergency stop", () => {
     expect(written.success).toBe(true);
   });
 
+  it("previews set_emergency_stop by tag with asset names and total", async () => {
+    const tool = getToolByName("set_emergency_stop")!;
+    const preview = unwrapToolResult(
+      await tool.handler(asClient(new FixtureClient()), tool.schema.parse({ tag: "prod" }))
+    );
+    expect(preview).toMatchObject({ ok: false, code: "needs_approval" });
+    const body = preview.preview as { target?: { name?: string }; params?: { total?: number }; effect?: string };
+    expect(String(body.target?.name)).toMatch(/alpha\.example\.test/);
+    expect(String(body.target?.name)).toMatch(/192\.0\.2\.10/);
+    expect(body.params?.total).toBe(2);
+    expect(String(body.effect)).toMatch(/five days/);
+  });
+
+  it("rejects set_emergency_stop with no selector or an empty tag", async () => {
+    const tool = getToolByName("set_emergency_stop")!;
+    const none = unwrapToolResult(
+      await tool.handler(asClient(new FixtureClient()), tool.schema.parse({}))
+    );
+    expect(none).toMatchObject({ ok: false, code: "invalid_input" });
+
+    const emptyTag = unwrapToolResult(
+      await tool.handler(asClient(new FixtureClient()), tool.schema.parse({ tag: "no-such-tag" }))
+    );
+    expect(emptyTag).toMatchObject({ ok: false, code: "invalid_input" });
+  });
+
+  it("requires scope account for the account-wide emergency stop", async () => {
+    const tool = getToolByName("set_emergency_stop")!;
+    const preview = unwrapToolResult(
+      await tool.handler(asClient(new FixtureClient()), tool.schema.parse({ scope: "account" }))
+    );
+    expect(preview).toMatchObject({ ok: false, code: "needs_approval" });
+    expect(String((preview.preview as { target?: { name?: string } }).target?.name)).toMatch(
+      /whole account/
+    );
+    const written = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ scope: "account", confirm: true })
+      )
+    );
+    expect(written.success).toBe(true);
+  });
+
   it("cancels the account-wide stop after confirm", async () => {
     const tool = getToolByName("cancel_emergency_stop")!;
     const preview = unwrapToolResult(await tool.handler(asClient(new FixtureClient()), {}));
