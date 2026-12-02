@@ -251,6 +251,98 @@ const FIXTURE_TAGS: Array<{ id: number; name: string; colour: string; asset_ids:
   { id: 2, name: "test", colour: "#00ff00", asset_ids: [11] },
 ];
 
+const FIXTURE_CRAWLED_URLS = [
+  { id: 1, asset: "alpha.example.test", asset_id: 1001, port: 443, endpoint: "/login", method: "GET", status_code: 200, if_enrichment: false, finished_at: NOW_SEC * 1000 },
+  { id: 2, asset: "alpha.example.test", asset_id: 1001, port: 443, endpoint: "/api/users", method: "POST", status_code: 403, if_enrichment: true, enrichment_result: { pii: 1 }, finished_at: NOW_SEC * 1000 },
+  { id: 3, asset: "beta.example.test", asset_id: 11, port: 80, endpoint: "/admin", method: "GET", status_code: 404, if_enrichment: false, finished_at: NOW_SEC * 1000 },
+  { id: 4, asset: "gamma.example.test", asset_id: 20, port: 443, endpoint: "/health", method: "GET", status_code: 200, if_enrichment: false, finished_at: NOW_SEC * 1000 },
+  { id: 5, asset: "192.0.2.10", asset_id: 30, port: 8080, endpoint: "/status", method: "GET", status_code: 200, if_enrichment: false, finished_at: NOW_SEC * 1000 },
+];
+
+const FIXTURE_THREAT_ROWS = [
+  {
+    id: 1,
+    username: "alice",
+    asset_id: 1001,
+    asset: "alpha.example.test",
+    password: "secret-value",
+    data: "https://leaked.example/alpha",
+    status: 0,
+    sources: [
+      {
+        source_platform: "forum",
+        source_url: "https://leaked.example/alpha",
+        breached_date: "2025-01-10",
+        breach_source: "brand-defense",
+      },
+    ],
+  },
+  {
+    id: 2,
+    username: "bob",
+    asset_id: 11,
+    asset: "beta.example.test",
+    password: "",
+    data: "https://leaked.example/beta",
+    status: 2,
+    sources: [
+      {
+        source_platform: "paste",
+        source_url: "https://leaked.example/beta",
+        breached_date: "2025-02-01",
+        breach_source: "proudsec",
+      },
+    ],
+  },
+];
+
+const FIXTURE_TERMINAL_LINES = Array.from({ length: 10 }, (_row, index) => ({
+  created_at: (NOW_SEC - index * 60) * 1000,
+  data: {
+    severity: (index % 5) + 1,
+    message: `fixture terminal line ${index + 1}`,
+    scan_name: index % 2 === 0 ? "full" : "light",
+    asset: index % 2 === 0 ? "alpha.example.test" : "beta.example.test",
+  },
+}));
+
+const FIXTURE_TIMELINE_ITEMS: Array<Record<string, unknown>> = [
+  {
+    source: 1,
+    start_at: (NOW_SEC - 86400) * 1000,
+    finish_at: (NOW_SEC - 86000) * 1000,
+    scan_status: 1,
+    total_scans: 3,
+    event: "group_scan",
+    assets: [{ asset_id: 1001, asset: "alpha.example.test" }],
+  },
+  {
+    source: 2,
+    start_at: (NOW_SEC - 43200) * 1000,
+    finish_at: (NOW_SEC - 43000) * 1000,
+    scan_status: 1,
+    total_scans: 1,
+    event: "crawler",
+    assets: [{ asset_id: 11, asset: "beta.example.test" }],
+  },
+  {
+    event: "port_open",
+    asset: "alpha.example.test",
+    port: 443,
+    protocol: "https",
+    state: "active",
+    seen_at: (NOW_SEC - 7200) * 1000,
+  },
+  {
+    event: "port_close",
+    asset: "192.0.2.10",
+    port: 3389,
+    protocol: "rdp",
+    state: "passive",
+    seen_at: (NOW_SEC - 3600) * 1000,
+  },
+];
+
 const FIXTURE_SERVICES = [
   {
     id: 1,
@@ -827,6 +919,134 @@ export class FixtureClient {
     }
     if (endpoint === "/crawler/get-settings") {
       return { data: { exclude_urls: [], include_urls: [], headers: {} } };
+    }
+    if (endpoint === "/crawler/list-alls") {
+      if (this.profile === "restricted") {
+        return {
+          success: true,
+          data: { data: [], count: 0, scope: "restricted_empty" },
+          message: "This token is restricted and its assets are gone.",
+        };
+      }
+      let rows = FIXTURE_CRAWLED_URLS;
+      if (typeof body.asset === "string" && body.asset.trim()) {
+        rows = rows.filter((row) => row.asset === body.asset);
+      }
+      if (Array.isArray(body.asset_ids) && body.asset_ids.length > 0) {
+        const ids = new Set(body.asset_ids as number[]);
+        rows = rows.filter((row) => ids.has(row.asset_id));
+      }
+      if (Array.isArray(body.port) && body.port.length > 0) {
+        const ports = new Set(body.port as number[]);
+        rows = rows.filter((row) => ports.has(row.port));
+      }
+      if (typeof body.endpoint === "string" && body.endpoint.trim()) {
+        const query = body.endpoint.toLowerCase();
+        rows = rows.filter((row) => row.endpoint.toLowerCase().includes(query));
+      }
+      if (Array.isArray(body.method) && body.method.length > 0) {
+        const methods = new Set((body.method as string[]).map((value) => value.toUpperCase()));
+        rows = rows.filter((row) => methods.has(row.method));
+      }
+      if (Array.isArray(body.status_code) && body.status_code.length > 0) {
+        const codes = new Set(body.status_code as number[]);
+        rows = rows.filter((row) => codes.has(row.status_code));
+      }
+      const page = typeof body.page === "number" ? body.page : 1;
+      const perPage = typeof body.per_page === "number" ? body.per_page : rows.length;
+      const start = (page - 1) * perPage;
+      return { data: rows.slice(start, start + perPage), count: rows.length };
+    }
+    if (endpoint === "/crawler/extension-surface-stats") {
+      return { capture_enabled: true, scanable_url_count: 4 };
+    }
+    if (endpoint === "/threatintelligence/list") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      let rows = FIXTURE_THREAT_ROWS;
+      if (Array.isArray(body.asset_ids) && body.asset_ids.length > 0) {
+        const ids = new Set(body.asset_ids as number[]);
+        rows = rows.filter((row) => ids.has(row.asset_id));
+      }
+      if (typeof body.asset === "string" && body.asset.trim()) {
+        rows = rows.filter((row) => row.asset === body.asset);
+      }
+      if (typeof body.status === "number") {
+        rows = rows.filter((row) => row.status === body.status);
+      }
+      const page = typeof body.page === "number" ? body.page : 1;
+      const perPage = typeof body.per_page === "number" ? body.per_page : rows.length;
+      const start = (page - 1) * perPage;
+      return { data: rows.slice(start, start + perPage), count: rows.length };
+    }
+    if (endpoint === "/dashboard/terminal/v2") {
+      if (this.profile === "restricted") {
+        return {
+          items: [],
+          metadata: { total: 0, page: 1, per_page: 20, total_pages: 0, has_next: false, has_prev: false, cloud_ips: [] },
+        };
+      }
+      let rows = FIXTURE_TERMINAL_LINES;
+      if (typeof body.asset === "string" && body.asset.trim()) {
+        rows = rows.filter((row) => row.data.asset === body.asset);
+      }
+      if (Array.isArray(body.severity) && body.severity.length > 0) {
+        const severities = new Set(body.severity as number[]);
+        rows = rows.filter((row) => severities.has(row.data.severity));
+      }
+      const page = typeof body.page === "number" ? body.page : 1;
+      const perPage = typeof body.per_page === "number" ? body.per_page : rows.length;
+      const start = (page - 1) * perPage;
+      const paged = rows.slice(start, start + perPage);
+      return {
+        items: paged,
+        metadata: {
+          total: rows.length,
+          page,
+          per_page: perPage,
+          total_pages: Math.ceil(rows.length / Math.max(perPage, 1)),
+          has_next: start + perPage < rows.length,
+          has_prev: page > 1,
+          cloud_ips: ["203.0.113.50", "203.0.113.51"],
+        },
+      };
+    }
+    if (
+      endpoint === "/dashboard/get-monthly-total-stats" ||
+      endpoint === "/dashboard/get-monthly-total-url" ||
+      endpoint === "/dashboard/get-monthly-unique-request"
+    ) {
+      if (endpoint === "/dashboard/get-monthly-total-stats") {
+        return [
+          {
+            month: "2026-12",
+            scan_executions: 42,
+            finished: 30,
+            error: 4,
+            inaccessible: 2,
+            with_findings: 12,
+            total_url: 120,
+            total_uniq_request: 80,
+          },
+        ];
+      }
+      if (endpoint === "/dashboard/get-monthly-total-url") {
+        return [
+          { month: "2026-12", total_url: 120 },
+          { month: "2026-11", total_url: 100 },
+        ];
+      }
+      return [
+        { month: "2026-12", total_uniq_request: 80 },
+        { month: "2026-11", total_uniq_request: 70 },
+      ];
+    }
+    if (endpoint === "/dashboard/timeline-list") {
+      return { items: FIXTURE_TIMELINE_ITEMS };
+    }
+    if (endpoint === "/dashboard/active-timeline") {
+      return { total_count: 2 };
     }
     if (endpoint.startsWith("/scan/start-") || endpoint.startsWith("/asset/settings/") || endpoint.startsWith("/crawler/")) {
       return { scan_id: "eval-scan" };

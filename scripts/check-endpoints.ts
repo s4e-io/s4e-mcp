@@ -60,12 +60,28 @@ const MINIMAL_ARGS: Record<string, Record<string, unknown>> = {
   start_single_scan: { asset: FIXTURE_EVAL_ENV.asset, slug: "xss" },
   add_assets: { assets: ["delta.example.test"] },
   set_finding_status: { findings: ["sqli-1"], status: "fixed" },
+  list_crawled_urls: { asset: FIXTURE_EVAL_ENV.asset, per_page: 5 },
+  get_crawler_stats: { asset: FIXTURE_EVAL_ENV.asset },
+  list_threat_intelligence: { per_page: 5 },
+  get_scan_terminal: { per_page: 5 },
+  get_monthly_stats: {},
+  get_scan_timeline: {},
+  get_port_changes: {},
 };
 
 const PRIORITY_ENDPOINTS = [
   "/asset/info/list",
   "/asset/settings/change-premium-status",
   "/asset/handler/delete",
+  "/crawler/list-alls",
+  "/threatintelligence/list",
+  "/dashboard/get-monthly-total-url",
+  "/dashboard/get-monthly-unique-request",
+  "/crawler/extension-surface-stats",
+  "/dashboard/terminal/v2",
+  "/dashboard/get-monthly-total-stats",
+  "/dashboard/timeline-list",
+  "/dashboard/active-timeline",
 ];
 
 async function collectFixtureEndpoints(): Promise<Map<string, Set<string>>> {
@@ -83,6 +99,12 @@ async function collectFixtureEndpoints(): Promise<Map<string, Set<string>>> {
         const confirmed = tool.schema.safeParse({ ...args, confirm: true });
         if (confirmed.success) {
           await tool.handler(asClient(fixture), confirmed.data as Record<string, unknown>);
+        }
+      }
+      if (name === "get_scan_timeline") {
+        const active = tool.schema.safeParse({ active_only: true });
+        if (active.success) {
+          await tool.handler(asClient(fixture), active.data as Record<string, unknown>);
         }
       }
     } catch {

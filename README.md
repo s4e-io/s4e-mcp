@@ -61,7 +61,7 @@ S4E MCP Server starting...
   Mode:    api
   API URL: https://api.s4e.io/api
   Listen:  http://0.0.0.0:8000
-Registered 62 tools
+Registered 69 tools
 MCP endpoint: http://0.0.0.0:8000/mcp
 ```
 
@@ -71,7 +71,7 @@ Quick health check:
 
 ```bash
 curl http://localhost:8787/health
-# → {"status":"ok","env":"local","mode":"api","apiUrl":"...","tools":62}
+# → {"status":"ok","env":"local","mode":"api","apiUrl":"...","tools":69}
 ```
 
 ### Platform Notes
@@ -241,7 +241,7 @@ After adding the client, try simple prompts:
 - "Show my asset list"
 - "Start a full scan for example.com"
 
-If the first request doesn't return `/health` 200 + `tools: 62`, see **Troubleshooting** below.
+If the first request doesn't return `/health` 200 + `tools: 69`, see **Troubleshooting** below.
 
 ---
 
@@ -326,7 +326,7 @@ src/
 │   └── index.ts
 │
 ├── tools/                 # Domain modules
-│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (62 tools)
+│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (69 tools)
 │   ├── user/              # Token verify, user info
 │   ├── scans/             # Full / light / crawler scan
 │   ├── assets/            # Domain, IP, CIDR asset management
@@ -434,6 +434,16 @@ Related write tools (approval required):
 
 - `set_advanced_security` — `/asset/settings/change-premium-status`
 - `delete_assets` — `/asset/handler/delete`
+
+## Crawler, threat intelligence, and dashboard reads
+
+- `list_crawled_urls` — `/crawler/list-alls`
+- `get_crawler_stats` — monthly URL/unique request totals plus extension surface stats
+- `list_threat_intelligence` — `/threatintelligence/list` (passwords never returned; `password_present` only)
+- `get_scan_terminal` — `/dashboard/terminal/v2` (includes `cloud_ips` when present)
+- `get_monthly_stats` — `/dashboard/get-monthly-total-stats`
+- `get_scan_timeline` — `/dashboard/timeline-list` (and active count via `/dashboard/active-timeline`)
+- `get_port_changes` — port open/close rows filtered from the same timeline list
 
 ## Eval
 

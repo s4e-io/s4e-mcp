@@ -431,3 +431,89 @@ function getCommonService(port: number): string {
   };
   return services[port] || "Unknown";
 }
+
+export interface ScanTerminalParams {
+  asset?: string;
+  scan_name?: string;
+  scan_group_output_slug?: string;
+  severity?: number[];
+  scan_status?: number[];
+  source?: number[];
+  page?: number;
+  per_page?: number;
+}
+
+export interface ScanTerminalResponse {
+  items: Array<Record<string, unknown>>;
+  metadata?: Record<string, unknown> & { cloud_ips?: string[] };
+}
+
+export async function getScanTerminal(
+  client: S4EClient,
+  params: ScanTerminalParams = {}
+): Promise<S4EApiResponse<ScanTerminalResponse>> {
+  return client.request<ScanTerminalResponse>("/dashboard/terminal/v2", {
+    ...(params.asset ? { asset: params.asset } : {}),
+    ...(params.scan_name ? { scan_name: params.scan_name } : {}),
+    ...(params.scan_group_output_slug
+      ? { scan_group_output_slug: params.scan_group_output_slug }
+      : {}),
+    ...(params.severity ? { severity: params.severity } : {}),
+    ...(params.scan_status ? { scan_status: params.scan_status } : {}),
+    ...(params.source ? { source: params.source } : {}),
+    page: params.page ?? 1,
+    per_page: params.per_page ?? 20,
+  });
+}
+
+export interface MonthlyTotalStatsParams {
+  asset_id?: number;
+  month?: number;
+  until_date?: number;
+}
+
+export async function getMonthlyTotalStats(
+  client: S4EClient,
+  params: MonthlyTotalStatsParams = {}
+): Promise<S4EApiResponse<Array<Record<string, unknown>>>> {
+  return client.request<Array<Record<string, unknown>>>("/dashboard/get-monthly-total-stats", {
+    ...(params.asset_id !== undefined ? { asset_id: params.asset_id } : {}),
+    ...(params.month !== undefined ? { month: params.month } : {}),
+    ...(params.until_date !== undefined ? { until_date: params.until_date } : {}),
+  });
+}
+
+export interface TimelineParams {
+  asset_ids?: number[];
+  started_at?: number;
+  finished_at?: number;
+}
+
+export async function getTimelineList(
+  client: S4EClient,
+  params: TimelineParams
+): Promise<S4EApiResponse<{ items?: Array<Record<string, unknown>> }>> {
+  return client.request("/dashboard/timeline-list", {
+    ...(params.asset_ids ? { asset_ids: params.asset_ids } : {}),
+    started_at: params.started_at,
+    finished_at: params.finished_at,
+  });
+}
+
+export async function getActiveTimeline(
+  client: S4EClient,
+  params: TimelineParams = {}
+): Promise<S4EApiResponse<{ total_count?: number }>> {
+  return client.request("/dashboard/active-timeline", {
+    ...(params.asset_ids ? { asset_ids: params.asset_ids } : {}),
+    ...(params.started_at !== undefined ? { started_at: params.started_at } : {}),
+    ...(params.finished_at !== undefined ? { finished_at: params.finished_at } : {}),
+  });
+}
+
+/** Port open/close rows may arrive mixed into timeline-list; filter client side. */
+export function isPortChangeEvent(row: Record<string, unknown>): boolean {
+  if (typeof row.port === "number") return true;
+  const event = String(row.event ?? row.type ?? row.kind ?? "").toLowerCase();
+  return event.includes("port") || event === "open" || event === "close" || event === "passive" || event === "active";
+}

@@ -79,10 +79,24 @@ import {
   getCrawlerHistory,
   getOpenPorts,
   getUserRiskScore,
+  getMonthlyTotalStats,
+  getScanTerminal,
+  getTimelineList,
+  getActiveTimeline,
+  isPortChangeEvent,
   formatGroupScanHistory,
   formatOpenPorts,
   formatSecuritySummary,
   GROUP_SCAN_STATUS_LABELS,
+  SEVERITY_LABELS,
+  listCrawledUrls,
+  getExtensionSurfaceStats,
+  getMonthlyTotalUrl,
+  getMonthlyUniqueRequest,
+  HTTP_METHODS,
+  listThreatIntelligence,
+  compactThreatRows,
+  THREAT_INTELLIGENCE_SLUGS,
   // Action tools
   listActionsCatalog,
   listMyActions,
@@ -3564,6 +3578,530 @@ Example: "enable scanning for port 443 services"`,
         });
       }
       return toToolError(result);
+    },
+  },
+  {
+    name: "list_crawled_urls",
+    description: `Use when: which URLs or endpoints the crawler found, by asset, port, method, status or date.
+Do not use when: they want to start a crawl (start_crawler_scan) or crawl settings.
+Example: "show crawled URLs for example.com"`,
+    schema: z.object({
+      asset: z.string().max(2048).optional(),
+      asset_ids: z.array(z.number().int()).max(200).optional(),
+      tag_ids: z.array(z.number().int()).max(200).optional(),
+      port: z.preprocess(
+        (value) =>
+          value === undefined || value === null
+            ? undefined
+            : (Array.isArray(value) ? value : [value]).map((item) => Number(item)),
+        z.array(z.number().int()).max(10).optional()
+      ),
+      endpoint: z.string().min(3).max(500).optional(),
+      url: z.string().min(3).max(500).optional().describe("Alias for endpoint"),
+      search: z.string().min(3).max(500).optional().describe("Alias for endpoint"),
+      method: z.preprocess(
+        (value) =>
+          value === undefined || value === null
+            ? undefined
+            : (Array.isArray(value) ? value : [value]).map((item) => String(item).toUpperCase()),
+        z.array(z.enum(HTTP_METHODS)).max(5).optional()
+      ),
+      status_code: z.preprocess(
+        (value) =>
+          value === undefined || value === null
+            ? undefined
+            : (Array.isArray(value) ? value : [value]).map((item) => Number(item)),
+        z.array(z.number().int().min(100).max(599)).max(50).optional()
+      ),
+      crawler_slug: z.string().max(2048).optional(),
+      until_date: z.number().int().optional(),
+      page: z.number().int().min(1).max(100).optional().default(1),
+      per_page: z.number().int().min(1).max(100).optional().default(20),
+      order_by: z
+        .enum(["status_code", "method", "asset", "total_url", "finished_at", "started_at"])
+        .optional(),
+      order_type: z.enum(["asc", "desc"]).optional(),
+    }),
+    handler: async (client, params) => {
+      const endpoint =
+        (typeof params.endpoint === "string" && params.endpoint) ||
+        (typeof params.url === "string" && params.url) ||
+        (typeof params.search === "string" && params.search) ||
+        undefined;
+      let asset = typeof params.asset === "string" ? params.asset : undefined;
+      if (asset) {
+        const resolved = await requireExactAsset(client, asset);
+        if (!resolved.ok) return resolved.body;
+        asset = resolved.asset.name;
+      }
+      const page = (params.page as number) || 1;
+      const per_page = (params.per_page as number) || 20;
+      const result = await listCrawledUrls(client, {
+        ...(asset ? { asset } : {}),
+        ...(Array.isArray(params.asset_ids) ? { asset_ids: params.asset_ids as number[] } : {}),
+        ...(Array.isArray(params.tag_ids) ? { tag_ids: params.tag_ids as number[] } : {}),
+        ...(Array.isArray(params.port) ? { port: params.port as number[] } : {}),
+        ...(endpoint ? { endpoint } : {}),
+        ...(Array.isArray(params.method) ? { method: params.method as typeof HTTP_METHODS[number][] } : {}),
+        ...(Array.isArray(params.status_code) ? { status_code: params.status_code as number[] } : {}),
+        ...(typeof params.crawler_slug === "string" ? { crawler_slug: params.crawler_slug } : {}),
+        ...(typeof params.until_date === "number" ? { until_date: params.until_date } : {}),
+        page,
+        per_page,
+        ...(typeof params.order_by === "string"
+          ? { order_by: params.order_by as "status_code" | "method" | "asset" | "total_url" | "finished_at" | "started_at" }
+          : {}),
+        ...(typeof params.order_type === "string" ? { order_type: params.order_type as "asc" | "desc" } : {}),
+      });
+      if (result.success && result.data && (result.data as { scope?: string }).scope === "restricted_empty") {
+        return {
+          ok: false,
+          code: "forbidden",
+          message: result.message || "This token is restricted and its assets are gone.",
+        };
+      }
+      if (!result.success || !result.data) return toToolError(result);
+      const rows = result.data.data || [];
+      const compact = rows.map((row) => ({
+        asset: row.asset ?? null,
+        port: row.port ?? null,
+        endpoint: row.endpoint ?? null,
+        method: row.method ?? null,
+        status_code: row.status_code ?? null,
+        enrichment: row.if_enrichment
+          ? row.enrichment_result ?? { present: true }
+          : null,
+        last_detected: row.finished_at ?? row.started_at ?? null,
+      }));
+      const paging = buildPaging({
+        total: result.data.count ?? rows.length,
+        page,
+        perPage: per_page,
+        shown: compact.length,
+      });
+      return createToolResult({
+        success: true,
+        message: `${compact.length} crawled URL(s)`,
+        formatted: `${paging.line}\n${compact.map((row) => `- ${row.method ?? "?"} ${row.endpoint ?? "?"} (${row.status_code ?? "?"}) on ${row.asset ?? "unknown"}:${row.port ?? "?"}`).join("\n") || "No crawled URLs."}`,
+        data: compact,
+        total: paging.total,
+        page: paging.page,
+        per_page: paging.per_page,
+        paging,
+      });
+    },
+  },
+  {
+    name: "get_crawler_stats",
+    description: `Use when: crawler URL totals, unique requests, or extension surface counts are needed.
+Do not use when: they want the URL rows; use list_crawled_urls.
+Example: "how many URLs did we crawl this month?"`,
+    schema: z.object({
+      asset: z.string().max(2048).optional(),
+      asset_id: z.number().int().optional(),
+      month: z.number().int().min(1).max(12).optional(),
+    }),
+    handler: async (client, params) => {
+      let assetId = typeof params.asset_id === "number" ? params.asset_id : undefined;
+      let asset = typeof params.asset === "string" ? params.asset : undefined;
+      if (asset && assetId === undefined) {
+        const resolved = await requireExactAsset(client, asset);
+        if (!resolved.ok) return resolved.body;
+        assetId = resolved.asset.id;
+        asset = resolved.asset.name;
+      }
+      const month = typeof params.month === "number" ? params.month : undefined;
+      const [urlsResult, uniqResult, surfaceResult] = await Promise.all([
+        getMonthlyTotalUrl(client, { ...(assetId !== undefined ? { asset_id: assetId } : {}), ...(month !== undefined ? { month } : {}) }),
+        getMonthlyUniqueRequest(client, { ...(assetId !== undefined ? { asset_id: assetId } : {}), ...(month !== undefined ? { month } : {}) }),
+        asset || assetId !== undefined
+          ? getExtensionSurfaceStats(client, {
+              ...(assetId !== undefined ? { asset_id: assetId } : {}),
+              ...(asset ? { asset } : {}),
+            })
+          : Promise.resolve({ success: true, data: undefined as undefined }),
+      ]);
+      if (!urlsResult.success) return toToolError(urlsResult);
+      if (!uniqResult.success) return toToolError(uniqResult);
+      const urlRows = Array.isArray(urlsResult.data) ? urlsResult.data : [];
+      const uniqRows = Array.isArray(uniqResult.data) ? uniqResult.data : [];
+      const currentUrl = urlRows[0] ?? {};
+      const previousUrl = urlRows[1] ?? {};
+      const currentUniq = uniqRows[0] ?? {};
+      const previousUniq = uniqRows[1] ?? {};
+      const totalUrls = Number(currentUrl.total_url ?? 0);
+      const uniqueRequests = Number(currentUniq.total_uniq_request ?? 0);
+      const prevUrls = Number(previousUrl.total_url ?? 0);
+      const prevUniq = Number(previousUniq.total_uniq_request ?? 0);
+      return createToolResult({
+        success: true,
+        message: "Crawler stats",
+        data: {
+          asset: asset ?? null,
+          asset_id: assetId ?? null,
+          month: currentUrl.month ?? currentUniq.month ?? month ?? null,
+          total_urls: totalUrls,
+          unique_requests: uniqueRequests,
+          change_from_previous_month: {
+            total_urls: totalUrls - prevUrls,
+            unique_requests: uniqueRequests - prevUniq,
+          },
+          extension_surface:
+            surfaceResult.success && surfaceResult.data ? surfaceResult.data : null,
+        },
+      });
+    },
+  },
+  {
+    name: "list_threat_intelligence",
+    description: `Use when: leaked credentials for assets; leaked passwords are never shown (see app).
+Do not use when: they want scan findings; use get_vulnerabilities.
+Example: "any leaked credentials for my domains?"`,
+    schema: z.object({
+      asset: z.string().max(2048).optional(),
+      asset_ids: z.array(z.number().int()).max(10).optional(),
+      status: z.preprocess((value) => {
+        if (value === undefined || value === null || value === "") return undefined;
+        if (typeof value === "number") return value;
+        const map: Record<string, number> = {
+          open: 0,
+          in_progress: 1,
+          "in progress": 1,
+          fixed: 2,
+          false_positive: 3,
+          "false positive": 3,
+          no_action_required: 4,
+          "no action required": 4,
+        };
+        const key = String(value).toLowerCase();
+        return map[key] ?? Number(value);
+      }, z.number().int().min(0).max(4).optional()),
+      search_text: z.string().max(2048).optional(),
+      integration_type_slug: z.enum(THREAT_INTELLIGENCE_SLUGS).optional(),
+      page: z.number().int().min(1).max(100).optional().default(1),
+      per_page: z.number().int().min(1).max(100).optional().default(20),
+      order_by: z.preprocess(
+        (value) => (value === "breached_date" ? "created_at" : value),
+        z.enum(["created_at", "username", "password", "data"]).optional()
+      ),
+      order_type: z.enum(["asc", "desc"]).optional(),
+    }),
+    handler: async (client, params) => {
+      let assetIds = Array.isArray(params.asset_ids) ? (params.asset_ids as number[]) : undefined;
+      if (typeof params.asset === "string" && params.asset.trim()) {
+        const resolved = await requireExactAsset(client, params.asset);
+        if (!resolved.ok) return resolved.body;
+        assetIds = [resolved.asset.id];
+      }
+      const page = (params.page as number) || 1;
+      const per_page = (params.per_page as number) || 20;
+      const result = await listThreatIntelligence(client, {
+        ...(assetIds ? { asset_ids: assetIds } : {}),
+        ...(typeof params.status === "number" ? { status: params.status } : {}),
+        ...(typeof params.search_text === "string" ? { search_text: params.search_text } : {}),
+        ...(typeof params.integration_type_slug === "string"
+          ? { integration_type_slug: params.integration_type_slug as (typeof THREAT_INTELLIGENCE_SLUGS)[number] }
+          : {}),
+        page,
+        per_page,
+        ...(typeof params.order_by === "string"
+          ? { order_by: params.order_by as "created_at" | "username" | "password" | "data" }
+          : {}),
+        ...(typeof params.order_type === "string" ? { order_type: params.order_type as "asc" | "desc" } : {}),
+      });
+      if (!result.success || !result.data) return toToolError(result);
+      const compact = compactThreatRows(result.data.data || []);
+      const paging = buildPaging({
+        total: result.data.count ?? compact.length,
+        page,
+        perPage: per_page,
+        shown: compact.length,
+      });
+      return createToolResult({
+        success: true,
+        message: `${compact.length} threat intelligence row(s)`,
+        formatted: `${paging.line}\n${compact.map((row) => `- ${row.username ?? "?"} @ ${row.url ?? row.asset ?? "?"} (${row.platform ?? "unknown"}; password_present=${row.password_present})`).join("\n") || "No threat intelligence rows."}`,
+        data: compact,
+        total: paging.total,
+        page: paging.page,
+        per_page: paging.per_page,
+        paging,
+        info: {
+          password_note: "Leaked passwords are never shown here; open Threat Intelligence in the app to view them.",
+        },
+      });
+    },
+  },
+  {
+    name: "get_scan_terminal",
+    description: `Use when: live scan terminal lines, optionally by asset, severity or scan name.
+Do not use when: they want finished findings; use get_vulnerabilities.
+Example: "show the scan terminal for example.com"`,
+    schema: z.object({
+      asset: z.string().max(2048).optional(),
+      scan_name: z.string().max(2048).optional(),
+      scan: z.string().max(2048).optional().describe("Alias for scan_name"),
+      scan_group_output_slug: z.string().max(2048).optional(),
+      severity: z.array(z.number().int().min(1).max(5)).max(5).optional(),
+      scan_status: z.preprocess((value) => {
+        if (value === undefined || value === null || value === "") return undefined;
+        const map: Record<string, number> = {
+          queued: 0,
+          running: 1,
+          ongoing: 0,
+          finished: 1,
+          completed: 2,
+          error: 2,
+          failed: 3,
+          cancelled: 4,
+          canceled: 4,
+          timeout: 5,
+        };
+        const toCode = (item: unknown) => {
+          if (typeof item === "number") return item;
+          const key = String(item).toLowerCase();
+          return map[key] ?? Number(item);
+        };
+        return (Array.isArray(value) ? value : [value]).map(toCode).filter((item) => Number.isFinite(item));
+      }, z.array(z.number().int()).max(20).optional()),
+      status: z.preprocess((value) => {
+        if (value === undefined || value === null || value === "") return undefined;
+        return Array.isArray(value) ? value : [value];
+      }, z.array(z.union([z.number().int(), z.string().max(64)])).max(20).optional()).describe("Alias for scan_status"),
+      source: z.array(z.number().int()).max(20).optional(),
+      page: z.number().int().min(1).max(100).optional().default(1),
+      per_page: z.number().int().min(1).max(100).optional().default(20),
+      limit: z.number().int().min(1).max(100).optional().describe("Alias for per_page"),
+    }),
+    handler: async (client, params) => {
+      let asset = typeof params.asset === "string" ? params.asset : undefined;
+      if (asset) {
+        const resolved = await requireExactAsset(client, asset);
+        if (!resolved.ok) return resolved.body;
+        asset = resolved.asset.name;
+      }
+      const page = (params.page as number) || 1;
+      // Terminal UI caps page size at 50 even though schema allows up to 100.
+      const per_page = Math.min((params.per_page as number) || (params.limit as number) || 20, 50);
+      const scanName =
+        (typeof params.scan_name === "string" && params.scan_name) ||
+        (typeof params.scan === "string" && params.scan) ||
+        undefined;
+      const scanStatus = (params.scan_status as number[] | undefined) ?? (params.status as number[] | undefined);
+      const result = await getScanTerminal(client, {
+        ...(asset ? { asset } : {}),
+        ...(scanName ? { scan_name: scanName } : {}),
+        ...(typeof params.scan_group_output_slug === "string"
+          ? { scan_group_output_slug: params.scan_group_output_slug }
+          : {}),
+        ...(Array.isArray(params.severity) ? { severity: params.severity as number[] } : {}),
+        ...(scanStatus ? { scan_status: scanStatus } : {}),
+        ...(Array.isArray(params.source) ? { source: params.source as number[] } : {}),
+        page,
+        per_page,
+      });
+      if (!result.success || !result.data) return toToolError(result);
+      const items = result.data.items || [];
+      const compact = items.map((item) => {
+        const data = (item.data as Record<string, unknown> | undefined) ?? item;
+        const severity = Number(data.severity ?? data.severity_id ?? 0) as 1 | 2 | 3 | 4 | 5;
+        return {
+          timestamp: item.created_at ?? data.created_at ?? null,
+          severity: SEVERITY_LABELS[severity] ?? String(data.severity ?? "unknown"),
+          line: String(data.message ?? data.text ?? data.scan_name ?? data.name ?? JSON.stringify(data)),
+        };
+      });
+      const meta = result.data.metadata ?? {};
+      const paging = buildPaging({
+        total: Number(meta.total ?? compact.length),
+        page,
+        perPage: per_page,
+        shown: compact.length,
+      });
+      return createToolResult({
+        success: true,
+        message: `${compact.length} terminal line(s)`,
+        formatted: `${paging.line}\n${compact.map((row) => `- [${row.severity}] ${row.line}`).join("\n") || "No terminal lines."}`,
+        data: compact,
+        total: paging.total,
+        page: paging.page,
+        per_page: paging.per_page,
+        paging,
+        ...(Array.isArray(meta.cloud_ips) ? { cloud_ips: meta.cloud_ips, cloud_ips_note: "Allowlist these S4E Cloud IPs if scans are blocked." } : {}),
+      });
+    },
+  },
+  {
+    name: "get_monthly_stats",
+    description: `Use when: monthly scan totals (executions, finished, error, inaccessible, findings).
+Do not use when: they want crawler URL totals; use get_crawler_stats.
+Example: "monthly scan stats for this account"`,
+    schema: z.object({
+      asset: z.string().max(2048).optional(),
+      asset_id: z.number().int().optional(),
+      month: z.number().int().min(1).max(12).optional(),
+      until_date: z.number().int().optional(),
+    }),
+    handler: async (client, params) => {
+      let assetId = typeof params.asset_id === "number" ? params.asset_id : undefined;
+      if (typeof params.asset === "string" && params.asset.trim() && assetId === undefined) {
+        const resolved = await requireExactAsset(client, params.asset);
+        if (!resolved.ok) return resolved.body;
+        assetId = resolved.asset.id;
+      }
+      const result = await getMonthlyTotalStats(client, {
+        ...(assetId !== undefined ? { asset_id: assetId } : {}),
+        ...(typeof params.month === "number" ? { month: params.month } : {}),
+        ...(typeof params.until_date === "number" ? { until_date: params.until_date } : {}),
+      });
+      if (!result.success || !result.data) return toToolError(result);
+      const rows = Array.isArray(result.data) ? result.data : [result.data as Record<string, unknown>];
+      const row = (rows[0] ?? {}) as Record<string, unknown>;
+      return createToolResult({
+        success: true,
+        message: "Monthly stats",
+        data: {
+          month: row.month ?? params.month ?? null,
+          scan_executions: row.scan_executions ?? row.total_scans ?? row.total ?? null,
+          finished: row.finished ?? row.finished_count ?? null,
+          error: row.error ?? row.error_count ?? null,
+          inaccessible: row.inaccessible ?? row.inaccessible_count ?? null,
+          with_findings: row.with_findings ?? row.findings_count ?? null,
+          total_url: row.total_url ?? null,
+          total_uniq_request: row.total_uniq_request ?? null,
+          raw: row,
+        },
+      });
+    },
+  },
+  {
+    name: "get_scan_timeline",
+    description: `Use when: the scan activity timeline for assets over a date range (default last 7 days).
+Do not use when: they only want port open/close events; use get_port_changes.
+Example: "show the scan timeline for the last week"`,
+    schema: z.object({
+      asset: z.string().max(2048).optional(),
+      asset_ids: z.array(z.number().int()).max(200).optional(),
+      started_at: z.number().int().optional(),
+      finished_at: z.number().int().optional(),
+      page: z.number().int().min(1).max(100).optional().default(1),
+      per_page: z.number().int().min(1).max(100).optional().default(20),
+      active_only: z.boolean().optional(),
+    }),
+    handler: async (client, params) => {
+      let assetIds = Array.isArray(params.asset_ids) ? (params.asset_ids as number[]) : undefined;
+      if (typeof params.asset === "string" && params.asset.trim()) {
+        const resolved = await requireExactAsset(client, params.asset);
+        if (!resolved.ok) return resolved.body;
+        assetIds = [resolved.asset.id];
+      }
+      const now = Date.now();
+      const finishedAt = typeof params.finished_at === "number" ? params.finished_at : now;
+      const startedAt =
+        typeof params.started_at === "number" ? params.started_at : finishedAt - 7 * 24 * 60 * 60 * 1000;
+      const page = (params.page as number) || 1;
+      const per_page = (params.per_page as number) || 20;
+      if (params.active_only === true) {
+        const active = await getActiveTimeline(client, {
+          ...(assetIds ? { asset_ids: assetIds } : {}),
+          started_at: startedAt,
+          finished_at: finishedAt,
+        });
+        if (!active.success) return toToolError(active);
+        return createToolResult({
+          success: true,
+          message: "Active timeline",
+          data: {
+            active_count: active.data?.total_count ?? 0,
+            started_at: startedAt,
+            finished_at: finishedAt,
+          },
+        });
+      }
+      const result = await getTimelineList(client, {
+        ...(assetIds ? { asset_ids: assetIds } : {}),
+        started_at: startedAt,
+        finished_at: finishedAt,
+      });
+      if (!result.success || !result.data) return toToolError(result);
+      const items = result.data.items || [];
+      const compact = items.map((row) => ({
+        time: row.start_at ?? row.started_at ?? row.time ?? null,
+        asset: Array.isArray(row.assets)
+          ? (row.assets as Array<{ asset?: string }>).map((a) => a.asset).filter(Boolean).join(", ")
+          : row.asset ?? null,
+        event: row.event ?? row.scan_status ?? row.source ?? "scan",
+        detail: row.detail ?? (typeof row.total_scans === "number" ? `${row.total_scans} scan(s)` : null),
+      }));
+      const start = (page - 1) * per_page;
+      const pageRows = compact.slice(start, start + per_page);
+      const paging = buildPaging({ total: compact.length, page, perPage: per_page, shown: pageRows.length });
+      return createToolResult({
+        success: true,
+        message: `${pageRows.length} timeline event(s)`,
+        formatted: `${paging.line}\n${pageRows.map((row) => `- ${row.time}: ${row.asset ?? "?"} (${row.event})`).join("\n") || "No timeline events."}`,
+        data: pageRows,
+        total: paging.total,
+        page: paging.page,
+        per_page: paging.per_page,
+        paging,
+      });
+    },
+  },
+  {
+    name: "get_port_changes",
+    description: `Use when: ports that opened or closed (active/passive) on assets in a date range.
+Do not use when: they want the full scan timeline; use get_scan_timeline.
+Example: "which ports changed in the last week?"`,
+    schema: z.object({
+      asset: z.string().max(2048).optional(),
+      asset_ids: z.array(z.number().int()).max(200).optional(),
+      started_at: z.number().int().optional(),
+      finished_at: z.number().int().optional(),
+      page: z.number().int().min(1).max(100).optional().default(1),
+      per_page: z.number().int().min(1).max(100).optional().default(20),
+    }),
+    handler: async (client, params) => {
+      let assetIds = Array.isArray(params.asset_ids) ? (params.asset_ids as number[]) : undefined;
+      if (typeof params.asset === "string" && params.asset.trim()) {
+        const resolved = await requireExactAsset(client, params.asset);
+        if (!resolved.ok) return resolved.body;
+        assetIds = [resolved.asset.id];
+      }
+      const now = Date.now();
+      const finishedAt = typeof params.finished_at === "number" ? params.finished_at : now;
+      const startedAt =
+        typeof params.started_at === "number" ? params.started_at : finishedAt - 7 * 24 * 60 * 60 * 1000;
+      const page = (params.page as number) || 1;
+      const per_page = (params.per_page as number) || 20;
+      // Same /dashboard/timeline-list payload as get_scan_timeline; filter port events client side.
+      const result = await getTimelineList(client, {
+        ...(assetIds ? { asset_ids: assetIds } : {}),
+        started_at: startedAt,
+        finished_at: finishedAt,
+      });
+      if (!result.success || !result.data) return toToolError(result);
+      const items = (result.data.items || []).filter((row) => isPortChangeEvent(row));
+      const compact = items.map((row) => ({
+        asset: (row.asset as string | undefined) ?? null,
+        port: (row.port as number | undefined) ?? null,
+        protocol: (row.protocol as string | undefined) ?? null,
+        state: (row.state as string | undefined) ?? (row.event as string | undefined) ?? null,
+        seen_at: row.seen_at ?? row.time ?? row.start_at ?? null,
+      }));
+      const start = (page - 1) * per_page;
+      const pageRows = compact.slice(start, start + per_page);
+      const paging = buildPaging({ total: compact.length, page, perPage: per_page, shown: pageRows.length });
+      return createToolResult({
+        success: true,
+        message: `${pageRows.length} port change(s)`,
+        formatted: `${paging.line}\n${pageRows.map((row) => `- ${row.asset ?? "?"}:${row.port ?? "?"} ${row.state ?? "?"}`).join("\n") || "No port changes."}`,
+        data: pageRows,
+        total: paging.total,
+        page: paging.page,
+        per_page: paging.per_page,
+        paging,
+      });
     },
   },
 ];

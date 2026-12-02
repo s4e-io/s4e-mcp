@@ -1,0 +1,137 @@
+import { describe, expect, it } from "vitest";
+import { getToolByName } from "../src/tools/registry.js";
+import { asClient, FixtureClient, FIXTURE_EVAL_ENV } from "../src/fixture/index.js";
+import { unwrapToolResult } from "./eval/outcome.js";
+
+describe("list_crawled_urls", () => {
+  it("lists compact crawled URL rows with paging", async () => {
+    const tool = getToolByName("list_crawled_urls")!;
+    const body = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ asset: FIXTURE_EVAL_ENV.asset, per_page: 10 })
+      )
+    );
+    expect(body.success).toBe(true);
+    expect(Array.isArray(body.data)).toBe(true);
+    expect((body.data as unknown[]).length).toBeGreaterThan(0);
+    expect(body.data[0]).toMatchObject({
+      asset: FIXTURE_EVAL_ENV.asset,
+      endpoint: expect.any(String),
+      method: expect.any(String),
+    });
+  });
+
+  it("filters by method and status_code", async () => {
+    const tool = getToolByName("list_crawled_urls")!;
+    const body = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ method: ["POST"], status_code: [403] })
+      )
+    );
+    expect(body.success).toBe(true);
+    expect(body.data).toEqual([
+      expect.objectContaining({ method: "POST", status_code: 403 }),
+    ]);
+  });
+
+  it("returns forbidden for restricted tokens", async () => {
+    const tool = getToolByName("list_crawled_urls")!;
+    const body = unwrapToolResult(
+      await tool.handler(asClient(new FixtureClient("restricted")), tool.schema.parse({}))
+    );
+    expect(body).toMatchObject({ ok: false, code: "forbidden" });
+  });
+});
+
+describe("get_crawler_stats", () => {
+  it("merges monthly url, unique request, and extension surface into one object", async () => {
+    const tool = getToolByName("get_crawler_stats")!;
+    const body = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ asset: FIXTURE_EVAL_ENV.asset })
+      )
+    );
+    expect(body.success).toBe(true);
+    expect(body.data).toMatchObject({
+      total_urls: 120,
+      unique_requests: 80,
+      change_from_previous_month: { total_urls: 20, unique_requests: 10 },
+      extension_surface: expect.objectContaining({ scanable_url_count: 4 }),
+    });
+  });
+});
+
+describe("list_threat_intelligence", () => {
+  it("never returns password values", async () => {
+    const tool = getToolByName("list_threat_intelligence")!;
+    const body = unwrapToolResult(
+      await tool.handler(asClient(new FixtureClient()), tool.schema.parse({}))
+    );
+    expect(body.success).toBe(true);
+    const rows = body.data as Array<Record<string, unknown>>;
+    expect(rows.length).toBe(2);
+    expect(rows[0]).toMatchObject({ password_present: true });
+    expect(rows[1]).toMatchObject({ password_present: false });
+    expect(rows.every((row) => !("password" in row))).toBe(true);
+  });
+});
+
+describe("get_scan_terminal", () => {
+  it("returns severity labels and cloud_ips metadata", async () => {
+    const tool = getToolByName("get_scan_terminal")!;
+    const body = unwrapToolResult(
+      await tool.handler(asClient(new FixtureClient()), tool.schema.parse({ per_page: 5 }))
+    );
+    expect(body.success).toBe(true);
+    expect((body.data as unknown[]).length).toBe(5);
+    expect(body.cloud_ips).toEqual(["203.0.113.50", "203.0.113.51"]);
+    expect(String((body.data as Array<{ severity: string }>)[0].severity)).toMatch(
+      /Information|Low|Medium|High|Critical/
+    );
+  });
+});
+
+describe("get_monthly_stats", () => {
+  it("returns monthly totals from get-monthly-total-stats", async () => {
+    const tool = getToolByName("get_monthly_stats")!;
+    const body = unwrapToolResult(
+      await tool.handler(asClient(new FixtureClient()), tool.schema.parse({}))
+    );
+    expect(body.success).toBe(true);
+    expect(body.data).toMatchObject({
+      scan_executions: 42,
+      finished: 30,
+      error: 4,
+      inaccessible: 2,
+      with_findings: 12,
+    });
+  });
+});
+
+describe("get_scan_timeline and get_port_changes", () => {
+  it("returns timeline events for the default window", async () => {
+    const tool = getToolByName("get_scan_timeline")!;
+    const body = unwrapToolResult(
+      await tool.handler(asClient(new FixtureClient()), tool.schema.parse({}))
+    );
+    expect(body.success).toBe(true);
+    expect((body.data as unknown[]).length).toBeGreaterThan(0);
+  });
+
+  it("filters port open/close events from the same timeline endpoint", async () => {
+    const tool = getToolByName("get_port_changes")!;
+    const fixture = new FixtureClient();
+    const body = unwrapToolResult(
+      await tool.handler(asClient(fixture), tool.schema.parse({}))
+    );
+    expect(body.success).toBe(true);
+    expect(body.data).toEqual([
+      expect.objectContaining({ port: 443, state: "active" }),
+      expect.objectContaining({ port: 3389, state: "passive" }),
+    ]);
+    expect(fixture.calls.every((call) => call.endpoint === "/dashboard/timeline-list")).toBe(true);
+  });
+});

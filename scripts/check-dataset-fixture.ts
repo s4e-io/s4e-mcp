@@ -40,6 +40,7 @@ const PLACEHOLDERS: Record<string, string> = {
   "{{scan}}": "xss",
   "{{id}}": "1001",
   "{{n}}": "20",
+  "{{port}}": "443",
   "{{url}}": "https://alpha.example.test/",
   "{{url_path}}": "/logout",
   "{{scan_slug}}": "group-full",

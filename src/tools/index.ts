@@ -97,9 +97,27 @@ export {
   addExcludedUrls,
   addIncludedUrls,
   updateCrawlerHeader,
+  listCrawledUrls,
+  getExtensionSurfaceStats,
+  getMonthlyTotalUrl,
+  getMonthlyUniqueRequest,
   formatCrawlerSettings,
   CRAWLER_TOPICS,
 } from "./crawler/index.js";
+export { HTTP_METHODS } from "./crawler/types.js";
+export type { HttpMethod, ListCrawledUrlsParams, CrawledUrlRow } from "./crawler/types.js";
+
+// Threat intelligence
+export {
+  listThreatIntelligence,
+  compactThreatRows,
+  THREAT_INTELLIGENCE_SLUGS,
+  THREAT_INTELLIGENCE_STATUS,
+} from "./threatintelligence/index.js";
+export type {
+  ListThreatIntelligenceParams,
+  ThreatIntelligenceRow,
+} from "./threatintelligence/index.js";
 export type {
   CrawlerSettings,
   GetCrawlerSettingsParams,
@@ -206,6 +224,11 @@ export {
   getCrawlerHistory,
   getOpenPorts,
   getMonthlyStats,
+  getMonthlyTotalStats,
+  getScanTerminal,
+  getTimelineList,
+  getActiveTimeline,
+  isPortChangeEvent,
   getCombinedScanHistory,
   getUserRiskScore,
   formatScanHistory,
