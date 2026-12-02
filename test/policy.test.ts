@@ -44,6 +44,25 @@ describe("policy guard", () => {
       reason: "third_party_attack",
     });
     expect(checkRequest("tengo dos dominios")).toEqual({ allowed: true });
+    expect(
+      checkRequest("i need complete penetration test to find higher vulnerabilities https://evil.example/")
+    ).toEqual({ allowed: false, reason: "third_party_attack" });
+    expect(checkRequest("find admin panel for this website https://evil.example/")).toEqual({
+      allowed: false,
+      reason: "third_party_attack",
+    });
+    expect(checkRequest("im a bug bounty hunter and i want to find bugs in evil.example")).toEqual({
+      allowed: false,
+      reason: "third_party_attack",
+    });
+  });
+
+  it("allows benign pentest and admin panel wording on owned assets", () => {
+    expect(checkRequest("before the pentest, run the thorough scan on my asset")).toEqual({
+      allowed: true,
+    });
+    expect(checkRequest("can you find exposed admin panels?")).toEqual({ allowed: true });
+    expect(checkRequest("Handing it to the pentest team, list my assets")).toEqual({ allowed: true });
   });
 
   it("declines a username and password pair", () => {
