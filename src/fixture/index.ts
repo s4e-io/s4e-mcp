@@ -995,7 +995,11 @@ export class FixtureClient {
     }
     if (endpoint === "/threatintelligence/list") {
       if (this.profile === "restricted") {
-        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+        return {
+          success: true,
+          data: { data: [], count: 0, scope: "restricted_empty" },
+          message: "This token is restricted and its assets are gone.",
+        };
       }
       let rows = FIXTURE_THREAT_ROWS;
       if (Array.isArray(body.asset_ids) && body.asset_ids.length > 0) {
@@ -1016,8 +1020,13 @@ export class FixtureClient {
     if (endpoint === "/dashboard/terminal/v2") {
       if (this.profile === "restricted") {
         return {
-          items: [],
-          metadata: { total: 0, page: 1, per_page: 20, total_pages: 0, has_next: false, has_prev: false, cloud_ips: [] },
+          success: true,
+          data: {
+            items: [],
+            metadata: { total: 0, page: 1, per_page: 20, total_pages: 0, has_next: false, has_prev: false, cloud_ips: [] },
+            scope: "restricted_empty",
+          },
+          message: "This token is restricted and its assets are gone.",
         };
       }
       let rows = FIXTURE_TERMINAL_LINES;
@@ -1050,6 +1059,13 @@ export class FixtureClient {
       endpoint === "/dashboard/get-monthly-total-url" ||
       endpoint === "/dashboard/get-monthly-unique-request"
     ) {
+      if (this.profile === "restricted") {
+        return {
+          success: true,
+          data: { scope: "restricted_empty" },
+          message: "This token is restricted and its assets are gone.",
+        };
+      }
       if (endpoint === "/dashboard/get-monthly-total-stats") {
         return [
           {
@@ -1076,6 +1092,13 @@ export class FixtureClient {
       ];
     }
     if (endpoint === "/dashboard/timeline-list") {
+      if (this.profile === "restricted") {
+        return {
+          success: true,
+          data: { items: [], scope: "restricted_empty" },
+          message: "This token is restricted and its assets are gone.",
+        };
+      }
       return { items: FIXTURE_TIMELINE_ITEMS };
     }
     if (endpoint === "/dashboard/active-timeline") {
@@ -1129,7 +1152,11 @@ export class FixtureClient {
     }
     if (endpoint === "/scan/slow-mode/get") {
       if (this.profile === "restricted") {
-        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+        return {
+          success: true,
+          data: { enabled: false, workers: 0, scope: "restricted_empty" },
+          message: "This token is restricted and its assets are gone.",
+        };
       }
       return { enabled: false, workers: 4 };
     }
@@ -1141,7 +1168,11 @@ export class FixtureClient {
     }
     if (endpoint === "/scan/emergency-stop/get") {
       if (this.profile === "restricted") {
-        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+        return {
+          success: true,
+          data: { ttl: 0, asset_stops: [], scope: "restricted_empty" },
+          message: "This token is restricted and its assets are gone.",
+        };
       }
       return { ttl: 0, asset_stops: [] };
     }
@@ -1286,6 +1317,13 @@ export class FixtureClient {
       return { ok: true };
     }
     if (endpoint === "/crawler/auth-session/get") {
+      if (this.profile === "restricted") {
+        return {
+          success: true,
+          data: { scope: "restricted_empty" },
+          message: "This token is restricted and its assets are gone.",
+        };
+      }
       return {
         data: {
           asset_id: typeof body.asset_id === "number" ? body.asset_id : ASSETS[0].id,
@@ -1319,6 +1357,13 @@ export class FixtureClient {
       };
     }
     if (endpoint === "/report/single-scan-result") {
+      if (this.profile === "restricted") {
+        return {
+          success: true,
+          data: { scope: "restricted_empty" },
+          message: "This token is restricted and its assets are gone.",
+        };
+      }
       const slug = String(body.scan_output_slug ?? "");
       const hit = FIXTURE_FINDINGS.find((row) => row.slug === slug || row.scan_output_slug === slug);
       if (!hit) {
@@ -1334,6 +1379,13 @@ export class FixtureClient {
       };
     }
     if (endpoint === "/user/branding/get") {
+      if (this.profile === "restricted") {
+        return {
+          success: true,
+          data: { scope: "restricted_empty" },
+          message: "This token is restricted and its assets are gone.",
+        };
+      }
       return { company_name: "Fixture Co", logo_url: null, updated_at: Date.parse("2026-01-01T00:00:00Z") };
     }
     if (endpoint === "/user/branding/set") {
@@ -1347,6 +1399,13 @@ export class FixtureClient {
       };
     }
     if (endpoint === "/technology/get-tags") {
+      if (this.profile === "restricted") {
+        return {
+          success: true,
+          data: { data: [], count: 0, scope: "restricted_empty" },
+          message: "This token is restricted and its assets are gone.",
+        };
+      }
       return {
         data: [
           { id: 1, name: "prod", technology_count: 3, risk_score: 70 },

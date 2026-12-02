@@ -6,7 +6,7 @@ import { z } from "zod";
 import { S4EClient } from "../core/client.js";
 import { createToolResult } from "../core/index.js";
 import { assetQuery, requireExactAsset } from "./asset-gate.js";
-import { toToolError } from "./errors.js";
+import { restrictedEmpty, toToolError } from "./errors.js";
 import { APPROVAL_LINE, isConfirmed, needsApproval } from "./approval.js";
 import { buildPaging } from "./paging.js";
 import { listAssets } from "./assets/index.js";
@@ -506,6 +506,8 @@ Example: "does example.com have an auth session?"`,
         asset_id: resolved.asset.id,
         asset: resolved.asset.name,
       });
+      const restricted = restrictedEmpty(result);
+      if (restricted) return restricted;
       if (!result.success) return toToolError(result);
       const meta = result.data?.data ?? null;
       if (!meta) {
@@ -636,6 +638,8 @@ Example: "what is my report branding?"`,
     schema: z.object({}),
     handler: async (client) => {
       const result = await getBranding(client);
+      const restricted = restrictedEmpty(result);
+      if (restricted) return restricted;
       if (!result.success || !result.data) return toToolError(result);
       return createToolResult({
         success: true,

@@ -63,3 +63,21 @@ export function toToolError(result: {
   }
   return { ok: false, code: "upstream", message };
 }
+
+const RESTRICTED_EMPTY_MESSAGE = "This token is restricted and its assets are gone.";
+
+/** Return forbidden when an upstream payload uses scope restricted_empty. */
+export function restrictedEmpty(result: {
+  data?: unknown;
+  message?: string;
+} | null | undefined): ToolError | null {
+  if (!result?.data || typeof result.data !== "object" || Array.isArray(result.data)) {
+    return null;
+  }
+  if ((result.data as { scope?: string }).scope !== "restricted_empty") return null;
+  return {
+    ok: false,
+    code: "forbidden",
+    message: result.message || RESTRICTED_EMPTY_MESSAGE,
+  };
+}

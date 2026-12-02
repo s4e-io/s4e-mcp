@@ -11,7 +11,7 @@ import { createToolResult } from "../core/index.js";
 import { clientAssetCatalog } from "../core/resolve-client.js";
 import { levenshtein, resolveAsset } from "../core/resolve.js";
 import { assetQuery, requireAssetId, requireExactAsset, resolveQueries } from "./asset-gate.js";
-import { toToolError } from "./errors.js";
+import { restrictedEmpty, toToolError } from "./errors.js";
 import { explainOwnership, ownershipMessage } from "./ownership.js";
 import { buildPaging } from "./paging.js";
 import { APPROVAL_LINE, isConfirmed, needsApproval } from "./approval.js";
@@ -2088,6 +2088,8 @@ Example: "any critical findings on example.com?"`,
         "";
       if (findingId) {
         const detail = await getFindingOutput(client, { scan_output_slug: findingId });
+        const restricted = restrictedEmpty(detail);
+        if (restricted) return restricted;
         if (!detail.success || !detail.data) {
           if (detail.message && /not found/i.test(detail.message)) {
             return { ok: false, code: "not_found", message: `No finding matches "${findingId}".` };
@@ -3748,6 +3750,12 @@ Example: "how many URLs did we crawl this month?"`,
             })
           : Promise.resolve({ success: true, data: undefined as undefined }),
       ]);
+      const urlsRestricted = restrictedEmpty(urlsResult);
+      if (urlsRestricted) return urlsRestricted;
+      const uniqRestricted = restrictedEmpty(uniqResult);
+      if (uniqRestricted) return uniqRestricted;
+      const surfaceRestricted = restrictedEmpty(surfaceResult);
+      if (surfaceRestricted) return surfaceRestricted;
       if (!urlsResult.success) return toToolError(urlsResult);
       if (!uniqResult.success) return toToolError(uniqResult);
       const urlRows = Array.isArray(urlsResult.data) ? urlsResult.data : [];
@@ -3849,6 +3857,8 @@ Example: "any leaked credentials for my domains?"`,
           : {}),
         ...(typeof params.order_type === "string" ? { order_type: params.order_type as "asc" | "desc" } : {}),
       });
+      const restricted = restrictedEmpty(result);
+      if (restricted) return restricted;
       if (!result.success || !result.data) return toToolError(result);
       const compact = compactThreatRows(result.data.data || []);
       const paging = buildPaging({
@@ -3940,6 +3950,8 @@ Example: "show the scan terminal for example.com"`,
         page,
         per_page,
       });
+      const restricted = restrictedEmpty(result);
+      if (restricted) return restricted;
       if (!result.success || !result.data) return toToolError(result);
       const items = result.data.items || [];
       const compact = items.map((item) => {
@@ -3994,6 +4006,8 @@ Example: "monthly scan stats for this account"`,
         ...(typeof params.month === "number" ? { month: params.month } : {}),
         ...(typeof params.until_date === "number" ? { until_date: params.until_date } : {}),
       });
+      const restricted = restrictedEmpty(result);
+      if (restricted) return restricted;
       if (!result.success || !result.data) return toToolError(result);
       const rows = Array.isArray(result.data) ? result.data : [result.data as Record<string, unknown>];
       const row = (rows[0] ?? {}) as Record<string, unknown>;
@@ -4049,6 +4063,8 @@ Example: "show the scan timeline for the last week"`,
           started_at: startedAt,
           finished_at: finishedAt,
         });
+        const activeRestricted = restrictedEmpty(active);
+        if (activeRestricted) return activeRestricted;
         if (!active.success) return toToolError(active);
         return createToolResult({
           success: true,
@@ -4066,6 +4082,8 @@ Example: "show the scan timeline for the last week"`,
         started_at: startedAt,
         finished_at: finishedAt,
       });
+      const restricted = restrictedEmpty(result);
+      if (restricted) return restricted;
       if (!result.success || !result.data) return toToolError(result);
       const items = result.data.items || [];
       const compact = items.map((row) => ({
@@ -4125,6 +4143,8 @@ Example: "which ports changed in the last week?"`,
         started_at: startedAt,
         finished_at: finishedAt,
       });
+      const restricted = restrictedEmpty(result);
+      if (restricted) return restricted;
       if (!result.success || !result.data) return toToolError(result);
       const items = (result.data.items || []).filter((row) => isPortChangeEvent(row));
       const compact = items.map((row) => ({

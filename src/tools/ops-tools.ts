@@ -6,7 +6,7 @@ import { z } from "zod";
 import { S4EClient } from "../core/client.js";
 import { createToolResult } from "../core/index.js";
 import { assetQuery, requireExactAsset, resolveQueries } from "./asset-gate.js";
-import { toToolError } from "./errors.js";
+import { restrictedEmpty, toToolError } from "./errors.js";
 import { APPROVAL_LINE, isConfirmed, needsApproval } from "./approval.js";
 import { buildPaging } from "./paging.js";
 import { listAssets } from "./assets/index.js";
@@ -546,6 +546,8 @@ Example: "disable skip schedule 12"`,
             : undefined;
       if (scheduleId === undefined) {
         const listed = await listSchedules(client, { page: 1, per_page: 100 });
+        const listedRestricted = restrictedEmpty(listed);
+        if (listedRestricted) return listedRestricted;
         if (!listed.success || !listed.data) return toToolError(listed);
         let rows = listed.data.scheduled_scans || [];
         if (typeof params.asset === "string" && params.asset.trim()) {
@@ -558,6 +560,8 @@ Example: "disable skip schedule 12"`,
           );
         } else if (typeof params.tag === "string" && params.tag.trim()) {
           const tagged = await listAssets(client, { tag: params.tag.trim(), page: 1, per_page: 100 });
+          const taggedRestricted = restrictedEmpty(tagged);
+          if (taggedRestricted) return taggedRestricted;
           if (!tagged.success || !tagged.data) return toToolError(tagged);
           const ids = new Set((tagged.data.asset || []).map((row) => row.id));
           rows = rows.filter(
@@ -655,6 +659,8 @@ Example: "is slow mode on?"`,
     schema: z.object({}),
     handler: async (client) => {
       const result = await getSlowMode(client);
+      const restricted = restrictedEmpty(result);
+      if (restricted) return restricted;
       if (!result.success || !result.data) return toToolError(result);
       return createToolResult({
         success: true,
@@ -713,6 +719,8 @@ Example: "is emergency stop on?"`,
     }),
     handler: async (client, params) => {
       const result = await getEmergencyStop(client);
+      const restricted = restrictedEmpty(result);
+      if (restricted) return restricted;
       if (!result.success || !result.data) return toToolError(result);
       let assetStops = result.data.asset_stops || [];
       if (typeof params.asset === "string" && params.asset.trim()) {
