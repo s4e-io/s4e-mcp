@@ -3808,11 +3808,24 @@ Example: "any leaked credentials for my domains?"`,
       per_page: z.number().int().min(1).max(100).optional().default(20),
       order_by: z.preprocess(
         (value) => (value === "breached_date" ? "created_at" : value),
-        z.enum(["created_at", "username", "password", "data"]).optional()
+        z.string().max(32).optional()
       ),
       order_type: z.enum(["asc", "desc"]).optional(),
     }),
     handler: async (client, params) => {
+      const orderByRaw =
+        typeof params.order_by === "string" && params.order_by.trim() ? params.order_by.trim() : undefined;
+      const allowedOrderBy = new Set(["created_at", "username", "data"]);
+      if (orderByRaw && !allowedOrderBy.has(orderByRaw)) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message:
+            orderByRaw === "password"
+              ? 'order_by "password" is not allowed'
+              : `order_by must be one of created_at, username, data`,
+        };
+      }
       let assetIds = Array.isArray(params.asset_ids) ? (params.asset_ids as number[]) : undefined;
       if (typeof params.asset === "string" && params.asset.trim()) {
         const resolved = await requireExactAsset(client, params.asset);
@@ -3830,8 +3843,8 @@ Example: "any leaked credentials for my domains?"`,
           : {}),
         page,
         per_page,
-        ...(typeof params.order_by === "string"
-          ? { order_by: params.order_by as "created_at" | "username" | "password" | "data" }
+        ...(orderByRaw
+          ? { order_by: orderByRaw as "created_at" | "username" | "data" }
           : {}),
         ...(typeof params.order_type === "string" ? { order_type: params.order_type as "asc" | "desc" } : {}),
       });

@@ -77,6 +77,20 @@ describe("list_threat_intelligence", () => {
     expect(rows[1]).toMatchObject({ password_present: false });
     expect(rows.every((row) => !("password" in row))).toBe(true);
   });
+
+  it("rejects order_by password before calling the API", async () => {
+    const tool = getToolByName("list_threat_intelligence")!;
+    const fixture = new FixtureClient();
+    const body = unwrapToolResult(
+      await tool.handler(
+        asClient(fixture),
+        tool.schema.parse({ order_by: "password" })
+      )
+    );
+    expect(body).toMatchObject({ ok: false, code: "invalid_input" });
+    expect(fixture.calls.some((call) => call.endpoint === "/threatintelligence/list")).toBe(false);
+    expect(fixture.calls).toHaveLength(0);
+  });
 });
 
 describe("get_scan_terminal", () => {

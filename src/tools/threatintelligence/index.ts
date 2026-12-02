@@ -17,7 +17,7 @@ export interface ListThreatIntelligenceParams {
   integration_type_slug?: (typeof THREAT_INTELLIGENCE_SLUGS)[number];
   page?: number;
   per_page?: number;
-  order_by?: "created_at" | "username" | "password" | "data";
+  order_by?: "created_at" | "username" | "data";
   order_type?: "asc" | "desc";
 }
 
