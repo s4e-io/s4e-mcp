@@ -928,18 +928,39 @@ Example: "email finding sqli-1 to security@example.com"`,
         (typeof params.finding === "string" && params.finding.trim()) ||
         "";
       if (!findingId) {
-        const query = assetQuery(params);
+        let assetFilter: string | undefined;
+        if (typeof params.asset === "string" && params.asset.trim()) {
+          const resolved = await requireExactAsset(client, params.asset);
+          if (!resolved.ok) return resolved.body;
+          assetFilter = resolved.asset.name;
+        }
         const listed = await getVulnerabilities(client, {
-          ...(query ? { asset: query } : {}),
+          ...(assetFilter ? { asset: assetFilter } : {}),
           ...(Array.isArray(params.severity)
             ? { severity: params.severity as Array<1 | 2 | 3 | 4 | 5> }
             : {}),
           page: 1,
-          per_page: 1,
+          per_page: 5,
         });
         if (!listed.success || !listed.data) return toToolError(listed);
-        const first = (listed.data.report || [])[0];
-        findingId = String(first?.slug || "");
+        const rows = listed.data.report || [];
+        if (rows.length === 0) {
+          return { ok: false, code: "not_found", message: "No finding matched the filters." };
+        }
+        if (rows.length > 1) {
+          return {
+            ok: false,
+            code: "ambiguous",
+            message: "More than one finding matched. Pass finding_id.",
+            candidates: rows.slice(0, 5).map((row) => ({
+              finding_id: String(row.slug || ""),
+              name: row.name ?? null,
+              asset: row.asset ?? null,
+              severity: row.severity ?? null,
+            })),
+          };
+        }
+        findingId = String(rows[0]?.slug || "");
         if (!findingId) {
           return { ok: false, code: "not_found", message: "No finding matched the filters." };
         }

@@ -221,6 +221,24 @@ describe("emergency stop", () => {
 });
 
 describe("finding mail and integrations", () => {
+  it("returns ambiguous when filters match more than one finding", async () => {
+    const tool = getToolByName("send_finding_email")!;
+    const body = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({
+          asset: FIXTURE_EVAL_ENV.asset!,
+          severity: [5],
+          to: ["user@example.test"],
+        })
+      )
+    );
+    expect(body).toMatchObject({ ok: false, code: "ambiguous" });
+    expect(Array.isArray(body.candidates)).toBe(true);
+    expect((body.candidates as unknown[]).length).toBeGreaterThan(1);
+    expect((body.candidates as unknown[]).length).toBeLessThanOrEqual(5);
+  });
+
   it("queues a finding e-mail only to the requested recipients", async () => {
     const tool = getToolByName("send_finding_email")!;
     const preview = unwrapToolResult(
