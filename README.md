@@ -61,7 +61,7 @@ S4E MCP Server starting...
   Mode:    api
   API URL: https://api.s4e.io/api
   Listen:  http://0.0.0.0:8000
-Registered 59 tools
+Registered 62 tools
 MCP endpoint: http://0.0.0.0:8000/mcp
 ```
 
@@ -71,7 +71,7 @@ Quick health check:
 
 ```bash
 curl http://localhost:8787/health
-# → {"status":"ok","env":"local","mode":"api","apiUrl":"...","tools":59}
+# → {"status":"ok","env":"local","mode":"api","apiUrl":"...","tools":62}
 ```
 
 ### Platform Notes
@@ -241,7 +241,7 @@ After adding the client, try simple prompts:
 - "Show my asset list"
 - "Start a full scan for example.com"
 
-If the first request doesn't return `/health` 200 + `tools: 59`, see **Troubleshooting** below.
+If the first request doesn't return `/health` 200 + `tools: 62`, see **Troubleshooting** below.
 
 ---
 
@@ -326,7 +326,7 @@ src/
 │   └── index.ts
 │
 ├── tools/                 # Domain modules
-│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (59 tools)
+│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (62 tools)
 │   ├── user/              # Token verify, user info
 │   ├── scans/             # Full / light / crawler scan
 │   ├── assets/            # Domain, IP, CIDR asset management
@@ -420,6 +420,20 @@ Tools that name an asset accept a name or a numeric id and resolve it first:
 
 `find_assets` exposes the same resolution so a client can check a name before
 calling a write tool.
+
+## Asset query language
+
+`query_assets` sends an Asset Manager query string as `q` to `/asset/info/list`.
+Fields: `asset`, `description`, `ip`, `tag`, `type`, `source`, `verified`,
+`premium`, `private`, `srs`, `created`, `premium_changed`. Operators: `=`, `!=`,
+`~`, `!~`, `startsWith`, `endsWith`, `IN`, `NOT IN`, `>`, `>=`, `<`, `<=`, plus
+`AND` / `OR` / parentheses. Date shortcuts: `-24h`, `-7d`, `-30d`, `-90d`, `-1w`.
+Help topic: `asset:query_language`.
+
+Related write tools (approval required):
+
+- `set_advanced_security` — `/asset/settings/change-premium-status`
+- `delete_assets` — `/asset/handler/delete`
 
 ## Eval
 

@@ -18,7 +18,9 @@
     "docker:down": "docker compose down",
     "prepublishOnly": "npm run build",
     "test:eval:live": "tsx test/eval/live.ts",
-    "dataset": "tsx scripts/build-dataset.ts"
+    "dataset": "tsx scripts/build-dataset.ts",
+    "check:endpoints": "tsx scripts/check-endpoints.ts",
+    "check:dataset-fixture": "tsx scripts/check-dataset-fixture.ts"
   },
   "keywords": [
     "mcp",

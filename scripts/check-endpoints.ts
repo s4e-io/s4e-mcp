@@ -1,0 +1,180 @@
+/**
+ * List every public API endpoint the registry tools can call (via fixture recording
+ * of a minimal call per tool), then optionally probe read endpoints live.
+ *
+ * Usage:
+ *   npx tsx scripts/check-endpoints.ts
+ *   S4E_API_URL=... MCP_TOKEN=... npx tsx scripts/check-endpoints.ts --live
+ */
+
+import { getToolByName, getToolNames, TOOL_DEFINITIONS } from "../src/tools/registry.js";
+import { asClient, FixtureClient, FIXTURE_EVAL_ENV } from "../src/fixture/index.js";
+import { WRITE_TOOL_NAMES } from "../src/tools/approval.js";
+import { S4EClient } from "../src/core/client.js";
+
+const WRITE_SET = new Set<string>(WRITE_TOOL_NAMES);
+
+const MINIMAL_ARGS: Record<string, Record<string, unknown>> = {
+  verify_token: {},
+  get_user_info: {},
+  get_package_info: {},
+  get_help: { topic: "overview" },
+  list_topics: {},
+  find_assets: { query: FIXTURE_EVAL_ENV.asset },
+  list_assets: { per_page: 5 },
+  query_assets: { query: "type = domain", per_page: 5 },
+  get_asset_detail: { asset: FIXTURE_EVAL_ENV.asset },
+  list_assets_by_tag: { tag: FIXTURE_EVAL_ENV.tag },
+  list_assets_by_technology: { search: "nginx" },
+  list_assets_by_cve: { cve: "CVE-2024-0001" },
+  list_assets_by_port: { port: 443 },
+  list_technologies: {},
+  list_cves: {},
+  get_vulnerabilities: { per_page: 5 },
+  get_severity_summary: {},
+  get_report_history: {},
+  list_finding_statuses: {},
+  export_report: { output_type: "pdf" },
+  get_security_summary: {},
+  get_scan_history: {},
+  get_open_ports: {},
+  get_user_risk: {},
+  get_asset_risk: { asset: FIXTURE_EVAL_ENV.asset },
+  list_risky_assets: {},
+  list_scans: {},
+  check_capability: { query: "xss" },
+  get_scan_activity_logs: { scan_type: "full", slug: "group-full" },
+  get_crawler_settings: { asset: FIXTURE_EVAL_ENV.asset },
+  list_services: { per_page: 5 },
+  count_services_by_port: {},
+  count_services_by_protocol: {},
+  list_actions: {},
+  list_my_actions: {},
+  get_action_output: { action_uniq_uuid: "action-uuid-1" },
+  list_action_runs: { action_uniq_uuid: "action-uuid-1" },
+  set_advanced_security: { assets: [FIXTURE_EVAL_ENV.asset!], if_premium: true },
+  delete_assets: { assets: [FIXTURE_EVAL_ENV.asset!] },
+  start_full_scan: { asset: FIXTURE_EVAL_ENV.asset },
+  start_light_scan: { asset: FIXTURE_EVAL_ENV.asset },
+  start_crawler_scan: { asset: FIXTURE_EVAL_ENV.asset },
+  start_single_scan: { asset: FIXTURE_EVAL_ENV.asset, slug: "xss" },
+  add_assets: { assets: ["delta.example.test"] },
+  set_finding_status: { findings: ["sqli-1"], status: "fixed" },
+};
+
+const PRIORITY_ENDPOINTS = [
+  "/asset/info/list",
+  "/asset/settings/change-premium-status",
+  "/asset/handler/delete",
+];
+
+async function collectFixtureEndpoints(): Promise<Map<string, Set<string>>> {
+  const byEndpoint = new Map<string, Set<string>>();
+  for (const name of getToolNames()) {
+    const tool = getToolByName(name);
+    if (!tool) continue;
+    const args = MINIMAL_ARGS[name] ?? {};
+    const parsed = tool.schema.safeParse(args);
+    if (!parsed.success) continue;
+    const fixture = new FixtureClient();
+    try {
+      await tool.handler(asClient(fixture), parsed.data as Record<string, unknown>);
+      if (WRITE_SET.has(name)) {
+        const confirmed = tool.schema.safeParse({ ...args, confirm: true });
+        if (confirmed.success) {
+          await tool.handler(asClient(fixture), confirmed.data as Record<string, unknown>);
+        }
+      }
+    } catch {
+      // ignore handler errors; we only care about recorded calls
+    }
+    for (const call of fixture.calls) {
+      const tools = byEndpoint.get(call.endpoint) ?? new Set<string>();
+      tools.add(name);
+      byEndpoint.set(call.endpoint, tools);
+    }
+  }
+  return byEndpoint;
+}
+
+function verdict(httpStatus: number, apiCode: number | undefined): string {
+  if (httpStatus === 404) return "not_found";
+  if (httpStatus >= 500) return "upstream";
+  if (apiCode === 403) return "forbidden";
+  if (apiCode === 400) return "invalid_input";
+  if (httpStatus >= 200 && httpStatus < 300 && (apiCode === undefined || apiCode === 200)) return "ok";
+  if (apiCode === 200) return "ok";
+  return "upstream";
+}
+
+async function main(): Promise<void> {
+  const live = process.argv.includes("--live");
+  const byEndpoint = await collectFixtureEndpoints();
+
+  console.log("Endpoint coverage from fixture tool calls:\n");
+  const endpoints = [...byEndpoint.keys()].sort();
+  for (const endpoint of endpoints) {
+    const tools = [...(byEndpoint.get(endpoint) ?? [])].sort().join(", ");
+    const write = WRITE_SET.has([...byEndpoint.get(endpoint)!][0] ?? "") ? "write" : "read";
+    console.log(`${endpoint}\t${write}\t${tools}`);
+  }
+
+  for (const endpoint of PRIORITY_ENDPOINTS) {
+    if (!byEndpoint.has(endpoint)) {
+      console.error(`Missing priority endpoint coverage: ${endpoint}`);
+      process.exitCode = 1;
+    }
+  }
+
+  const coveredTools = new Set<string>();
+  for (const tools of byEndpoint.values()) for (const tool of tools) coveredTools.add(tool);
+  const uncovered = TOOL_DEFINITIONS.map((tool) => tool.name).filter((name) => !coveredTools.has(name));
+  if (uncovered.length) {
+    console.log("\nTools with no recorded endpoint in this minimal pass:");
+    for (const name of uncovered) console.log(`- ${name}`);
+  }
+
+  console.log(
+    `\nPriority tools: query_assets, set_advanced_security, delete_assets -> ${PRIORITY_ENDPOINTS.join(", ")}`
+  );
+
+  if (!live) {
+    console.log("\nPass --live with S4E_API_URL and MCP_TOKEN to probe read endpoints.");
+    return;
+  }
+
+  const apiUrl = process.env.S4E_API_URL;
+  const token = process.env.MCP_TOKEN;
+  if (!apiUrl || !token) {
+    console.error("S4E_API_URL and MCP_TOKEN are required for --live");
+    process.exitCode = 1;
+    return;
+  }
+
+  const client = new S4EClient({ apiUrl, token });
+  console.log("\nLive read probes:\n");
+  for (const endpoint of endpoints) {
+    const tools = [...(byEndpoint.get(endpoint) ?? [])];
+    const isWrite = tools.some((name) => WRITE_SET.has(name));
+    if (isWrite) {
+      console.log(`${endpoint}\t(write, not called)\t-`);
+      continue;
+    }
+    try {
+      const result = await client.request(endpoint, {});
+      const apiCode = result.success ? 200 : undefined;
+      const message = (result.message || result.error || "").slice(0, 80);
+      const v = result.success ? "ok" : verdict(200, apiCode);
+      console.log(`${endpoint}\t${tools.join(",")}\t${v}\t${message}`);
+      if (v === "not_found" || v === "upstream") process.exitCode = 1;
+    } catch (error) {
+      console.log(`${endpoint}\t${tools.join(",")}\tupstream\t${error instanceof Error ? error.message : error}`);
+      process.exitCode = 1;
+    }
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
