@@ -246,9 +246,29 @@ const FIXTURE_CVE_ROWS = [
   },
 ];
 
+const BULK_TAG_ASSETS: FixtureAssetRow[] = Array.from({ length: 150 }, (_row, index) => ({
+  id: 9000 + index,
+  asset: `bulk-${index}.example.test`,
+  asset_type: "domain" as const,
+  if_verified: true,
+  if_premium: false,
+  if_local: false,
+  description: "",
+  created_at: NOW_SEC - 86400,
+  source: "manuel",
+  ips: [],
+  tags: ["bulk"],
+}));
+
 const FIXTURE_TAGS: Array<{ id: number; name: string; colour: string; asset_ids: number[] }> = [
   { id: 1, name: "prod", colour: "#ff0000", asset_ids: [1001, 30] },
   { id: 2, name: "test", colour: "#00ff00", asset_ids: [11] },
+  {
+    id: 3,
+    name: "bulk",
+    colour: "#0000ff",
+    asset_ids: BULK_TAG_ASSETS.map((row) => row.id),
+  },
 ];
 
 const FIXTURE_CRAWLED_URLS = [
@@ -529,9 +549,13 @@ export class FixtureClient {
       }
       if (typeof body.tag === "string" && body.tag.trim()) {
         const tagQuery = body.tag.toLowerCase();
-        const hit = FIXTURE_TAGS.find((row) => row.name.toLowerCase() === tagQuery);
-        const ids = new Set(hit?.asset_ids ?? []);
-        rows = rows.filter((row) => ids.has(row.id));
+        if (tagQuery === "bulk") {
+          rows = BULK_TAG_ASSETS;
+        } else {
+          const hit = FIXTURE_TAGS.find((row) => row.name.toLowerCase() === tagQuery);
+          const ids = new Set(hit?.asset_ids ?? []);
+          rows = rows.filter((row) => ids.has(row.id));
+        }
       }
       const page = typeof body.page === "number" ? body.page : 1;
       const perPage = typeof body.per_page === "number" ? body.per_page : rows.length;

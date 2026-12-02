@@ -65,6 +65,53 @@ function untilFromParams(params: Record<string, unknown>): number | null | undef
   return undefined;
 }
 
+const SCHEDULE_ASSET_CAP = 512;
+
+async function listAssetsByTagPaged(
+  client: S4EClient,
+  tag: string
+): Promise<
+  | { ok: true; rows: Array<{ id: number; asset: string }>; total: number }
+  | { ok: false; body: unknown }
+> {
+  const perPage = 100;
+  const first = await listAssets(client, { tag, page: 1, per_page: perPage });
+  if (!first.success || !first.data) return { ok: false, body: toToolError(first) };
+  if ((first.data as { scope?: string }).scope === "restricted_empty") {
+    return {
+      ok: false,
+      body: {
+        ok: false,
+        code: "forbidden",
+        message: first.message || "This token is restricted and its assets are gone.",
+      },
+    };
+  }
+  const total = first.data.count ?? (first.data.asset || []).length;
+  if (total > SCHEDULE_ASSET_CAP) {
+    return {
+      ok: false,
+      body: {
+        ok: false,
+        code: "invalid_input",
+        message: `Tag "${tag}" matches ${total} assets; the limit is ${SCHEDULE_ASSET_CAP}.`,
+      },
+    };
+  }
+  const rows = [...(first.data.asset || [])].map((row) => ({ id: row.id, asset: row.asset }));
+  let page = 2;
+  while (rows.length < total) {
+    const next = await listAssets(client, { tag, page, per_page: perPage });
+    if (!next.success || !next.data) return { ok: false, body: toToolError(next) };
+    const batch = next.data.asset || [];
+    if (batch.length === 0) break;
+    for (const row of batch) rows.push({ id: row.id, asset: row.asset });
+    page += 1;
+    if (page > Math.ceil(SCHEDULE_ASSET_CAP / perPage) + 1) break;
+  }
+  return { ok: true, rows: rows.slice(0, total), total };
+}
+
 async function resolveScheduleAssets(
   client: S4EClient,
   params: Record<string, unknown>
@@ -76,44 +123,33 @@ async function resolveScheduleAssets(
     return { ok: true, ifAll: true, assetIds: [], names: ["all assets"], total: 0 };
   }
   if (typeof params.tag === "string" && params.tag.trim()) {
-    const listed = await listAssets(client, { tag: params.tag.trim(), page: 1, per_page: 100 });
-    if (!listed.success || !listed.data) return { ok: false, body: toToolError(listed) };
-    if ((listed.data as { scope?: string }).scope === "restricted_empty") {
-      return {
-        ok: false,
-        body: {
-          ok: false,
-          code: "forbidden",
-          message: listed.message || "This token is restricted and its assets are gone.",
-        },
-      };
-    }
-    const rows = listed.data.asset || [];
+    const listed = await listAssetsByTagPaged(client, params.tag.trim());
+    if (!listed.ok) return listed;
     return {
       ok: true,
       ifAll: false,
-      assetIds: rows.map((row) => row.id),
-      names: rows.slice(0, 20).map((row) => row.asset),
-      total: listed.data.count ?? rows.length,
+      assetIds: listed.rows.map((row) => row.id),
+      names: listed.rows.slice(0, 20).map((row) => row.asset),
+      total: listed.total,
     };
   }
   if (Array.isArray(params.tags) && params.tags.length > 0) {
     const names: string[] = [];
     const ids = new Set<number>();
     for (const tag of params.tags as string[]) {
-      const listed = await listAssets(client, { tag: String(tag), page: 1, per_page: 100 });
-      if (!listed.success || !listed.data) return { ok: false, body: toToolError(listed) };
-      if ((listed.data as { scope?: string }).scope === "restricted_empty") {
+      const listed = await listAssetsByTagPaged(client, String(tag));
+      if (!listed.ok) return listed;
+      if (ids.size + listed.rows.length > SCHEDULE_ASSET_CAP) {
         return {
           ok: false,
           body: {
             ok: false,
-            code: "forbidden",
-            message: listed.message || "This token is restricted and its assets are gone.",
+            code: "invalid_input",
+            message: `Combined tags match more than ${SCHEDULE_ASSET_CAP} assets.`,
           },
         };
       }
-      for (const row of listed.data.asset || []) {
+      for (const row of listed.rows) {
         ids.add(row.id);
         if (names.length < 20) names.push(row.asset);
       }

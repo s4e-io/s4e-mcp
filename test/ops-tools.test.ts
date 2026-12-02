@@ -50,6 +50,29 @@ describe("schedules", () => {
     expect(body).toMatchObject({ ok: false, code: "invalid_input" });
   });
 
+  it("pages add_schedule tag assets beyond 100 up to the schema cap", async () => {
+    const tool = getToolByName("add_schedule")!;
+    const fixture = new FixtureClient();
+    const preview = unwrapToolResult(
+      await tool.handler(
+        asClient(fixture),
+        tool.schema.parse({ tag: "bulk", cron: "0 0-6 * * *" })
+      )
+    );
+    expect(preview).toMatchObject({ ok: false, code: "needs_approval" });
+    const previewBody = preview.preview as {
+      target?: { name?: string };
+      params?: { asset_ids?: number[] };
+      effect?: string;
+    };
+    expect(previewBody.params?.asset_ids).toHaveLength(150);
+    expect(String(previewBody.target?.name)).toMatch(/\(and 130 more\)/);
+    expect(String(previewBody.effect)).toMatch(/\(and 130 more\)/);
+    const listCalls = fixture.calls.filter((call) => call.endpoint === "/asset/info/list");
+    expect(listCalls.length).toBeGreaterThan(1);
+    expect(listCalls.some((call) => (call.body as { page?: number }).page === 2)).toBe(true);
+  });
+
   it("disables a schedule after confirm", async () => {
     const tool = getToolByName("disable_schedule")!;
     const preview = unwrapToolResult(
