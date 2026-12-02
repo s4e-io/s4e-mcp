@@ -245,6 +245,7 @@ export const ALL_TOPICS = {
   "asset:verify_asset": ASSET_TOPICS.verify_asset,
   "asset:add_assets": ASSET_TOPICS.add_assets,
   "asset:check_ownership": ASSET_TOPICS.check_ownership,
+  "asset:query_language": ASSET_TOPICS.query_language,
 
   // Report topics (with prefix)
   "report:overview": REPORT_TOPICS.overview,
@@ -291,7 +292,7 @@ export const TOPIC_CATEGORIES = {
   general: ["overview", "quickstart", "asset_guide", "troubleshooting", "about", "ports", "scans", "ownership", "reports", "api", "remediation", "custom_scans", "availability"],
   user: ["user:verify_token", "user:info", "user:api_token"],
   scan: ["scan:overview", "scan:full_scan", "scan:light_scan", "scan:crawler_scan"],
-  asset: ["asset:overview", "asset:list_assets", "asset:asset_detail", "asset:verify_asset", "asset:add_assets", "asset:check_ownership"],
+  asset: ["asset:overview", "asset:list_assets", "asset:asset_detail", "asset:verify_asset", "asset:add_assets", "asset:check_ownership", "asset:query_language"],
   report: ["report:overview", "report:get_vulnerabilities", "report:severity_summary", "report:export_report", "report:vulnerability_categories"],
   dashboard: ["dashboard:overview", "dashboard:security_summary", "dashboard:scan_history", "dashboard:open_ports", "dashboard:monthly_stats", "dashboard:terminal"],
   crawler: ["crawler:overview", "crawler:get_settings", "crawler:excluded_urls", "crawler:included_urls", "crawler:custom_headers"],
@@ -334,6 +335,7 @@ export const TOPIC_DESCRIPTIONS: Record<HelpTopic, string> = {
   "asset:verify_asset": "Asset verification methods",
   "asset:add_assets": "Asset addition guide",
   "asset:check_ownership": "Asset ownership check",
+  "asset:query_language": "Asset Manager query language fields and operators",
 
   // Report
   "report:overview": "Vulnerability reports overview",

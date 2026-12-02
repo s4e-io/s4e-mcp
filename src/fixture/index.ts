@@ -1,11 +1,76 @@
 import type { S4EClient } from "../core/client.js";
+import { evaluateAssetQuery, type FixtureAssetRow } from "./asset-query.js";
 
-const ASSETS = [
-  { id: 1001, asset: "alpha.example.test", asset_type: "domain", if_verified: true },
-  { id: 11, asset: "beta.example.test", asset_type: "domain", if_verified: true },
-  { id: 12, asset: "beta.other.test", asset_type: "domain", if_verified: false },
-  { id: 20, asset: "gamma.example.test", asset_type: "domain", if_verified: false },
-  { id: 30, asset: "192.0.2.10", asset_type: "ipv4", if_verified: true },
+const NOW_SEC = Math.floor(Date.now() / 1000);
+
+const ASSETS: FixtureAssetRow[] = [
+  {
+    id: 1001,
+    asset: "alpha.example.test",
+    asset_type: "domain",
+    if_verified: true,
+    if_premium: true,
+    if_local: false,
+    if_srs: false,
+    description: "primary site",
+    created_at: NOW_SEC - 86400 * 40,
+    premium_changed_at: NOW_SEC - 86400 * 3,
+    source: "manuel",
+    ips: ["203.0.113.10"],
+    tags: ["prod"],
+  },
+  {
+    id: 11,
+    asset: "beta.example.test",
+    asset_type: "domain",
+    if_verified: true,
+    if_premium: false,
+    if_local: false,
+    description: "beta",
+    created_at: NOW_SEC - 86400 * 10,
+    source: "s4e_subdomain_finder",
+    ips: ["198.51.100.11"],
+    tags: ["test"],
+  },
+  {
+    id: 12,
+    asset: "beta.other.test",
+    asset_type: "domain",
+    if_verified: false,
+    if_premium: false,
+    if_local: true,
+    description: "",
+    created_at: NOW_SEC - 3600 * 12,
+    source: "manuel",
+    ips: ["198.51.100.12"],
+    tags: [],
+  },
+  {
+    id: 20,
+    asset: "gamma.example.test",
+    asset_type: "domain",
+    if_verified: false,
+    if_premium: true,
+    if_local: false,
+    description: "gamma lab",
+    created_at: NOW_SEC - 86400 * 2,
+    source: "cloudflare_integration",
+    ips: ["203.0.113.20"],
+    tags: ["prod"],
+  },
+  {
+    id: 30,
+    asset: "192.0.2.10",
+    asset_type: "ipv4",
+    if_verified: true,
+    if_premium: true,
+    if_local: false,
+    description: "lab host",
+    created_at: NOW_SEC - 86400 * 5,
+    source: "manuel",
+    ips: ["192.0.2.10"],
+    tags: ["prod"],
+  },
 ];
 
 function typoOf(asset: string): string {
@@ -340,8 +405,24 @@ export class FixtureClient {
         };
       }
       let rows = ASSETS;
+      if (typeof body.q === "string" && body.q.trim()) {
+        const evaluated = evaluateAssetQuery(body.q, ASSETS, NOW_SEC);
+        if (!evaluated.ok) {
+          return {
+            success: false,
+            message: evaluated.message,
+            error: evaluated.message,
+            data: { query_error: true, position: evaluated.position },
+          };
+        }
+        rows = evaluated.rows;
+      }
       if (typeof body.search_text === "string" && body.search_text) {
         rows = rows.filter((row) => row.asset.includes(body.search_text as string));
+      }
+      if (Array.isArray(body.asset_ids) && body.asset_ids.length > 0) {
+        const ids = new Set(body.asset_ids as number[]);
+        rows = rows.filter((row) => ids.has(row.id));
       }
       if (typeof body.if_verified === "boolean") {
         rows = rows.filter((row) => row.if_verified === body.if_verified);
@@ -360,7 +441,53 @@ export class FixtureClient {
         const ids = new Set(hit?.asset_ids ?? []);
         rows = rows.filter((row) => ids.has(row.id));
       }
-      return { asset: rows, count: rows.length };
+      const page = typeof body.page === "number" ? body.page : 1;
+      const perPage = typeof body.per_page === "number" ? body.per_page : rows.length;
+      const start = (page - 1) * perPage;
+      return { asset: rows.slice(start, start + perPage), count: rows.length };
+    }
+    if (endpoint === "/asset/settings/change-premium-status") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      const tagName = typeof body.tag === "string" ? body.tag : "";
+      const ids = Array.isArray(body.asset_ids)
+        ? (body.asset_ids as number[])
+        : tagName
+          ? (FIXTURE_TAGS.find((tag) => tag.name.toLowerCase() === tagName.toLowerCase())?.asset_ids ?? [])
+          : [];
+      const wantPremium = Boolean(body.if_premium);
+      const changed: number[] = [];
+      const skipped: string[] = [];
+      for (const id of ids) {
+        const row = ASSETS.find((asset) => asset.id === id);
+        if (!row) {
+          skipped.push(`asset ${id}: not found`);
+          continue;
+        }
+        if (Boolean(row.if_premium) === wantPremium) {
+          skipped.push(`${row.asset}: already in that state`);
+          continue;
+        }
+        changed.push(id);
+      }
+      return { changed_asset_ids: changed, skipped };
+    }
+    if (endpoint === "/asset/handler/delete") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      const tagName = typeof body.tag === "string" ? body.tag : "";
+      const ids = Array.isArray(body.asset_ids)
+        ? (body.asset_ids as number[])
+        : tagName
+          ? (FIXTURE_TAGS.find((tag) => tag.name.toLowerCase() === tagName.toLowerCase())?.asset_ids ?? [])
+          : [];
+      const results = ids.map((id) => {
+        const row = ASSETS.find((asset) => asset.id === id);
+        return { asset_id: id, asset: row?.asset ?? String(id), status: "deleted" };
+      });
+      return { results };
     }
     if (endpoint === "/asset/info/detail") {
       const id = body.asset_id as number | undefined;

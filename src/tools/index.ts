@@ -56,7 +56,10 @@ export {
   unassignAssetTag,
   updateAssetScanCategories,
   updateAssetDescription,
+  changePremiumStatus,
+  deleteAssets,
   formatAssetList,
+  QUERY_FIELD_HINT,
   ASSET_TOPICS,
   ASSET_DESCRIPTION_MIN_LENGTH,
   ASSET_DESCRIPTION_MAX_LENGTH,
@@ -82,6 +85,10 @@ export type {
   ScanCategoryStatus,
   UpdateScanCategoriesParams,
   UpdateAssetDescriptionParams,
+  ChangePremiumStatusParams,
+  ChangePremiumStatusResponse,
+  DeleteAssetsParams,
+  DeleteAssetsResponse,
 } from "./assets/index.js";
 
 // Crawler tools

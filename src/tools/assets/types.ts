@@ -47,6 +47,7 @@ export interface AssetListResponse {
 // Asset list parameters
 export interface ListAssetsParams {
   search_text?: string;
+  q?: string;
   tag?: string;
   tag_ids?: number[];
   if_verified?: boolean;
@@ -56,6 +57,28 @@ export interface ListAssetsParams {
   order_type?: "asc" | "desc";
   page?: number;
   per_page?: number;
+}
+
+export interface ChangePremiumStatusParams {
+  if_premium: boolean;
+  asset_ids?: number[];
+  tag?: string;
+  stop_scans?: boolean;
+}
+
+export interface ChangePremiumStatusResponse {
+  changed_asset_ids: number[];
+  skipped: string[];
+}
+
+export interface DeleteAssetsParams {
+  asset_ids?: number[];
+  tag?: string;
+}
+
+export interface DeleteAssetsResponse {
+  results: Array<{ asset_id: number; asset: string; status: string }>;
+  stop_id?: string;
 }
 
 // Asset detail parameters

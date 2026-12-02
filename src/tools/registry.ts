@@ -46,7 +46,10 @@ import {
   unassignAssetTag,
   updateAssetScanCategories,
   updateAssetDescription,
+  changePremiumStatus,
+  deleteAssets,
   formatAssetList,
+  QUERY_FIELD_HINT,
   ASSET_DESCRIPTION_MIN_LENGTH,
   ASSET_DESCRIPTION_MAX_LENGTH,
   // Risk tools
@@ -1020,6 +1023,317 @@ Example: "list my assets"`,
     },
   },
   {
+    name: "query_assets",
+    description: `Use when: filter with q: asset,tag,type,ip,source,verified,premium,private,created; = != ~ IN AND OR.
+Do not use when: one named asset (find_assets) or a plain list (list_assets).
+Example: "tag = prod AND verified = false"`,
+    schema: z.object({
+      query: z.string().min(1).max(2048).describe("Asset Manager query language string"),
+      page: z.number().int().min(1).max(100).optional().default(1).describe("Page number"),
+      per_page: z.number().int().min(1).max(100).optional().default(20).describe("Results per page"),
+    }),
+    handler: async (client, params) => {
+      const query = String(params.query ?? "");
+      const page = (params.page as number) || 1;
+      const per_page = (params.per_page as number) || 20;
+      const result = await listAssets(client, { q: query, page, per_page });
+      if (!result.success) {
+        const data = result.data as { query_error?: boolean; position?: number } | undefined;
+        if (data?.query_error) {
+          return {
+            ok: false,
+            code: "invalid_query",
+            message: result.message || "Invalid query filter",
+            position: data.position ?? 0,
+            hint: QUERY_FIELD_HINT,
+          };
+        }
+        return toToolError(result);
+      }
+      if (result.data && (result.data as { scope?: string }).scope === "restricted_empty") {
+        return {
+          ok: false,
+          code: "forbidden",
+          message: result.message || "This token is restricted and its assets are gone.",
+        };
+      }
+      if (result.data) {
+        const assets = result.data.asset || [];
+        const assetIds = assets.map((a: { id: number }) => a.id);
+        const riskMap = await fetchRiskScoresByAssetIds(client, assetIds);
+        const compact = assets.map((row: { id: number; asset?: string; asset_type?: string; last_scan?: unknown }) => ({
+          id: row.id,
+          name: row.asset ?? null,
+          type: row.asset_type ?? null,
+          risk: riskMap.get(row.id)?.risk_score ?? null,
+          last_scan: row.last_scan ?? null,
+        }));
+        const paging = buildPaging({
+          total: result.data.count ?? assets.length,
+          page,
+          perPage: per_page,
+          shown: assets.length,
+        });
+        return createToolResult({
+          success: true,
+          message: `${assets.length} asset(s) found`,
+          query,
+          formatted: `${paging.line}\n${formatAssetList(assets)}`,
+          data: compact,
+          total: paging.total,
+          page: paging.page,
+          per_page: paging.per_page,
+          paging,
+          info: {
+            total_count: result.data.count,
+            page,
+            per_page,
+            query,
+            risk_score_note: "High score = Secure (100 is best), Low score = Risky",
+            dashboard_url: `${APP_ORIGIN}/asset-manager`,
+          },
+        });
+      }
+      return toToolError(result);
+    },
+  },
+  {
+    name: "set_advanced_security",
+    description: `${APPROVAL_LINE}
+Do not use when: they only want a temporary stop; use emergency stop guidance instead.
+Example: "enable advanced security on example.com"`,
+    schema: z
+      .object({
+        if_premium: z.boolean().optional().describe("Turn Advanced Security on (true) or off (false)"),
+        enabled: z.boolean().optional().describe("Alias for if_premium"),
+        asset_ids: z.array(z.number().int()).max(200).optional(),
+        assets: z.array(z.string().max(2048)).max(200).optional().describe("Asset names to resolve to ids"),
+        tag: z.string().min(1).max(2048).optional(),
+        scope: z.literal("all").optional().describe("Apply to every reachable asset"),
+        stop_scans: z.boolean().optional().describe("Only with if_premium false; stop running scans"),
+        confirm: z.boolean().optional().default(false),
+      })
+      .superRefine((value, ctx) => {
+        if (value.if_premium === undefined && value.enabled === undefined) {
+          ctx.addIssue({ code: "custom", message: "if_premium is required", path: ["if_premium"] });
+        }
+        const selectors = [
+          value.asset_ids && value.asset_ids.length > 0 ? "asset_ids" : null,
+          value.assets && value.assets.length > 0 ? "assets" : null,
+          value.tag ? "tag" : null,
+          value.scope === "all" ? "scope" : null,
+        ].filter(Boolean);
+        if (selectors.length !== 1) {
+          ctx.addIssue({
+            code: "custom",
+            message: "Provide exactly one of asset_ids, assets, tag, or scope: all",
+            path: ["asset_ids"],
+          });
+        }
+        const premium = value.if_premium ?? value.enabled;
+        if (value.stop_scans && premium !== false) {
+          ctx.addIssue({
+            code: "custom",
+            message: "stop_scans is only valid when if_premium is false",
+            path: ["stop_scans"],
+          });
+        }
+      }),
+    handler: async (client, params) => {
+      const ifPremium = (params.if_premium ?? params.enabled) as boolean;
+      const stopScans = params.stop_scans === true;
+      let assetIds: number[] | undefined;
+      let tag: string | undefined;
+      let previewNames: string[] = [];
+      let total = 0;
+
+      if (typeof params.tag === "string" && params.tag.trim()) {
+        tag = params.tag.trim();
+        const listed = await listAssets(client, { tag, page: 1, per_page: 100 });
+        if (!listed.success || !listed.data) return toToolError(listed);
+        if ((listed.data as { scope?: string }).scope === "restricted_empty") {
+          return {
+            ok: false,
+            code: "forbidden",
+            message: listed.message || "This token is restricted and its assets are gone.",
+          };
+        }
+        const rows = listed.data.asset || [];
+        total = listed.data.count ?? rows.length;
+        previewNames = rows.slice(0, 20).map((row) => row.asset);
+      } else if (params.scope === "all") {
+        const listed = await listAssets(client, { page: 1, per_page: 100 });
+        if (!listed.success || !listed.data) return toToolError(listed);
+        if ((listed.data as { scope?: string }).scope === "restricted_empty") {
+          return {
+            ok: false,
+            code: "forbidden",
+            message: listed.message || "This token is restricted and its assets are gone.",
+          };
+        }
+        const rows = listed.data.asset || [];
+        assetIds = rows.map((row) => row.id);
+        total = listed.data.count ?? rows.length;
+        previewNames = rows.slice(0, 20).map((row) => row.asset);
+      } else if (Array.isArray(params.assets) && params.assets.length > 0) {
+        const resolved = await resolveQueries(client, params.assets as string[]);
+        if (!resolved.ok) return resolved.body;
+        assetIds = resolved.assets.map((row) => row.id);
+        total = resolved.assets.length;
+        previewNames = resolved.assets.map((row) => row.name);
+      } else if (Array.isArray(params.asset_ids) && params.asset_ids.length > 0) {
+        assetIds = params.asset_ids as number[];
+        const listed = await listAssets(client, { asset_ids: assetIds, page: 1, per_page: 100 });
+        if (listed.success && listed.data?.asset) {
+          previewNames = listed.data.asset.map((row) => row.asset);
+          total = listed.data.count ?? listed.data.asset.length;
+        } else {
+          previewNames = assetIds.map(String);
+          total = assetIds.length;
+        }
+      } else {
+        return { ok: false, code: "invalid_input", message: "Provide asset_ids, assets, tag, or scope: all." };
+      }
+
+      if (!isConfirmed(params)) {
+        const namesLine =
+          previewNames.length === 0
+            ? "no matching assets"
+            : previewNames.length < total
+              ? `${previewNames.join(", ")} (and ${total - previewNames.length} more)`
+              : previewNames.join(", ");
+        return needsApproval(
+          {
+            action: "set_advanced_security",
+            target: { id: tag ?? assetIds?.[0] ?? "all", name: namesLine },
+            params: {
+              if_premium: ifPremium,
+              ...(tag ? { tag } : { asset_ids: assetIds }),
+              ...(stopScans ? { stop_scans: true } : {}),
+              total,
+            },
+            effect: `Turns Advanced Security ${ifPremium ? "on" : "off"} for ${total} asset(s)${
+              stopScans ? " and stops their scans" : ""
+            }.`,
+          },
+          params
+        );
+      }
+
+      const result = await changePremiumStatus(client, {
+        if_premium: ifPremium,
+        ...(tag ? { tag } : { asset_ids: assetIds }),
+        ...(stopScans ? { stop_scans: true } : {}),
+      });
+      if (!result.success || !result.data) return toToolError(result);
+      return createToolResult({
+        success: true,
+        message: `Advanced Security ${ifPremium ? "enabled" : "disabled"}`,
+        changed_asset_ids: result.data.changed_asset_ids ?? [],
+        skipped: result.data.skipped ?? [],
+        data: result.data,
+      });
+    },
+  },
+  {
+    name: "delete_assets",
+    description: `${APPROVAL_LINE}
+Do not use when: the name is ambiguous; resolve it first with find_assets.
+Example: "delete example.com from the inventory"`,
+    schema: z
+      .object({
+        asset_ids: z.array(z.number().int()).max(200).optional(),
+        assets: z.array(z.string().max(2048)).max(200).optional().describe("Asset names to resolve to ids"),
+        tag: z.string().min(1).max(2048).optional(),
+        confirm: z.boolean().optional().default(false),
+      })
+      .superRefine((value, ctx) => {
+        const selectors = [
+          value.asset_ids && value.asset_ids.length > 0 ? "asset_ids" : null,
+          value.assets && value.assets.length > 0 ? "assets" : null,
+          value.tag ? "tag" : null,
+        ].filter(Boolean);
+        if (selectors.length !== 1) {
+          ctx.addIssue({
+            code: "custom",
+            message: "Provide exactly one of asset_ids, assets, or tag",
+            path: ["asset_ids"],
+          });
+        }
+      }),
+    handler: async (client, params) => {
+      let assetIds: number[] | undefined;
+      let tag: string | undefined;
+      let previewNames: string[] = [];
+      let total = 0;
+
+      if (typeof params.tag === "string" && params.tag.trim()) {
+        tag = params.tag.trim();
+        const listed = await listAssets(client, { tag, page: 1, per_page: 100 });
+        if (!listed.success || !listed.data) return toToolError(listed);
+        if ((listed.data as { scope?: string }).scope === "restricted_empty") {
+          return {
+            ok: false,
+            code: "forbidden",
+            message: listed.message || "This token is restricted and its assets are gone.",
+          };
+        }
+        const rows = listed.data.asset || [];
+        total = listed.data.count ?? rows.length;
+        previewNames = rows.slice(0, 20).map((row) => row.asset);
+      } else if (Array.isArray(params.assets) && params.assets.length > 0) {
+        const resolved = await resolveQueries(client, params.assets as string[]);
+        if (!resolved.ok) return resolved.body;
+        assetIds = resolved.assets.map((row) => row.id);
+        total = resolved.assets.length;
+        previewNames = resolved.assets.map((row) => row.name);
+      } else if (Array.isArray(params.asset_ids) && params.asset_ids.length > 0) {
+        assetIds = params.asset_ids as number[];
+        const listed = await listAssets(client, { asset_ids: assetIds, page: 1, per_page: 100 });
+        if (listed.success && listed.data?.asset) {
+          previewNames = listed.data.asset.map((row) => row.asset);
+          total = listed.data.count ?? listed.data.asset.length;
+        } else {
+          previewNames = assetIds.map(String);
+          total = assetIds.length;
+        }
+      } else {
+        return { ok: false, code: "invalid_input", message: "Provide asset_ids, assets, or tag." };
+      }
+
+      if (!isConfirmed(params)) {
+        const namesLine =
+          previewNames.length === 0
+            ? "no matching assets"
+            : previewNames.length < total
+              ? `${previewNames.join(", ")} (and ${total - previewNames.length} more)`
+              : previewNames.join(", ");
+        return needsApproval(
+          {
+            action: "delete_assets",
+            target: { id: tag ?? assetIds?.[0] ?? "assets", name: namesLine },
+            params: {
+              ...(tag ? { tag } : { asset_ids: assetIds }),
+              total,
+            },
+            effect: `Permanently deletes ${total} asset(s), including findings and history. This cannot be undone.`,
+          },
+          params
+        );
+      }
+
+      const result = await deleteAssets(client, {
+        ...(tag ? { tag } : { asset_ids: assetIds }),
+      });
+      if (!result.success || !result.data) return toToolError(result);
+      return createToolResult({
+        success: true,
+        message: `Deleted ${result.data.results?.length ?? 0} asset(s)`,
+        data: result.data,
+      });
+    },
+  },
+  {
     name: "list_technologies",
     description: `Use when: the user asks what technologies appear across their assets.
 Do not use when: they ask assets for one technology; use list_assets_by_technology.
@@ -1732,14 +2046,18 @@ Example: "set the crawler header X-Test on example.com"`,
   // ==================== REPORT TOOLS ====================
   {
     name: "get_vulnerabilities",
-    description: `Use when: the user wants findings on one exact asset; severity is 1 to 5.
+    description: `Use when: findings on one asset; severity 1-5; status 0-8 (open,fixed,accepted,reopened...).
 Do not use when: the asset is ambiguous or only counts are wanted.
 Example: "any critical findings on example.com?"`,
     schema: z.object({
       asset: z.string().max(2048).optional().describe("Domain, IP, or asset id"),
       name: z.string().max(2048).optional().describe("Substring of the finding name"),
       severity: z.array(z.number().int()).max(512).optional(),
-      status: z.array(z.union([z.literal(0), z.literal(1), z.literal(4)])).max(3).optional(),
+      status: z
+        .array(z.number().int().min(0).max(8))
+        .max(9)
+        .optional()
+        .describe("Report status ids 0..8 from /report/get-statuses"),
       page: z.number().int().min(1).max(100).optional().default(1),
       per_page: z.number().int().min(1).max(100).optional().default(20),
     }),

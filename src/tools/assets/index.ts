@@ -24,12 +24,19 @@ import {
   AssetTagMutationResponse,
   UpdateScanCategoriesParams,
   UpdateAssetDescriptionParams,
+  ChangePremiumStatusParams,
+  ChangePremiumStatusResponse,
+  DeleteAssetsParams,
+  DeleteAssetsResponse,
   ASSET_DESCRIPTION_MIN_LENGTH,
   ASSET_DESCRIPTION_MAX_LENGTH,
 } from "./types.js";
 
 export * from "./types.js";
 export { ASSET_TOPICS } from "./topics.js";
+
+export const QUERY_FIELD_HINT =
+  "Fields: asset, description, ip, tag, type, source, verified, premium, private, srs, created, premium_changed. Ops: =, !=, ~, !~, startsWith, endsWith, IN, NOT IN, >, >=, <, <=, AND, OR. Date shortcuts: -24h, -7d, -30d, -90d, -1w.";
 
 /**
  * Get asset list
@@ -40,6 +47,7 @@ export async function listAssets(
 ): Promise<S4EApiResponse<AssetListResponse>> {
   const {
     search_text,
+    q,
     if_verified,
     if_premium,
     asset_ids,
@@ -51,6 +59,7 @@ export async function listAssets(
 
   return client.request<AssetListResponse>("/asset/info/list", {
     ...(search_text && { search_text }),
+    ...(q && { q }),
     ...(if_verified !== undefined && { if_verified }),
     ...(if_premium !== undefined && { if_premium }),
     ...(asset_ids && { asset_ids }),
@@ -60,6 +69,34 @@ export async function listAssets(
     order_type,
     page,
     per_page,
+  });
+}
+
+/**
+ * Toggle Advanced Security (premium) on assets by id or tag.
+ */
+export async function changePremiumStatus(
+  client: S4EClient,
+  params: ChangePremiumStatusParams
+): Promise<S4EApiResponse<ChangePremiumStatusResponse>> {
+  return client.request<ChangePremiumStatusResponse>("/asset/settings/change-premium-status", {
+    if_premium: params.if_premium,
+    ...(params.asset_ids ? { asset_ids: params.asset_ids } : {}),
+    ...(params.tag ? { tag: params.tag } : {}),
+    ...(params.stop_scans !== undefined ? { stop_scans: params.stop_scans } : {}),
+  });
+}
+
+/**
+ * Delete assets by id or tag. Irreversible on the API side.
+ */
+export async function deleteAssets(
+  client: S4EClient,
+  params: DeleteAssetsParams
+): Promise<S4EApiResponse<DeleteAssetsResponse>> {
+  return client.request<DeleteAssetsResponse>("/asset/handler/delete", {
+    ...(params.asset_ids ? { asset_ids: params.asset_ids } : {}),
+    ...(params.tag ? { tag: params.tag } : {}),
   });
 }
 

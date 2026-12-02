@@ -20,6 +20,8 @@ export const WRITE_TOOL_NAMES = [
   "delete_action",
   "set_service_scan_enabled",
   "set_finding_status",
+  "set_advanced_security",
+  "delete_assets",
 ] as const;
 
 export type WriteToolName = (typeof WRITE_TOOL_NAMES)[number];

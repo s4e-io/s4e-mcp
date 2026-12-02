@@ -33,6 +33,8 @@ const WRITE_ENDPOINTS = new Set([
   "/action/handler/delete",
   "/asset/service-tracking/bulk-set-scan-enabled",
   "/report/update-status",
+  "/asset/settings/change-premium-status",
+  "/asset/handler/delete",
 ]);
 
 function writeArgsByTool(): Record<string, Record<string, unknown>> {
@@ -56,6 +58,8 @@ function writeArgsByTool(): Record<string, Record<string, unknown>> {
     delete_action: { action_uniq_uuid: "action-uuid-1" },
     set_service_scan_enabled: { if_scan_enabled: true, ports: [443] },
     set_finding_status: { findings: ["sqli-1", "xss-1"], status: "fixed" },
+    set_advanced_security: { assets: [asset], if_premium: true },
+    delete_assets: { assets: [asset] },
   };
 }
 
