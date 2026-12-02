@@ -66,9 +66,7 @@ Example: "show insights summary for the last 30 days"`,
       from: z.union([z.number().int(), z.string().max(64)]).optional(),
       to: z.union([z.number().int(), z.string().max(64)]).optional(),
       section: z.string().max(64).optional().describe("Ignored; the whole summary is returned"),
-      list: z.unknown().optional(),
       asset: z.string().max(2048).optional(),
-      status: z.unknown().optional(),
     }),
     handler: async (client, params) => {
       const range = coerceInsightsRange(params.period, params.from, params.to);
@@ -316,11 +314,6 @@ Example: "list my latest notifications"`,
       page: z.coerce.number().int().min(1).max(100).optional().default(1),
       per_page: z.coerce.number().int().min(1).max(100).optional().default(20),
       read: z.boolean().optional().describe("Not supported by the API"),
-      mark_read: z.unknown().optional().describe("Not supported by the API"),
-      delete: z.unknown().optional().describe("Not supported by the API"),
-      created: z.unknown().optional(),
-      date: z.unknown().optional(),
-      ids: z.unknown().optional(),
     }),
     handler: async (client, params) => {
       const status =

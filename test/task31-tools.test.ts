@@ -66,6 +66,29 @@ describe("task 31 reads", () => {
     expect(String((body.info as { note?: string }).note)).toMatch(/mark_read/);
   });
 
+  it("strips former z.unknown fields from task31 schemas", () => {
+    const insights = getToolByName("get_insights_summary")!.schema.parse({
+      list: { nested: true },
+      status: { open: true },
+      period: 7,
+    });
+    expect(insights).not.toHaveProperty("list");
+    expect(insights).not.toHaveProperty("status");
+    const notes = getToolByName("list_notifications")!.schema.parse({
+      mark_read: { all: true },
+      delete: true,
+      created: "2026-01-01",
+      date: "2026-01-01",
+      ids: [1, 2, 3],
+      type: "alert",
+    });
+    expect(notes).not.toHaveProperty("mark_read");
+    expect(notes).not.toHaveProperty("delete");
+    expect(notes).not.toHaveProperty("created");
+    expect(notes).not.toHaveProperty("date");
+    expect(notes).not.toHaveProperty("ids");
+  });
+
   it("returns auth session metadata without secrets", async () => {
     const body = unwrapToolResult(
       await getToolByName("get_auth_session")!.handler(

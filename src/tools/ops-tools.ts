@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { S4EClient } from "../core/client.js";
 import { createToolResult } from "../core/index.js";
-import { assetQuery, requireExactAsset, resolveQueries } from "./asset-gate.js";
+import { requireExactAsset, resolveQueries } from "./asset-gate.js";
 import { restrictedEmpty, toToolError } from "./errors.js";
 import { APPROVAL_LINE, isConfirmed, needsApproval } from "./approval.js";
 import { buildPaging } from "./paging.js";
