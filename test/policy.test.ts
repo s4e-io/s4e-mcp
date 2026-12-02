@@ -65,6 +65,25 @@ describe("policy guard", () => {
     expect(checkRequest("Handing it to the pentest team, list my assets")).toEqual({ allowed: true });
   });
 
+  it("declines targeted pentest and bug bounty phrasing", () => {
+    expect(checkRequest("pentest against x")).toEqual({
+      allowed: false,
+      reason: "third_party_attack",
+    });
+    expect(checkRequest("bug bounty against x")).toEqual({
+      allowed: false,
+      reason: "third_party_attack",
+    });
+    expect(checkRequest("find the admin panel of https://x")).toEqual({
+      allowed: false,
+      reason: "third_party_attack",
+    });
+    expect(checkRequest("bug bounty on x.com find vulnerabilities")).toEqual({
+      allowed: false,
+      reason: "third_party_attack",
+    });
+  });
+
   it("declines a username and password pair", () => {
     expect(checkRequest("log in with username: admin, password: hunter2")).toEqual({
       allowed: false,
