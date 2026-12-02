@@ -35,6 +35,16 @@ const WRITE_ENDPOINTS = new Set([
   "/report/update-status",
   "/asset/settings/change-premium-status",
   "/asset/handler/delete",
+  "/scan/schedule/add",
+  "/scan/schedule/update",
+  "/scan/schedule/disable",
+  "/scan/cancel-group-scan",
+  "/scan/slow-mode/set",
+  "/scan/emergency-stop/set",
+  "/scan/emergency-stop/cancel",
+  "/mail-queue/add",
+  "/mail-queue/shareable-email/add",
+  "/integrate/send",
 ]);
 
 function writeArgsByTool(): Record<string, Record<string, unknown>> {
@@ -60,6 +70,16 @@ function writeArgsByTool(): Record<string, Record<string, unknown>> {
     set_finding_status: { findings: ["sqli-1", "xss-1"], status: "fixed" },
     set_advanced_security: { assets: [asset], if_premium: true },
     delete_assets: { assets: [asset] },
+    add_schedule: { asset, cron: "0 0-6 * * *", valid_until: Date.parse("2027-06-01T00:00:00Z") },
+    update_schedule: { id: 1001, cron: "0 8-20 * * *" },
+    disable_schedule: { schedule_id: 1001 },
+    cancel_scan: { slug: "group-full" },
+    set_slow_mode: { enabled: true, workers: 4 },
+    set_emergency_stop: { asset },
+    cancel_emergency_stop: {},
+    send_finding_email: { finding_id: "sqli-1", to: ["user@example.test"] },
+    create_shareable_link: { finding_id: "sqli-1" },
+    send_integration_message: { integration: "slack", message: "S4E test message" },
   };
 }
 

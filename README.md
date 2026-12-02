@@ -61,7 +61,7 @@ S4E MCP Server starting...
   Mode:    api
   API URL: https://api.s4e.io/api
   Listen:  http://0.0.0.0:8000
-Registered 69 tools
+Registered 82 tools
 MCP endpoint: http://0.0.0.0:8000/mcp
 ```
 
@@ -71,7 +71,7 @@ Quick health check:
 
 ```bash
 curl http://localhost:8787/health
-# → {"status":"ok","env":"local","mode":"api","apiUrl":"...","tools":69}
+# → {"status":"ok","env":"local","mode":"api","apiUrl":"...","tools":82}
 ```
 
 ### Platform Notes
@@ -241,7 +241,7 @@ After adding the client, try simple prompts:
 - "Show my asset list"
 - "Start a full scan for example.com"
 
-If the first request doesn't return `/health` 200 + `tools: 69`, see **Troubleshooting** below.
+If the first request doesn't return `/health` 200 + `tools: 82`, see **Troubleshooting** below.
 
 ---
 
@@ -326,7 +326,7 @@ src/
 │   └── index.ts
 │
 ├── tools/                 # Domain modules
-│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (69 tools)
+│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (82 tools)
 │   ├── user/              # Token verify, user info
 │   ├── scans/             # Full / light / crawler scan
 │   ├── assets/            # Domain, IP, CIDR asset management
@@ -444,6 +444,20 @@ Related write tools (approval required):
 - `get_monthly_stats` — `/dashboard/get-monthly-total-stats`
 - `get_scan_timeline` — `/dashboard/timeline-list` (and active count via `/dashboard/active-timeline`)
 - `get_port_changes` — port open/close rows filtered from the same timeline list
+
+## Schedules, cancel, rate limit, emergency stop, mail
+
+Schedules are skip windows (they pause scanning; they do not start scans). Help topic: `scan:schedules`.
+
+- `list_schedules` / `add_schedule` / `update_schedule` / `disable_schedule` — `/scan/schedule/*`
+- `cancel_scan` — `/scan/cancel-group-scan` (group scans only; single scans return `not_cancellable`)
+- `get_slow_mode` / `set_slow_mode` — `/scan/slow-mode/*` (scan rate limit: at most N automatic scans at a time)
+- `get_emergency_stop` / `set_emergency_stop` / `cancel_emergency_stop` — `/scan/emergency-stop/*`
+- `send_finding_email` — `/mail-queue/add` (only the addresses in `to`)
+- `create_shareable_link` — `/mail-queue/shareable-email/add`
+- `send_integration_message` — `/integrate/send` (`slack` or `discord`; `send-email` out of scope)
+
+Every write tool above requires `confirm: true` after the approval preview.
 
 ## Eval
 

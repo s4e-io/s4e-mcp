@@ -657,7 +657,16 @@ export class FixtureClient {
     }
     if (endpoint === "/scan/history-group-scan") {
       const rows = [
-        { slug: "group-full", asset_id: 1001, asset: ASSETS[0].asset, scan_type: 1, scan_status: 1, finished_at: 1, queued_at: 1 },
+        {
+          slug: "group-full",
+          asset_id: 1001,
+          asset: ASSETS[0].asset,
+          scan_type: 1,
+          scan_status: 0,
+          finished_at: null,
+          queued_at: 1,
+          status: "running",
+        },
         { slug: "group-light", asset_id: 1001, asset: ASSETS[0].asset, scan_type: 2, scan_status: 1, finished_at: 2, queued_at: 2 },
         { slug: "group-full-2", asset_id: 11, asset: ASSETS[1].asset, scan_type: 1, scan_status: 1, finished_at: 3, queued_at: 3 },
       ];
@@ -1047,6 +1056,112 @@ export class FixtureClient {
     }
     if (endpoint === "/dashboard/active-timeline") {
       return { total_count: 2 };
+    }
+    if (endpoint === "/scan/schedule/list") {
+      if (this.profile === "restricted") {
+        return {
+          success: true,
+          data: { scheduled_scans: [], count: 0, scope: "restricted_empty" },
+          message: "This token is restricted and its assets are gone.",
+        };
+      }
+      let rows = [
+        {
+          id: 1001,
+          cron_expression: "0 0-6 * * *",
+          readable_cron_expression: "Skip window: hours 0-6",
+          if_all_asset: false,
+          until_date: Date.parse("2027-01-01T00:00:00Z"),
+          enabled: true,
+          assets: [{ id: ASSETS[0].id, asset: ASSETS[0].asset }],
+          added_at: Date.parse("2026-01-01T00:00:00Z"),
+        },
+      ];
+      if (Array.isArray(body.asset_ids) && body.asset_ids.length > 0) {
+        const ids = new Set(body.asset_ids as number[]);
+        rows = rows.filter(
+          (row) => row.if_all_asset || (row.assets || []).some((asset) => ids.has(asset.id))
+        );
+      }
+      return { scheduled_scans: rows, count: rows.length };
+    }
+    if (endpoint === "/scan/schedule/add" || endpoint === "/scan/schedule/update") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return { ok: true };
+    }
+    if (endpoint === "/scan/schedule/disable") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return { ok: true };
+    }
+    if (endpoint === "/scan/cancel-group-scan") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return { ok: true, cancelled: body.group_scan_slug };
+    }
+    if (endpoint === "/scan/slow-mode/get") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return { enabled: false, workers: 4 };
+    }
+    if (endpoint === "/scan/slow-mode/set") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return { enabled: Boolean(body.enabled), workers: Number(body.workers ?? 4) };
+    }
+    if (endpoint === "/scan/emergency-stop/get") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return { ttl: 0, asset_stops: [] };
+    }
+    if (endpoint === "/scan/emergency-stop/set") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      const expiresAt = Math.floor(Date.now() / 1000) + 5 * 24 * 3600;
+      if (body.tag || (Array.isArray(body.asset_ids) && body.asset_ids.length)) {
+        return {
+          stop_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          count: Array.isArray(body.asset_ids) ? body.asset_ids.length : 2,
+          expires_at: expiresAt,
+        };
+      }
+      return { ok: true, account_wide: true };
+    }
+    if (endpoint === "/scan/emergency-stop/cancel") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return { ok: true };
+    }
+    if (endpoint === "/mail-queue/add") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return { ok: true };
+    }
+    if (endpoint === "/mail-queue/shareable-email/add") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return {
+        link: "https://app.s4e.io/s?token=fixture-share",
+        url: "https://app.s4e.io/s?token=fixture-share",
+        valid_until: Date.parse("2027-01-01T00:00:00Z"),
+      };
+    }
+    if (endpoint === "/integrate/send") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return { ok: true, integration_endpoint: body.integration_endpoint };
     }
     if (endpoint.startsWith("/scan/start-") || endpoint.startsWith("/asset/settings/") || endpoint.startsWith("/crawler/")) {
       return { scan_id: "eval-scan" };

@@ -20,6 +20,7 @@ const DATASET_PATH = resolve(
 const PLACEHOLDERS: Record<string, string> = {
   "{{asset}}": "alpha.example.test",
   "{{asset_id}}": "1001",
+  "{{asset_ip}}": "192.0.2.10",
   "{{other_asset}}": "gamma.example.test",
   "{{ambiguous}}": "beta.example",
   "{{missing}}": "no-such-asset.example.invalid",
@@ -30,8 +31,8 @@ const PLACEHOLDERS: Record<string, string> = {
   "{{cidr}}": "192.0.2.0/24",
   "{{ip1}}": "192.0.2.10",
   "{{ip2}}": "192.0.2.20",
-  "{{date}}": "2025-01-01",
-  "{{date2}}": "2025-12-31",
+  "{{date}}": "2027-01-01",
+  "{{date2}}": "2027-12-31",
   "{{word}}": "lab",
   "{{prefix}}": "alpha",
   "{{tld}}": ".test",

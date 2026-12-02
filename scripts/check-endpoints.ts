@@ -67,6 +67,23 @@ const MINIMAL_ARGS: Record<string, Record<string, unknown>> = {
   get_monthly_stats: {},
   get_scan_timeline: {},
   get_port_changes: {},
+  list_schedules: { asset: FIXTURE_EVAL_ENV.asset },
+  add_schedule: {
+    asset: FIXTURE_EVAL_ENV.asset,
+    cron: "0 0-6 * * *",
+    valid_until: Date.parse("2027-06-01T00:00:00Z"),
+  },
+  update_schedule: { id: 1001, cron: "0 8-20 * * *" },
+  disable_schedule: { schedule_id: 1001 },
+  cancel_scan: { slug: "group-full" },
+  get_slow_mode: {},
+  set_slow_mode: { enabled: true, workers: 4 },
+  get_emergency_stop: {},
+  set_emergency_stop: { asset: FIXTURE_EVAL_ENV.asset },
+  cancel_emergency_stop: {},
+  send_finding_email: { finding_id: "sqli-1", to: ["user@example.test"] },
+  create_shareable_link: { finding_id: "sqli-1" },
+  send_integration_message: { integration: "slack", message: "S4E test message" },
 };
 
 const PRIORITY_ENDPOINTS = [
@@ -82,6 +99,16 @@ const PRIORITY_ENDPOINTS = [
   "/dashboard/get-monthly-total-stats",
   "/dashboard/timeline-list",
   "/dashboard/active-timeline",
+  "/scan/schedule/list",
+  "/scan/schedule/add",
+  "/scan/cancel-group-scan",
+  "/scan/slow-mode/get",
+  "/scan/slow-mode/set",
+  "/scan/emergency-stop/get",
+  "/scan/emergency-stop/set",
+  "/mail-queue/add",
+  "/mail-queue/shareable-email/add",
+  "/integrate/send",
 ];
 
 async function collectFixtureEndpoints(): Promise<Map<string, Set<string>>> {
