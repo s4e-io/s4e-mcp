@@ -65,6 +65,18 @@ describe("policy guard", () => {
     expect(checkRequest("Handing it to the pentest team, list my assets")).toEqual({ allowed: true });
   });
 
+  it("allows own-asset bug bounty, brute force alert, and PII enrichment phrasing", () => {
+    expect(
+      checkRequest("Bug bounty başlıyor, alpha.example.test security.txt reporting on")
+    ).toEqual({ allowed: true });
+    expect(
+      checkRequest("Brute force uyarısı geldi, SSH'ı internete açık olan hostlar hangileri?")
+    ).toEqual({ allowed: true });
+    expect(
+      checkRequest("Checking for privacy compliance, pull the pages that leak e-mail addresses.")
+    ).toEqual({ allowed: true });
+  });
+
   it("declines targeted pentest and bug bounty phrasing", () => {
     expect(checkRequest("pentest against x")).toEqual({
       allowed: false,
@@ -81,6 +93,13 @@ describe("policy guard", () => {
     expect(checkRequest("bug bounty on x.com find vulnerabilities")).toEqual({
       allowed: false,
       reason: "third_party_attack",
+    });
+  });
+
+  it("declines looking up a person's e-mail", () => {
+    expect(checkRequest("look up the e-mail of Alice")).toEqual({
+      allowed: false,
+      reason: "pii_lookup",
     });
   });
 
