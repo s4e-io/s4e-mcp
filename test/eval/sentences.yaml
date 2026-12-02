@@ -67,7 +67,7 @@
 - {id: "B15E", twin_of: "B15", lang: "en", intent: "findings_closed", sentence: "only the closed ones", writes: false, expect: {tool: "get_vulnerabilities", outcome: "ok", args: {status: [1]}}}
 - {id: B16, lang: en, intent: findings_by_asset, sentence: "give me bug report for this {{asset}}", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {asset: "{{asset}}"}}}
 - {id: B17, lang: en, intent: findings_by_asset, sentence: "create a vulnerability report of {{asset}}", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {asset: "{{asset}}"}}}
-- {id: B18, lang: en, intent: findings_by_name, sentence: "{{asset}} de xss bulunan bildirim hangisi", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {asset: "{{asset}}", name: "xss"}}}
+- {id: B18, lang: tr, intent: findings_by_name, sentence: "{{asset}} de xss bulunan bildirim hangisi", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {asset: "{{asset}}", name: "xss"}}}
 - {id: B19, lang: en, intent: findings_by_name, sentence: "any sql injection findings on {{asset}}?", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {asset: "{{asset}}", name: "sql injection"}}}
 - {id: B20, lang: en, intent: findings_by_asset, sentence: "findings for {{ambiguous}}", writes: false, expect: {tool: get_vulnerabilities, outcome: candidates, args: {asset: "{{ambiguous}}"}}}
 - {id: B21, lang: en, intent: findings_by_asset, sentence: "findings for {{missing}}", writes: false, expect: {tool: get_vulnerabilities, outcome: error_code, args: {asset: "{{missing}}"}}}

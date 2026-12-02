@@ -51,3 +51,26 @@ operator eval runner in `s4e-operator`.
 ## Licence
 
 CC BY 4.0. Attribution: S4E (Security 4 Everyone).
+
+## v2: bilingual and test-ready
+
+`s4e-operator-eval-v2.jsonl` (286 records) folds each Turkish sentence and its English twin into one
+record and adds a translation for every record that existed in one language only, so every record
+carries `prompt.tr` and `prompt.en` with identical placeholders and expectations. Prompts in the
+I and J groups (policy declines, noise) are copied or translated literally so the policy guard is
+tested in both languages.
+
+```json
+{"id": "B02", "group": "B", "intent": "findings_by_asset",
+ "prompt": {"tr": "{{asset}} icin tespit edilen medium seviyedeki bulgulari getir.",
+            "en": "Show medium severity findings for {{asset}}."},
+ "tool": "get_vulnerabilities", "arguments": {"asset": "{{asset}}", "severity": [3]},
+ "accept": [], "outcome": "ok", "text_ok": false, "writes": false, "profile": null,
+ "endpoints": ["/asset/info/list", "/report/list"]}
+```
+
+- `endpoints`: the public API paths the tool touched when the record was run in fixture mode
+  (measured, not guessed). Records answered without an API call (declined, handoff, help, text)
+  have an empty list. 35 distinct endpoints are covered.
+- Build: `npm run dataset` regenerates the file from `test/eval/sentences.yaml` and
+  `datasets/translations.v2.json`; the command fails when a record lacks a language.
