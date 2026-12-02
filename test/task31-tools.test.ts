@@ -187,4 +187,19 @@ describe("get_vulnerabilities finding detail", () => {
     expect(body.success).toBe(true);
     expect(body.data).toMatchObject({ slug: "sqli-1", name: "SQL Injection Scanner" });
   });
+
+  it("rejects finding_id together with list filters", async () => {
+    const tool = getToolByName("get_vulnerabilities")!;
+    const body = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({
+          finding_id: "sqli-1",
+          asset: FIXTURE_EVAL_ENV.asset!,
+          severity: [5],
+        })
+      )
+    );
+    expect(body).toMatchObject({ ok: false, code: "invalid_input" });
+  });
 });

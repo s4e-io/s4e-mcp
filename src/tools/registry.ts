@@ -2064,14 +2064,14 @@ Example: "set the crawler header X-Test on example.com"`,
   // ==================== REPORT TOOLS ====================
   {
     name: "get_vulnerabilities",
-    description: `Use when: findings list, or one finding's full output via finding/finding_id.
+    description: `Use when: findings list, or one finding's full output via finding/finding_id (other filters ignored).
 Do not use when: the asset is ambiguous or only severity counts are wanted.
 Example: "any critical findings on example.com?"`,
     schema: z.object({
       asset: z.string().max(2048).optional().describe("Domain, IP, or asset id"),
       name: z.string().max(2048).optional().describe("Substring of the finding name"),
-      finding: z.string().min(1).max(256).optional().describe("Scan output slug for full detail"),
-      finding_id: z.string().min(1).max(256).optional().describe("Alias for finding"),
+      finding: z.string().min(1).max(256).optional().describe("Scan output slug for full detail; ignores asset/severity/status"),
+      finding_id: z.string().min(1).max(256).optional().describe("Alias for finding; ignores asset/severity/status"),
       severity: z.array(z.number().int()).max(512).optional(),
       status: z
         .array(z.number().int().min(0).max(8))
@@ -2087,6 +2087,18 @@ Example: "any critical findings on example.com?"`,
         (typeof params.finding === "string" && params.finding.trim()) ||
         "";
       if (findingId) {
+        const hasListFilters =
+          (typeof params.asset === "string" && params.asset.trim().length > 0) ||
+          (Array.isArray(params.severity) && params.severity.length > 0) ||
+          (Array.isArray(params.status) && params.status.length > 0);
+        if (hasListFilters) {
+          return {
+            ok: false,
+            code: "invalid_input",
+            message:
+              "Pass finding_id alone for detail, or asset/severity/status for a list, not both.",
+          };
+        }
         const detail = await getFindingOutput(client, { scan_output_slug: findingId });
         const restricted = restrictedEmpty(detail);
         if (restricted) return restricted;
