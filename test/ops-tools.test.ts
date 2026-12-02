@@ -165,11 +165,12 @@ describe("slow mode", () => {
 });
 
 describe("emergency stop", () => {
-  it("reads empty stops and sets an asset stop after confirm", async () => {
+  it("reads asset stops and sets an asset stop after confirm", async () => {
     const getTool = getToolByName("get_emergency_stop")!;
     const got = unwrapToolResult(await getTool.handler(asClient(new FixtureClient()), {}));
     expect(got.success).toBe(true);
     expect(got.data).toMatchObject({ ttl: 0 });
+    expect((got.data as { asset_stops: unknown[] }).asset_stops.length).toBeGreaterThan(0);
 
     const setTool = getToolByName("set_emergency_stop")!;
     const preview = unwrapToolResult(

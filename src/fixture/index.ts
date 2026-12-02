@@ -1223,7 +1223,17 @@ export class FixtureClient {
           message: "This token is restricted and its assets are gone.",
         };
       }
-      return { ttl: 0, asset_stops: [] };
+      return {
+        ttl: 0,
+        asset_stops: [
+          {
+            stop_id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            labels: [ASSETS[0].asset],
+            count: 1,
+            expires_at: Math.floor(Date.now() / 1000) + 5 * 24 * 3600,
+          },
+        ],
+      };
     }
     if (endpoint === "/scan/emergency-stop/set") {
       if (this.profile === "restricted") {
