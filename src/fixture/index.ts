@@ -316,15 +316,24 @@ const FIXTURE_THREAT_ROWS = [
   },
 ];
 
-const FIXTURE_TERMINAL_LINES = Array.from({ length: 10 }, (_row, index) => ({
-  created_at: (NOW_SEC - index * 60) * 1000,
-  data: {
-    severity: (index % 5) + 1,
-    message: `fixture terminal line ${index + 1}`,
-    scan_name: index % 2 === 0 ? "full" : "light",
-    asset: index % 2 === 0 ? "alpha.example.test" : "beta.example.test",
+const FIXTURE_TERMINAL_LINES = [
+  ...Array.from({ length: 10 }, (_row, index) => ({
+    created_at: (NOW_SEC - index * 60) * 1000,
+    data: {
+      severity: (index % 5) + 1,
+      message: `fixture terminal line ${index + 1}`,
+      scan_name: index % 2 === 0 ? "full" : "light",
+      asset: index % 2 === 0 ? "alpha.example.test" : "beta.example.test",
+    },
+  })),
+  {
+    created_at: (NOW_SEC - 700) * 1000,
+    data: {
+      severity: 1,
+      asset: "alpha.example.test",
+    },
   },
-}));
+];
 
 const FIXTURE_TIMELINE_ITEMS: Array<Record<string, unknown>> = [
   {

@@ -106,6 +106,17 @@ describe("get_scan_terminal", () => {
       /Information|Low|Medium|High|Critical/
     );
   });
+
+  it("uses (no message) instead of JSON.stringify for empty terminal lines", async () => {
+    const tool = getToolByName("get_scan_terminal")!;
+    const body = unwrapToolResult(
+      await tool.handler(asClient(new FixtureClient()), tool.schema.parse({ per_page: 50 }))
+    );
+    expect(body.success).toBe(true);
+    const lines = (body.data as Array<{ line: string }>).map((row) => row.line);
+    expect(lines).toContain("(no message)");
+    expect(lines.every((line) => !line.trim().startsWith("{"))).toBe(true);
+  });
 });
 
 describe("get_monthly_stats", () => {

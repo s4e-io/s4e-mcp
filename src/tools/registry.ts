@@ -3960,7 +3960,7 @@ Example: "show the scan terminal for example.com"`,
         return {
           timestamp: item.created_at ?? data.created_at ?? null,
           severity: SEVERITY_LABELS[severity] ?? String(data.severity ?? "unknown"),
-          line: String(data.message ?? data.text ?? data.scan_name ?? data.name ?? JSON.stringify(data)),
+          line: String(data.message ?? data.text ?? data.scan_name ?? data.name ?? "(no message)"),
         };
       });
       const meta = result.data.metadata ?? {};
