@@ -1,5 +1,6 @@
 import type { S4EClient } from "../core/client.js";
 import { evaluateAssetQuery, type FixtureAssetRow } from "./asset-query.js";
+import { FIXTURE_ACTION_CATALOG } from "./action-catalog.js";
 
 const NOW_SEC = Math.floor(Date.now() / 1000);
 
@@ -918,89 +919,22 @@ export class FixtureClient {
       return { tags: paged, count: rows.length };
     }
     if (endpoint === "/action/info/list") {
-      const catalog = [
-        {
-          action_uniq_uuid: "action-uuid-1",
-          name: "Live Host Sweep",
-          description: "Sweep hosts with optional interval",
-          benefit: "Find live hosts",
-          expert_comment: "Use on verified assets",
-          sample_output: "host up",
-          usage_count: 2,
-          if_active: true,
-          if_visible: true,
-          estimated_time: 60,
-          suggested_custom_parameters: [
-            {
-              key: "server_ip",
-              type: "string",
-              required: true,
-              description: "Target host IP",
-            },
-            {
-              key: "interval_minutes",
-              type: "number",
-              required: false,
-              description: "Optional repeat interval",
-            },
-          ],
-          scan_slugs: null,
-          interval: null,
-          assignment_status: "available",
-        },
-        {
-          action_uniq_uuid: "action-uuid-secret",
-          name: "Webhook Notifier",
-          description: "Notify via webhook",
-          benefit: "Alert channel",
-          expert_comment: "Configure secrets in the app",
-          sample_output: "sent",
-          usage_count: 1,
-          if_active: true,
-          if_visible: true,
-          estimated_time: 30,
-          suggested_custom_parameters: [
-            {
-              key: "api_token",
-              type: "string",
-              required: true,
-              description: "API token for the webhook",
-            },
-            {
-              key: "channel",
-              type: "string",
-              required: false,
-              description: "Destination channel name",
-            },
-          ],
-          scan_slugs: null,
-          interval: null,
-          assignment_status: "available",
-        },
-        {
-          action_uniq_uuid: "action-uuid-json",
-          name: "JSON Params Action",
-          description: "Parameters stored as a JSON string",
-          benefit: "Compatibility",
-          expert_comment: "Legacy shape",
-          sample_output: "ok",
-          usage_count: 0,
-          if_active: true,
-          if_visible: true,
-          estimated_time: 15,
-          suggested_custom_parameters: JSON.stringify([
-            {
-              key: "label",
-              type: "string",
-              required: false,
-              description: "Optional label",
-            },
-          ]),
-          scan_slugs: null,
-          interval: null,
-          assignment_status: "available",
-        },
-      ];
+      const catalog = FIXTURE_ACTION_CATALOG.map((item) => ({
+        action_uniq_uuid: item.action_uniq_uuid,
+        name: item.name,
+        description: item.description,
+        benefit: "",
+        expert_comment: item.synthetic ? "synthetic fixture action" : "",
+        sample_output: "",
+        usage_count: 0,
+        if_active: true,
+        if_visible: true,
+        estimated_time: item.estimated_time,
+        suggested_custom_parameters: item.suggested_custom_parameters,
+        scan_slugs: item.scan_slugs,
+        interval: item.interval,
+        assignment_status: "available" as const,
+      }));
       let rows = catalog;
       if (typeof body.action_uniq_uuid === "string" && body.action_uniq_uuid.trim()) {
         const uuid = body.action_uniq_uuid.trim();
@@ -1013,77 +947,71 @@ export class FixtureClient {
             row.name.toLowerCase().includes(q) || row.description.toLowerCase().includes(q)
         );
       }
-      return { data: rows, count: rows.length };
+      const page = typeof body.page === "number" ? body.page : 1;
+      const perPage = typeof body.per_page === "number" ? body.per_page : rows.length || 20;
+      const start = (page - 1) * perPage;
+      return { data: rows.slice(start, start + perPage), count: rows.length };
     }
     if (endpoint === "/action/handler/list-my") {
-      const mine = [
+      // One assigned action per suggested_custom_parameters shape (array / object / JSON string).
+      const byUuid = new Map(
+        FIXTURE_ACTION_CATALOG.map((item) => [item.action_uniq_uuid, item] as const)
+      );
+      const assignedSpecs: Array<{
+        uuid: string;
+        custom_parameters: Record<string, unknown>;
+        interval: number | null;
+      }> = [
         {
-          action_uniq_uuid: "action-uuid-1",
-          action_name: "Live Host Sweep",
-          action_description: "Sweep hosts with optional interval",
-          action_benefit: "Find live hosts",
-          action_expert_comment: "Use on verified assets",
-          estimated_time: 60,
-          suggested_custom_parameters: [
-            {
-              key: "server_ip",
-              type: "string",
-              required: true,
-              description: "Target host IP",
-            },
-            {
-              key: "interval_minutes",
-              type: "number",
-              required: false,
-              description: "Optional repeat interval",
-            },
-          ],
-          scan_slugs: null,
-          interval: 60,
+          uuid: "action-uuid-1",
           custom_parameters: { server_ip: "192.0.2.10", interval_minutes: 30 },
-          status: 1,
-          activated_at: null,
-          disabled_at: null,
-          last_run_date: null,
-          last_output_status: null,
+          interval: 60,
         },
         {
-          action_uniq_uuid: "action-uuid-secret",
-          action_name: "Webhook Notifier",
-          action_description: "Notify via webhook",
-          action_benefit: "Alert channel",
-          action_expert_comment: "Configure secrets in the app",
-          estimated_time: 30,
-          suggested_custom_parameters: [
-            {
-              key: "api_token",
-              type: "string",
-              required: true,
-              description: "API token for the webhook",
-            },
-            {
-              key: "channel",
-              type: "string",
-              required: false,
-              description: "Destination channel name",
-            },
-          ],
-          scan_slugs: null,
+          uuid: "insights-mailer",
+          custom_parameters: {
+            subscriptions: [{ email: ["ops@example.test"], label: "weekly" }],
+          },
+          interval: 10080,
+        },
+        {
+          uuid: "action-uuid-json",
+          custom_parameters: { label: "fixture" },
           interval: null,
-          custom_parameters: { api_token: "secret-value", channel: "ops" },
-          status: 1,
-          activated_at: null,
-          disabled_at: null,
-          last_run_date: null,
-          last_output_status: null,
         },
       ];
+      const mine = assignedSpecs.flatMap((spec) => {
+        const item = byUuid.get(spec.uuid);
+        if (!item) return [];
+        return [
+          {
+            action_uniq_uuid: item.action_uniq_uuid,
+            action_name: item.name,
+            action_description: item.description,
+            action_benefit: "",
+            action_expert_comment: item.synthetic ? "synthetic fixture action" : "",
+            estimated_time: item.estimated_time,
+            suggested_custom_parameters: item.suggested_custom_parameters,
+            scan_slugs: item.scan_slugs,
+            interval: spec.interval,
+            custom_parameters: spec.custom_parameters,
+            status: 1 as const,
+            activated_at: null,
+            disabled_at: null,
+            last_run_date: null,
+            last_output_status: null,
+          },
+        ];
+      });
       let rows = mine;
       if (typeof body.action_uniq_uuid === "string" && body.action_uniq_uuid.trim()) {
         const uuid = body.action_uniq_uuid.trim();
         rows = rows.filter((row) => row.action_uniq_uuid === uuid);
       }
-      return { data: rows, count: rows.length };
+      const page = typeof body.page === "number" ? body.page : 1;
+      const perPage = typeof body.per_page === "number" ? body.per_page : rows.length || 20;
+      const start = (page - 1) * perPage;
+      return { data: rows.slice(start, start + perPage), count: rows.length };
     }
     if (endpoint === "/technology/get-technologies") {
       let rows = FIXTURE_TECHNOLOGY_ROWS;
