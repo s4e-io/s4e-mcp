@@ -53,11 +53,20 @@ export type ActionParamDef = {
   description: string;
 };
 
+/** Marker type for keyed example mappings (e.g. Asset Custom Tag Adder). */
+export const FREE_FORM_PARAM_TYPE = "free-form";
+
 const SECRET_MARK = /\b(password|token|api[_-]?key|secret|webhook)\b/i;
+const NON_IDENTIFIER_KEY = /[./\*: ]/;
+const PARAM_DEF_KEYS = new Set(["key", "type", "required", "description", "desc", "default"]);
 let loggedUnknownSuggestedShape = false;
 
 export function isSecretParam(def: { key: string; description?: string }): boolean {
   return SECRET_MARK.test(def.key) || SECRET_MARK.test(def.description || "");
+}
+
+export function isFreeFormParamDefs(defs: ActionParamDef[]): boolean {
+  return defs.length === 1 && defs[0]?.type === FREE_FORM_PARAM_TYPE;
 }
 
 function coerceParamDef(raw: Record<string, unknown>, fallbackKey?: string): ActionParamDef | null {
@@ -75,6 +84,39 @@ function coerceParamDef(raw: Record<string, unknown>, fallbackKey?: string): Act
         ? raw.desc
         : "";
   return { key, type, required, description };
+}
+
+function looksLikeParamDef(item: Record<string, unknown>): boolean {
+  const keys = Object.keys(item);
+  if (keys.length === 0) return false;
+  if (!keys.every((key) => PARAM_DEF_KEYS.has(key))) return false;
+  return typeof item.type === "string" || typeof item.required === "boolean" || typeof item.key === "string";
+}
+
+function inferTypeFromExample(value: unknown): string {
+  if (Array.isArray(value)) return "array";
+  if (typeof value === "number" && Number.isFinite(value)) return "number";
+  if (typeof value === "boolean") return "boolean";
+  if (value !== null && typeof value === "object") return "object";
+  return "string";
+}
+
+function isNonIdentifierKey(key: string): boolean {
+  return NON_IDENTIFIER_KEY.test(key);
+}
+
+function freeFormMarker(entries: [string, unknown][]): ActionParamDef[] {
+  const [firstKey, firstValue] = entries[0] ?? ["", ""];
+  const exampleValue =
+    typeof firstValue === "string" ? firstValue : JSON.stringify(firstValue);
+  return [
+    {
+      key: "*",
+      type: FREE_FORM_PARAM_TYPE,
+      required: false,
+      description: `example: ${firstKey}: ${exampleValue}`,
+    },
+  ];
 }
 
 /**
@@ -105,14 +147,24 @@ export function normalizeSuggestedCustomParameters(raw: unknown): ActionParamDef
     return out;
   }
   if (typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length === 0) return [];
+    if (entries.some(([key]) => isNonIdentifierKey(key))) {
+      return freeFormMarker(entries);
+    }
     const out: ActionParamDef[] = [];
-    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-      if (item && typeof item === "object" && !Array.isArray(item)) {
+    for (const [key, item] of entries) {
+      if (item && typeof item === "object" && !Array.isArray(item) && looksLikeParamDef(item as Record<string, unknown>)) {
         const def = coerceParamDef(item as Record<string, unknown>, key);
         if (def) out.push(def);
         continue;
       }
-      out.push({ key, type: "string", required: false, description: "" });
+      out.push({
+        key,
+        type: inferTypeFromExample(item),
+        required: false,
+        description: "",
+      });
     }
     return out;
   }
@@ -131,6 +183,8 @@ export function formatParametersBlock(
   const lines: string[] = [];
   if (defs.length === 0) {
     lines.push("  Parameters: none");
+  } else if (isFreeFormParamDefs(defs)) {
+    lines.push(`  Parameters: free-form mapping (${defs[0].description})`);
   } else {
     lines.push("  Parameters:");
     for (const def of defs) {
@@ -145,7 +199,9 @@ export function formatParametersBlock(
   }
   if (stored && Object.keys(stored).length > 0) {
     lines.push("  Stored:");
-    const secretKeys = new Set(defs.filter(isSecretParam).map((d) => d.key));
+    const secretKeys = new Set(
+      isFreeFormParamDefs(defs) ? [] : defs.filter(isSecretParam).map((d) => d.key)
+    );
     for (const [key, value] of Object.entries(stored)) {
       const masked =
         secretKeys.has(key) || SECRET_MARK.test(key) ? "***" : JSON.stringify(value);
@@ -188,6 +244,9 @@ export function validateActionCustomParameters(opts: {
 }): { ok: true; customParameters?: Record<string, unknown> } | { ok: false; message: string } {
   const incoming = opts.customParameters ?? {};
   const keys = Object.keys(incoming);
+  if (isFreeFormParamDefs(opts.defs)) {
+    return { ok: true, customParameters: keys.length ? incoming : undefined };
+  }
   const accepted = opts.defs.map((d) => d.key);
   const defByKey = new Map(opts.defs.map((d) => [d.key, d]));
 

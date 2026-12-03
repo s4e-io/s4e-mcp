@@ -176,4 +176,64 @@ describe("action parameters", () => {
     expect(preview).toMatchObject({ ok: false, code: "needs_approval" });
     expect(client.calls.some((call) => call.endpoint === "/action/handler/assign")).toBe(false);
   });
+
+  it("infers array type for Insights Emailer example-value object params", async () => {
+    const defs = normalizeSuggestedCustomParameters({
+      subscriptions: [{ email: ["ops@example.test"], label: "weekly" }],
+    });
+    expect(defs).toEqual([
+      { key: "subscriptions", type: "array", required: false, description: "" },
+    ]);
+
+    const tool = getToolByName("assign_action")!;
+    const client = new FixtureClient();
+    const preview = unwrapToolResult(
+      await tool.handler(
+        asClient(client),
+        tool.schema.parse({
+          action_uniq_uuid: "insights-mailer",
+          custom_parameters: {
+            subscriptions: [{ email: ["ops@example.test"], label: "weekly" }],
+          },
+        })
+      )
+    );
+    expect(preview).toMatchObject({ ok: false, code: "needs_approval" });
+    expect(
+      (preview.preview as { params?: { custom_parameters?: { subscriptions?: unknown } } }).params
+        ?.custom_parameters?.subscriptions
+    ).toEqual([{ email: ["ops@example.test"], label: "weekly" }]);
+    expect(String(preview.message || "")).not.toMatch(/must be type string/);
+  });
+
+  it("treats Asset Custom Tag Adder keyed examples as a free-form mapping", async () => {
+    const list = getToolByName("list_actions")!;
+    const listed = unwrapToolResult(
+      await list.handler(
+        asClient(new FixtureClient()),
+        list.schema.parse({ action_uniq_uuid: "b1c2d3e4-f5a6-7890-abcd-ef1234567890" })
+      )
+    );
+    expect(listed.success).toBe(true);
+    expect(String(listed.formatted)).toMatch(
+      /Parameters: free-form mapping \(example: \*\.example\.com: tag_name\)/
+    );
+
+    const tool = getToolByName("assign_action")!;
+    const client = new FixtureClient();
+    const preview = unwrapToolResult(
+      await tool.handler(
+        asClient(client),
+        tool.schema.parse({
+          action_uniq_uuid: "asset-custom-tag-adder",
+          custom_parameters: { "ops.example.com": "ops", "10.0.0.0/8": "internal" },
+        })
+      )
+    );
+    expect(preview).toMatchObject({ ok: false, code: "needs_approval" });
+    expect(
+      (preview.preview as { params?: { custom_parameters?: Record<string, string> } }).params
+        ?.custom_parameters
+    ).toEqual({ "ops.example.com": "ops", "10.0.0.0/8": "internal" });
+  });
 });
