@@ -120,8 +120,11 @@ describe("create_api_token", () => {
       )
     );
     expect(written.success).toBe(true);
+    expect(String(written.formatted)).toMatch(/fixture-token-ONCE/);
     expect(String(written.formatted)).toMatch(/not shown again/i);
-    expect((written.data as { token?: string }).token).toBeTruthy();
+    expect((written.data as { token?: string }).token).toBeUndefined();
+    expect((written.data as { name?: string; masked_token?: string }).name).toBe("operator");
+    expect((written.data as { masked_token?: string }).masked_token).toMatch(/^\*\*\*\*/);
   });
 
   it("rejects expires_at in the past", async () => {

@@ -1525,15 +1525,26 @@ Example: "create an API token named operator for all assets"`,
       }
       const result = await createApiToken(client, payload);
       if (!result.success) return toToolError(result);
-      const data = (result.data || {}) as Record<string, unknown>;
-      const tokenValue = typeof data.token === "string" ? data.token : "";
+      const raw = (result.data || {}) as Record<string, unknown>;
+      const tokenValue = typeof raw.token === "string" ? raw.token : "";
+      const masked =
+        typeof raw.masked_token === "string"
+          ? raw.masked_token
+          : tokenValue
+            ? `****${tokenValue.slice(-4)}`
+            : undefined;
+      const safeData = {
+        name: typeof raw.name === "string" ? raw.name : name,
+        ...(masked ? { masked_token: masked } : {}),
+        ...(raw.expires_at !== undefined ? { expires_at: raw.expires_at } : {}),
+      };
       return createToolResult({
         success: true,
         message: `API token "${name}" created. Store this token now. It is not shown again.`,
         formatted: tokenValue
           ? `Token: ${tokenValue}\nStore this token now. It is not shown again.`
           : "Token created.",
-        data,
+        data: safeData,
       });
     },
   },
