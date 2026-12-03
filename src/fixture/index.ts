@@ -833,6 +833,47 @@ export class FixtureClient {
     if (endpoint === "/risk/user-score") {
       return { user_risk: [], count: 0 };
     }
+    if (endpoint === "/asset/handler/bulk-asset-type-check") {
+      const assets = Array.isArray(body.assets) ? (body.assets as string[]) : [];
+      const warnings: Array<{ asset: string; warning: string }> = [];
+      for (const raw of assets) {
+        const asset = String(raw).trim();
+        const isIpv4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(asset);
+        const isIpv6 = asset.includes(":") && /^[0-9a-fA-F:]+$/.test(asset);
+        const isCidr = /\/\d{1,3}$/.test(asset);
+        if (!asset.includes(".") && !isIpv4 && !isIpv6 && !isCidr) {
+          warnings.push({ asset, warning: "Can not validate asset." });
+        }
+      }
+      if (warnings.length === 0) {
+        return { ok: true };
+      }
+      return {
+        success: false,
+        data: warnings,
+        message: "Validation warnings.",
+      };
+    }
+    if (endpoint === "/asset/handler/bulk-asset-add") {
+      const assets = Array.isArray(body.assets) ? (body.assets as string[]) : [];
+      const added: string[] = [];
+      const skipped: Array<{ asset: string; reason: string }> = [];
+      for (const raw of assets) {
+        const asset = String(raw).trim();
+        const existing = ASSETS.some(
+          (row) => row.asset.toLowerCase() === asset.toLowerCase()
+        );
+        if (existing) {
+          skipped.push({
+            asset,
+            reason: "Looks like you already have some assets.",
+          });
+        } else {
+          added.push(asset.toLowerCase());
+        }
+      }
+      return { added, skipped };
+    }
     if (endpoint === "/asset/handler/bulk-asset-ownership-check") {
       const assets = Array.isArray(body.assets) ? (body.assets as string[]) : [];
       return { results: assets.map((asset) => ({ asset, available: true })) };

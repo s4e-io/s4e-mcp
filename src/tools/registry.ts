@@ -1713,22 +1713,80 @@ Example: "add example.com to my assets"`,
         return { ok: false, code: "invalid_input", message: "At least one asset is required" };
       }
 
-      // 1. Check ownership first
-      const ownershipResult = await checkAssetOwnership(client, { assets: assetList });
+      // 1. Type/format check before ownership
+      const typeResult = await checkAssetType(client, { assets: assetList });
+      const typeData = typeResult.data as unknown;
+      const warningRows: Array<{ asset: string; reason: string }> = [];
+      if (Array.isArray(typeData)) {
+        for (const row of typeData) {
+          if (!row || typeof row !== "object") continue;
+          const item = row as Record<string, unknown>;
+          const asset = typeof item.asset === "string" ? item.asset : "";
+          if (!asset) continue;
+          const reason = String(
+            item.warning ?? item.reason ?? item.error ?? "Can not validate asset."
+          );
+          warningRows.push({ asset, reason });
+        }
+      } else if (
+        typeData &&
+        typeof typeData === "object" &&
+        Array.isArray((typeData as { results?: unknown }).results)
+      ) {
+        for (const row of (typeData as { results: Array<Record<string, unknown>> }).results) {
+          if (!row || row.valid !== false) continue;
+          const asset = typeof row.asset === "string" ? row.asset : "";
+          if (!asset) continue;
+          warningRows.push({
+            asset,
+            reason: String(row.error ?? row.warning ?? row.reason ?? "Can not validate asset."),
+          });
+        }
+      } else if (!typeResult.success) {
+        return toToolError(typeResult);
+      }
+
+      const invalidByType = new Map<string, string>();
+      for (const row of warningRows) {
+        invalidByType.set(row.asset.toLowerCase(), row.reason);
+      }
+      const typeInvalid: Array<{ asset: string; reason: string }> = [];
+      const typeValid: string[] = [];
+      for (const asset of assetList) {
+        const reason = invalidByType.get(asset.toLowerCase());
+        if (reason) typeInvalid.push({ asset, reason });
+        else typeValid.push(asset);
+      }
+
+      if (typeValid.length === 0) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: typeInvalid
+            .map((row) => `${row.asset}: ${row.reason}`)
+            .join("; "),
+        };
+      }
+
+      // 2. Ownership check on type-valid values only
+      const ownershipResult = await checkAssetOwnership(client, { assets: typeValid });
 
       if (!ownershipResult.success) {
         return toToolError(ownershipResult);
       }
 
-      // 2. Analyze ownership results
-      const ownershipData = ownershipResult.data as { results?: Array<{ asset: string; available: boolean; reason?: string }> } | null;
+      const ownershipData = ownershipResult.data as {
+        results?: Array<{ asset: string; available: boolean; reason?: string }>;
+      } | null;
       const results = ownershipData?.results || [];
 
       const availableAssets: string[] = [];
       const unavailableAssets: Array<{ asset: string; reason: string }> = [];
 
-      for (const assetToCheck of assetList) {
-        const ownershipInfo = results.find((r) => r.asset === assetToCheck);
+      for (const assetToCheck of typeValid) {
+        const ownershipInfo = results.find(
+          (r) => r.asset.toLowerCase() === assetToCheck.toLowerCase()
+        );
         if (ownershipInfo) {
           if (ownershipInfo.available) {
             availableAssets.push(assetToCheck);
@@ -1739,12 +1797,10 @@ Example: "add example.com to my assets"`,
             });
           }
         } else {
-          // If no result from ownership API, try adding anyway
           availableAssets.push(assetToCheck);
         }
       }
 
-      // 3. If no available assets, return error
       if (availableAssets.length === 0) {
         return {
           ok: false,
@@ -1761,6 +1817,7 @@ Example: "add example.com to my assets"`,
             params: {
               assets: availableAssets,
               ...(description ? { description } : {}),
+              ...(typeInvalid.length ? { type_invalid: typeInvalid } : {}),
             },
             effect: `Adds ${availableAssets.length} asset(s) to the account.`,
           },
@@ -1768,7 +1825,7 @@ Example: "add example.com to my assets"`,
         );
       }
 
-      // 4. Add available assets
+      // 3. Add type+ownership-valid assets
       const addResult = await addAssets(client, {
         assets: availableAssets,
         source: "manuel",
@@ -1776,18 +1833,48 @@ Example: "add example.com to my assets"`,
       });
 
       if (addResult.success) {
+        const raw = (addResult.data || {}) as {
+          added?: string[];
+          skipped?: Array<{ asset?: string; reason?: string } | string>;
+        };
+        const added = Array.isArray(raw.added) ? raw.added : [];
+        const skippedRows: Array<{ asset: string; reason: string }> = [];
+        if (Array.isArray(raw.skipped)) {
+          for (const row of raw.skipped) {
+            if (typeof row === "string") {
+              skippedRows.push({ asset: row, reason: "skipped" });
+              continue;
+            }
+            if (row && typeof row === "object") {
+              const asset = typeof row.asset === "string" ? row.asset : "";
+              if (!asset) continue;
+              skippedRows.push({
+                asset,
+                reason: typeof row.reason === "string" ? row.reason : "skipped",
+              });
+            }
+          }
+        }
+        const notAdded = skippedRows;
+        const formattedLines = [
+          ...added.map((asset) => `- added ${asset}`),
+          ...notAdded.map((row) => `Not added: ${row.asset} (${row.reason})`),
+        ];
         return createToolResult({
           success: true,
-          message: `${availableAssets.length} asset addition request sent`,
+          message: `${added.length} asset(s) added, ${notAdded.length} not added`,
+          formatted: formattedLines.length ? formattedLines.join("\n") : undefined,
           data: {
-            added: addResult.data,
+            added,
+            not_added: notAdded,
             available_assets: availableAssets,
             unavailable_assets: unavailableAssets.length > 0 ? unavailableAssets : undefined,
+            type_invalid: typeInvalid.length > 0 ? typeInvalid : undefined,
           },
           info: {
-            assets_added: availableAssets,
-            assets_skipped: unavailableAssets.length > 0
-              ? `${unavailableAssets.length} asset(s) skipped because they are already owned by others`
+            assets_added: added,
+            assets_skipped: notAdded.length > 0
+              ? `${notAdded.length} asset(s) were not added`
               : undefined,
             next_step: "You need to verify your assets. Unverified assets are automatically deleted after 24 hours.",
             verify_url: `${APP_ORIGIN}/asset-manager`,
