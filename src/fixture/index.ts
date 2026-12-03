@@ -1474,6 +1474,29 @@ export class FixtureClient {
         count: 2,
       };
     }
+    if (endpoint === "/report/generate") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return { ok: true, report: body.report, format: body.format, queued: true };
+    }
+    if (endpoint === "/report/security-txt/list") {
+      if (this.profile === "restricted") {
+        return {
+          success: true,
+          data: { rows: [], count: 0, scope: "restricted_empty" },
+          message: "This token is restricted and its assets are gone.",
+        };
+      }
+      const rows = [
+        { asset: ASSETS[0].asset, url: "https://alpha.example.test/.well-known/security.txt", status: "found" },
+        { asset: ASSETS[1].asset, url: "https://beta.example.test/.well-known/security.txt", status: "missing" },
+      ];
+      const page = typeof body.page === "number" ? body.page : 1;
+      const perPage = typeof body.per_page === "number" ? body.per_page : rows.length;
+      const start = (page - 1) * perPage;
+      return { rows: rows.slice(start, start + perPage), count: rows.length };
+    }
     if (endpoint.startsWith("/scan/start-") || endpoint.startsWith("/asset/settings/") || endpoint.startsWith("/crawler/")) {
       return { scan_id: "eval-scan" };
     }

@@ -128,6 +128,7 @@ import { groupFindingRows } from "./findings-group.js";
 import type { AssetRiskDetail } from "./index.js";
 import { OPS_TOOL_DEFINITIONS } from "./ops-tools.js";
 import { TASK31_TOOL_DEFINITIONS } from "./task31-tools.js";
+import { TASK33_TOOL_DEFINITIONS } from "./task33-tools.js";
 
 // Tool definition type
 export interface ToolDefinition {
@@ -4183,6 +4184,7 @@ Example: "which ports changed in the last week?"`,
   },
   ...(OPS_TOOL_DEFINITIONS as ToolDefinition[]),
   ...(TASK31_TOOL_DEFINITIONS as ToolDefinition[]),
+  ...(TASK33_TOOL_DEFINITIONS as ToolDefinition[]),
 ];
 
 // Find tool by name

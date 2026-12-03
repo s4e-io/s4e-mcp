@@ -1,0 +1,224 @@
+/**
+ * Task 33 tools: reports hub, tags, region, AI scans, crawl diff, team,
+ * integrations, settings, tokens, support.
+ */
+
+import { z } from "zod";
+import { S4EClient } from "../core/client.js";
+import { createToolResult } from "../core/index.js";
+import { requireExactAsset } from "./asset-gate.js";
+import { restrictedEmpty, toToolError } from "./errors.js";
+import { APPROVAL_LINE, isConfirmed, needsApproval } from "./approval.js";
+import { listFindingStatuses } from "./reports/index.js";
+import {
+  REPORT_CATALOG,
+  REPORT_FORMATS,
+  REPORT_MAX_SPAN_MS,
+  assertFormatAllowed,
+  defaultFormat,
+  generateReport,
+  normalizeReportId,
+} from "./reports/generate.js";
+
+type ToolDefinition = {
+  name: string;
+  description: string;
+  schema: z.ZodType;
+  handler: (client: S4EClient, params: Record<string, unknown>) => Promise<unknown>;
+};
+
+function normalizeStatusKey(value: string): string {
+  return value.toLowerCase().replace(/[\s_-]+/g, "");
+}
+
+async function resolveStatusList(
+  client: S4EClient,
+  raw: unknown
+): Promise<{ ok: true; ids: number[] } | { ok: false; body: unknown }> {
+  if (!Array.isArray(raw) || raw.length === 0) return { ok: true, ids: [] };
+  const listed = await listFindingStatuses(client);
+  if (!listed.success || !listed.data) return { ok: false, body: toToolError(listed) };
+  const source = listed.data as { statuses?: Array<{ id: number; name: string }> };
+  const rows = Array.isArray(source.statuses) ? source.statuses : [];
+  const ids: number[] = [];
+  for (const item of raw) {
+    if (typeof item === "number") {
+      if (!rows.some((row) => row.id === item) && (item < 0 || item > 8)) {
+        return {
+          ok: false,
+          body: { ok: false, code: "invalid_input", message: `Unknown finding status id: ${item}` },
+        };
+      }
+      ids.push(item);
+      continue;
+    }
+    const query = normalizeStatusKey(String(item));
+    const hit = rows.find((row) => normalizeStatusKey(row.name) === query);
+    if (!hit) {
+      return {
+        ok: false,
+        body: {
+          ok: false,
+          code: "invalid_input",
+          message: `Unknown finding status name: ${String(item)}`,
+        },
+      };
+    }
+    ids.push(hit.id);
+  }
+  return { ok: true, ids };
+}
+
+export const TASK33_TOOL_DEFINITIONS: ToolDefinition[] = [
+  {
+    name: "generate_report",
+    description: `${APPROVAL_LINE}
+Do not use when: they only want finding rows in chat; use get_vulnerabilities.
+Example: "generate the executive risk PDF for my assets"`,
+    schema: z.object({
+      report: z.string().min(1).max(64),
+      format: z.enum(REPORT_FORMATS).optional(),
+      asset: z.string().max(2048).optional(),
+      tag: z.string().min(1).max(2048).optional(),
+      severity: z.array(z.number().int().min(1).max(5)).max(5).optional(),
+      status: z
+        .array(z.union([z.number().int().min(0).max(8), z.string().min(1).max(64)]))
+        .max(9)
+        .optional(),
+      date_from: z.number().int().min(0).optional(),
+      date_to: z.number().int().min(0).optional(),
+      finding: z.string().min(1).max(400).optional(),
+      scan_slug: z.string().min(1).max(400).optional(),
+      scan_slug_a: z.string().min(1).max(400).optional(),
+      scan_slug_b: z.string().min(1).max(400).optional(),
+      confirm: z.boolean().optional().default(false),
+    }),
+    handler: async (client, params) => {
+      const normalized = normalizeReportId(String(params.report ?? ""));
+      if (!normalized.ok) {
+        return { ok: false, code: "invalid_input", message: normalized.message };
+      }
+      const reportId = normalized.id;
+      const formatRaw =
+        typeof params.format === "string" && params.format.trim()
+          ? params.format.trim()
+          : defaultFormat(reportId);
+      const formatCheck = assertFormatAllowed(reportId, formatRaw);
+      if (!formatCheck.ok) {
+        return { ok: false, code: "invalid_input", message: formatCheck.message };
+      }
+
+      let assetName: string | undefined;
+      if (typeof params.asset === "string" && params.asset.trim()) {
+        const resolved = await requireExactAsset(client, params.asset);
+        if (!resolved.ok) return resolved.body;
+        assetName = resolved.asset.name;
+      }
+
+      const statusResolved = await resolveStatusList(client, params.status);
+      if (!statusResolved.ok) return statusResolved.body;
+
+      const dateFrom = typeof params.date_from === "number" ? params.date_from : undefined;
+      const dateTo = typeof params.date_to === "number" ? params.date_to : undefined;
+      if ((dateFrom === undefined) !== (dateTo === undefined)) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: "Provide both date_from and date_to, or neither.",
+        };
+      }
+      if (dateFrom !== undefined && dateTo !== undefined) {
+        if (dateFrom > dateTo) {
+          return { ok: false, code: "invalid_input", message: "date_from must be <= date_to." };
+        }
+        if (dateTo - dateFrom > REPORT_MAX_SPAN_MS) {
+          return {
+            ok: false,
+            code: "invalid_input",
+            message: "Date range must be at most 366 days.",
+          };
+        }
+      }
+
+      const filterBits = [
+        assetName ? `asset ${assetName}` : null,
+        typeof params.tag === "string" && params.tag.trim() ? `tag ${params.tag.trim()}` : null,
+        Array.isArray(params.severity) && params.severity.length
+          ? `severity ${params.severity.join(",")}`
+          : null,
+        statusResolved.ids.length ? `status ${statusResolved.ids.join(",")}` : null,
+        dateFrom !== undefined ? `from ${new Date(dateFrom).toISOString()}` : null,
+        dateTo !== undefined ? `to ${new Date(dateTo).toISOString()}` : null,
+        typeof params.finding === "string" && params.finding.trim()
+          ? `finding ${params.finding.trim()}`
+          : null,
+      ].filter(Boolean);
+      const label = REPORT_CATALOG[reportId]!.label;
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "generate_report",
+            target: { id: reportId, name: `${label} (${formatCheck.format})` },
+            params: {
+              report: reportId,
+              format: formatCheck.format,
+              ...(assetName ? { asset: assetName } : {}),
+              ...(typeof params.tag === "string" && params.tag.trim()
+                ? { tag: params.tag.trim() }
+                : {}),
+              ...(Array.isArray(params.severity) ? { severity: params.severity } : {}),
+              ...(statusResolved.ids.length ? { status: statusResolved.ids } : {}),
+              ...(dateFrom !== undefined ? { date_from: dateFrom } : {}),
+              ...(dateTo !== undefined ? { date_to: dateTo } : {}),
+              ...(typeof params.finding === "string" && params.finding.trim()
+                ? { finding: params.finding.trim() }
+                : {}),
+              ...(typeof params.scan_slug === "string" && params.scan_slug.trim()
+                ? { scan_slug: params.scan_slug.trim() }
+                : {}),
+              ...(typeof params.scan_slug_a === "string" && params.scan_slug_a.trim()
+                ? { scan_slug_a: params.scan_slug_a.trim() }
+                : {}),
+              ...(typeof params.scan_slug_b === "string" && params.scan_slug_b.trim()
+                ? { scan_slug_b: params.scan_slug_b.trim() }
+                : {}),
+            },
+            effect: `Queues ${label} as ${formatCheck.format}${
+              filterBits.length ? ` (${filterBits.join("; ")})` : ""
+            }. Delivery is by e-mail or the Reports page.`,
+          },
+          params
+        );
+      }
+
+      const result = await generateReport(client, {
+        report: reportId,
+        format: formatCheck.format,
+        ...(assetName ? { asset: assetName } : {}),
+        ...(typeof params.tag === "string" && params.tag.trim() ? { tag: params.tag.trim() } : {}),
+        ...(Array.isArray(params.severity) ? { severity: params.severity as number[] } : {}),
+        ...(statusResolved.ids.length ? { status: statusResolved.ids } : {}),
+        ...(dateFrom !== undefined ? { date_from: dateFrom } : {}),
+        ...(dateTo !== undefined ? { date_to: dateTo } : {}),
+        ...(typeof params.finding === "string" && params.finding.trim()
+          ? { finding: params.finding.trim() }
+          : {}),
+        ...(typeof params.scan_slug === "string" && params.scan_slug.trim()
+          ? { scan_slug: params.scan_slug.trim() }
+          : {}),
+        ...(typeof params.scan_slug_a === "string" && params.scan_slug_a.trim()
+          ? { scan_slug_a: params.scan_slug_a.trim() }
+          : {}),
+        ...(typeof params.scan_slug_b === "string" && params.scan_slug_b.trim()
+          ? { scan_slug_b: params.scan_slug_b.trim() }
+          : {}),
+      });
+      if (!result.success) return toToolError(result);
+      return createToolResult({
+        success: true,
+        message: `Report ${label} queued as ${formatCheck.format}`,
+        data: result.data ?? { ok: true },
+      });
+    },
+  },
+];

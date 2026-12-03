@@ -25,6 +25,7 @@ function writeArgsByTool(): Record<string, Record<string, unknown>> {
     delete_action: { action_uniq_uuid: "action-uuid-1" },
     set_service_scan_enabled: { if_scan_enabled: true, ports: [443] },
     set_finding_status: { findings: ["sqli-1", "xss-1"], status: "fixed" },
+    generate_report: { report: "exec-risk" },
     set_advanced_security: { assets: [asset], if_premium: true },
     delete_assets: { assets: [asset] },
     add_schedule: { asset, cron: "0 0-6 * * *", valid_until: Date.parse("2027-06-01T00:00:00Z") },
