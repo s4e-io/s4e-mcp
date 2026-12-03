@@ -479,6 +479,13 @@ Example: "delete the prod tag"`,
       if (restricted) return restricted;
       if (!listed.success || !listed.data) return toToolError(listed);
       const total = listed.data.count ?? (listed.data.asset || []).length;
+      if (total === 0) {
+        return {
+          ok: false,
+          code: "not_found",
+          message: `Tag "${tag}" is not used by any asset.`,
+        };
+      }
       if (!isConfirmed(params)) {
         return needsApproval(
           {
@@ -690,7 +697,7 @@ Example: "set scan region eu-frankfurt for example.com"`,
       region: z.string().min(1).max(128),
       asset: z.string().max(2048).optional(),
       asset_id: z.number().int().optional(),
-      asset_ids: z.array(z.number().int()).max(512).optional(),
+      asset_ids: z.array(z.number().int().positive()).max(512).optional(),
       tag: z.string().min(1).max(2048).optional(),
       confirm: z.boolean().optional().default(false),
     }),
@@ -723,6 +730,13 @@ Example: "set scan region eu-frankfurt for example.com"`,
         tag = String(params.tag).trim();
         const listed = await listAssetsByTagPaged(client, tag);
         if (!listed.ok) return listed.body;
+        if (listed.total === 0 || listed.rows.length === 0) {
+          return {
+            ok: false,
+            code: "invalid_input",
+            message: `Tag "${tag}" matches no assets.`,
+          };
+        }
         assetIds = listed.rows.map((row) => row.id);
         names = listed.rows.slice(0, 20).map((row) => row.asset);
         total = listed.total;
@@ -767,7 +781,11 @@ Example: "set scan region eu-frankfurt for example.com"`,
 
       const result = await setScanRegion(client, {
         region,
-        ...(tag ? { tag } : assetName ? { asset: assetName } : { asset_ids: assetIds }),
+        ...(assetIds && assetIds.length
+          ? { asset_ids: assetIds }
+          : assetName
+            ? { asset: assetName }
+            : {}),
       });
       if (!result.success) return toToolError(result);
       return createToolResult({

@@ -33,6 +33,17 @@ describe("delete_tag", () => {
     );
     expect(body).toMatchObject({ ok: false, code: "forbidden" });
   });
+
+  it("returns not_found when the tag matches zero assets", async () => {
+    const tool = getToolByName("delete_tag")!;
+    const body = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ tag: "missing-tag" })
+      )
+    );
+    expect(body).toMatchObject({ ok: false, code: "not_found" });
+  });
 });
 
 describe("rename_tag", () => {
