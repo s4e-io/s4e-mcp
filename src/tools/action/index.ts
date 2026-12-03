@@ -24,6 +24,14 @@ import {
 
 export * from "./types.js";
 export { ACTION_TOPICS } from "./topics.js";
+export {
+  matchActions,
+  slugifyAction,
+  requireExactCatalogAction,
+  requireExactAssignedOrCatalogAction,
+  unresolvedActionBody,
+} from "./resolve.js";
+export type { ActionResolveHit, ActionResolveResult } from "./resolve.js";
 
 export const ACTION_STATUS_LABELS: Record<number, string> = {
   1: "active",

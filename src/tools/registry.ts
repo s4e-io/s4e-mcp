@@ -114,6 +114,8 @@ import {
   normalizeSuggestedCustomParameters,
   validateActionCustomParameters,
   maskCustomParametersForPreview,
+  requireExactCatalogAction,
+  requireExactAssignedOrCatalogAction,
   ACTION_STATUS_LABELS,
   ACTION_OUTPUT_STATUS_LABELS,
   listServices,
@@ -3180,13 +3182,45 @@ Do not use when: they want their own assignments; use list_my_actions.
 Example: "list available actions"`,
     schema: z.object({
       search_text: z.string().min(2).max(300).optional().describe("Search text"),
-      action_uniq_uuid: z.string().max(2048).optional().describe("Filter by a specific action's unique identifier"),
+      action_uniq_uuid: z
+        .string()
+        .max(2048)
+        .optional()
+        .describe("Filter by action uuid, display name, or product slug"),
       page: z.number().int().min(1).max(100).optional().default(1).describe("Page number"),
       per_page: z.number().int().min(1).max(100).optional().default(20).describe("Results per page (max 100)"),
       order_type: z.enum(["asc", "desc"]).optional().default("desc"),
       assignment_filter: z.enum(["all", "assigned", "available"]).optional().default("all"),
     }),
     handler: async (client, params) => {
+      const filter = typeof params.action_uniq_uuid === "string" ? params.action_uniq_uuid.trim() : "";
+      if (filter) {
+        const resolved = await requireExactCatalogAction(client, filter);
+        if (!resolved.ok) return resolved.body;
+        const item = resolved.action.catalog;
+        if (!item) {
+          return {
+            ok: false,
+            code: "not_found",
+            message: `No action matches "${filter}".`,
+            candidates: [],
+          };
+        }
+        return createToolResult({
+          success: true,
+          message: `1 action(s) found`,
+          formatted: formatActionCatalog([item]),
+          data: [item],
+          info: {
+            total_count: 1,
+            resolved: {
+              action_uniq_uuid: resolved.action.action_uniq_uuid,
+              name: resolved.action.name,
+            },
+            usage: "To assign an action, use the assign_action tool with its action_uniq_uuid",
+          },
+        });
+      }
       const result = await listActionsCatalog(client, params as Parameters<typeof listActionsCatalog>[1]);
       if (result.success && result.data) {
         const items = result.data.data || [];
@@ -3237,24 +3271,25 @@ Example: "show my actions"`,
   {
     name: "assign_action",
     description: `${APPROVAL_LINE}
-Do not use when: the action uuid is unknown.
+Do not use when: the action uuid, name, or slug is unknown.
 Example: "assign this action to me"`,
     schema: z.object({
-      action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the catalog action to assign"),
+      action_uniq_uuid: z
+        .string()
+        .min(3)
+        .max(128)
+        .describe("Catalog action uuid, display name, or product slug"),
       custom_parameters: z.record(z.string(), z.unknown()).optional().describe("Optional parameters overriding the action's suggested defaults"),
       interval: z.number().min(0).max(1000000).optional().describe("Optional automatic run interval, in minutes"),
       scan_slugs: z.array(z.string().max(2048)).max(5).optional().describe("Optional scan slugs that should auto-trigger this action once approved"),
       confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
-      const uuid = String(params.action_uniq_uuid);
-      const catalog = await listActionsCatalog(client, { action_uniq_uuid: uuid });
-      if (!catalog.success || !catalog.data) return toToolError(catalog);
-      const item = (catalog.data.data || [])[0];
-      if (!item) {
-        return { ok: false, code: "invalid_input", message: `action not found: ${uuid}` };
-      }
-      const defs = normalizeSuggestedCustomParameters(item.suggested_custom_parameters);
+      const resolved = await requireExactCatalogAction(client, String(params.action_uniq_uuid));
+      if (!resolved.ok) return resolved.body;
+      const uuid = resolved.action.action_uniq_uuid;
+      const name = resolved.action.name;
+      const defs = normalizeSuggestedCustomParameters(resolved.action.suggested_custom_parameters);
       const customIn = params.custom_parameters as Record<string, unknown> | undefined;
       const validated = validateActionCustomParameters({
         customParameters: customIn,
@@ -3266,13 +3301,19 @@ Example: "assign this action to me"`,
         return { ok: false, code: "invalid_input", message: validated.message };
       }
       const customParameters = validated.customParameters;
+      const confirmParams = {
+        ...params,
+        action_uniq_uuid: uuid,
+        ...(customParameters ? { custom_parameters: customParameters } : {}),
+      };
       if (!isConfirmed(params)) {
         return needsApproval(
           {
             action: "assign_action",
-            target: { id: uuid, name: item.name || uuid },
+            target: { id: uuid, name },
             params: {
               action_uniq_uuid: uuid,
+              name,
               ...(customParameters
                 ? { custom_parameters: maskCustomParametersForPreview(customParameters, defs) }
                 : {}),
@@ -3281,19 +3322,22 @@ Example: "assign this action to me"`,
             },
             effect: "Assigns one action to your account.",
           },
-          { ...params, ...(customParameters ? { custom_parameters: customParameters } : {}) }
+          confirmParams
         );
       }
       const result = await assignAction(client, {
-        ...(params as unknown as Parameters<typeof assignAction>[1]),
+        action_uniq_uuid: uuid,
         ...(customParameters ? { custom_parameters: customParameters } : {}),
+        ...(params.interval !== undefined ? { interval: params.interval as number } : {}),
+        ...(params.scan_slugs ? { scan_slugs: params.scan_slugs as string[] } : {}),
       });
       if (result.success) {
         return createToolResult({
           success: true,
           message: result.message || "Action assigned successfully",
           info: {
-            action_uniq_uuid: params.action_uniq_uuid,
+            action_uniq_uuid: uuid,
+            name,
             note: "Assignment is pending approval (status=3) until approved in the S4E dashboard.",
           },
         });
@@ -3307,21 +3351,25 @@ Example: "assign this action to me"`,
 Do not use when: only the status should change.
 Example: "run this action every 60 minutes"`,
     schema: z.object({
-      action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the assigned action to update"),
+      action_uniq_uuid: z
+        .string()
+        .min(3)
+        .max(128)
+        .describe("Assigned action uuid, display name, or product slug"),
       custom_parameters: z.record(z.string(), z.unknown()).optional().describe("New custom parameters (replaces the stored ones)"),
       interval: z.number().int().min(0).max(1000000).optional().describe("Automatic run interval in minutes (e.g. 2880 = 2 days)"),
       scan_slugs: z.array(z.string().max(2048)).max(5).optional().describe("Scan slugs that auto-trigger this action"),
       confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
-      const uuid = String(params.action_uniq_uuid);
-      const catalog = await listActionsCatalog(client, { action_uniq_uuid: uuid });
-      if (!catalog.success || !catalog.data) return toToolError(catalog);
-      const item = (catalog.data.data || [])[0];
-      if (!item) {
-        return { ok: false, code: "invalid_input", message: `action not found: ${uuid}` };
-      }
-      const defs = normalizeSuggestedCustomParameters(item.suggested_custom_parameters);
+      const resolved = await requireExactAssignedOrCatalogAction(
+        client,
+        String(params.action_uniq_uuid)
+      );
+      if (!resolved.ok) return resolved.body;
+      const uuid = resolved.action.action_uniq_uuid;
+      const name = resolved.action.name;
+      const defs = normalizeSuggestedCustomParameters(resolved.action.suggested_custom_parameters);
       const customIn = params.custom_parameters as Record<string, unknown> | undefined;
       const validated = validateActionCustomParameters({
         customParameters: customIn,
@@ -3335,20 +3383,30 @@ Example: "run this action every 60 minutes"`,
       const customParameters = validated.customParameters;
       let stored: Record<string, unknown> = {};
       if (customIn !== undefined) {
-        const mine = await listMyActions(client, { action_uniq_uuid: uuid });
-        if (mine.success && mine.data) {
-          const assignment = (mine.data.data || [])[0];
-          if (
-            assignment?.custom_parameters &&
-            typeof assignment.custom_parameters === "object" &&
-            !Array.isArray(assignment.custom_parameters)
-          ) {
-            stored = assignment.custom_parameters as Record<string, unknown>;
+        const assignment = resolved.action.assignment;
+        if (
+          assignment?.custom_parameters &&
+          typeof assignment.custom_parameters === "object" &&
+          !Array.isArray(assignment.custom_parameters)
+        ) {
+          stored = assignment.custom_parameters as Record<string, unknown>;
+        } else {
+          const mine = await listMyActions(client, { action_uniq_uuid: uuid });
+          if (mine.success && mine.data) {
+            const row = (mine.data.data || [])[0];
+            if (
+              row?.custom_parameters &&
+              typeof row.custom_parameters === "object" &&
+              !Array.isArray(row.custom_parameters)
+            ) {
+              stored = row.custom_parameters as Record<string, unknown>;
+            }
           }
         }
       }
       const newKeys = new Set(Object.keys(customParameters || customIn || {}));
       const dropped = Object.keys(stored).filter((key) => !newKeys.has(key));
+      const confirmParams = { ...params, action_uniq_uuid: uuid };
       if (!isConfirmed(params)) {
         let effect = "Updates one action assignment.";
         if (customIn !== undefined) {
@@ -3360,9 +3418,10 @@ Example: "run this action every 60 minutes"`,
         return needsApproval(
           {
             action: "update_action",
-            target: { id: uuid, name: item.name || uuid },
+            target: { id: uuid, name },
             params: {
               action_uniq_uuid: uuid,
+              name,
               ...(customParameters
                 ? { custom_parameters: maskCustomParametersForPreview(customParameters, defs) }
                 : customIn !== undefined
@@ -3373,14 +3432,22 @@ Example: "run this action every 60 minutes"`,
             },
             effect,
           },
-          params
+          confirmParams
         );
       }
-      const result = await updateAction(client, params as unknown as Parameters<typeof updateAction>[1]);
+      const result = await updateAction(client, {
+        action_uniq_uuid: uuid,
+        ...(customIn !== undefined
+          ? { custom_parameters: (customParameters || {}) as Record<string, unknown> }
+          : {}),
+        ...(params.interval !== undefined ? { interval: params.interval as number } : {}),
+        ...(params.scan_slugs ? { scan_slugs: params.scan_slugs as string[] } : {}),
+      });
       if (result.success) {
         return createToolResult({
           success: true,
           message: result.message || "Action assignment updated successfully",
+          info: { action_uniq_uuid: uuid, name },
         });
       }
       return toToolError(result);
@@ -3413,14 +3480,27 @@ Example: "show the output of this action run"`,
 Do not use when: they want one run output; use get_action_output.
 Example: "how many runs of this action failed?"`,
     schema: z.object({
-      action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the assigned action"),
+      action_uniq_uuid: z
+        .string()
+        .min(3)
+        .max(128)
+        .describe("Assigned action uuid, display name, or product slug"),
       status: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional().describe("Filter by run status"),
       search_text: z.string().min(2).max(300).optional().describe("Search in output content and action name"),
       page: z.number().int().min(1).max(100).optional().default(1).describe("Page number"),
       per_page: z.number().int().min(1).max(100).optional().default(20).describe("Results per page (max 100)"),
     }),
     handler: async (client, params) => {
-      const result = await listActionRuns(client, params as unknown as Parameters<typeof listActionRuns>[1]);
+      const resolved = await requireExactAssignedOrCatalogAction(
+        client,
+        String(params.action_uniq_uuid)
+      );
+      if (!resolved.ok) return resolved.body;
+      const uuid = resolved.action.action_uniq_uuid;
+      const result = await listActionRuns(client, {
+        ...(params as unknown as Parameters<typeof listActionRuns>[1]),
+        action_uniq_uuid: uuid,
+      });
       if (result.success && result.data) {
         const items = result.data.data || [];
         return createToolResult({
@@ -3430,6 +3510,7 @@ Example: "how many runs of this action failed?"`,
           data: items,
           info: {
             total_count: result.data.count,
+            resolved: { action_uniq_uuid: uuid, name: resolved.action.name },
             status_legend: ACTION_OUTPUT_STATUS_LABELS,
           },
         });
@@ -3443,29 +3524,42 @@ Example: "how many runs of this action failed?"`,
 Do not use when: the assignment is pending or disabled.
 Example: "run this action now"`,
     schema: z.object({
-      action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the assigned action to run"),
+      action_uniq_uuid: z
+        .string()
+        .min(3)
+        .max(128)
+        .describe("Assigned action uuid, display name, or product slug"),
       custom_parameters: z.record(z.string(), z.unknown()).optional().describe("Optional parameters overriding the stored ones for this run only"),
       confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
-      const uuid = String(params.action_uniq_uuid);
-      const catalog = await listActionsCatalog(client, { action_uniq_uuid: uuid });
-      if (!catalog.success || !catalog.data) return toToolError(catalog);
-      const item = (catalog.data.data || [])[0];
-      if (!item) {
-        return { ok: false, code: "invalid_input", message: `action not found: ${uuid}` };
-      }
-      const defs = normalizeSuggestedCustomParameters(item.suggested_custom_parameters);
+      const resolved = await requireExactAssignedOrCatalogAction(
+        client,
+        String(params.action_uniq_uuid)
+      );
+      if (!resolved.ok) return resolved.body;
+      const uuid = resolved.action.action_uniq_uuid;
+      const name = resolved.action.name;
+      const defs = normalizeSuggestedCustomParameters(resolved.action.suggested_custom_parameters);
       let stored: Record<string, unknown> = {};
-      const mine = await listMyActions(client, { action_uniq_uuid: uuid });
-      if (mine.success && mine.data) {
-        const assignment = (mine.data.data || [])[0];
-        if (
-          assignment?.custom_parameters &&
-          typeof assignment.custom_parameters === "object" &&
-          !Array.isArray(assignment.custom_parameters)
-        ) {
-          stored = assignment.custom_parameters as Record<string, unknown>;
+      const assignment = resolved.action.assignment;
+      if (
+        assignment?.custom_parameters &&
+        typeof assignment.custom_parameters === "object" &&
+        !Array.isArray(assignment.custom_parameters)
+      ) {
+        stored = assignment.custom_parameters as Record<string, unknown>;
+      } else {
+        const mine = await listMyActions(client, { action_uniq_uuid: uuid });
+        if (mine.success && mine.data) {
+          const row = (mine.data.data || [])[0];
+          if (
+            row?.custom_parameters &&
+            typeof row.custom_parameters === "object" &&
+            !Array.isArray(row.custom_parameters)
+          ) {
+            stored = row.custom_parameters as Record<string, unknown>;
+          }
         }
       }
       const customIn = params.custom_parameters as Record<string, unknown> | undefined;
@@ -3480,28 +3574,34 @@ Example: "run this action now"`,
         return { ok: false, code: "invalid_input", message: validated.message };
       }
       const customParameters = validated.customParameters;
+      const confirmParams = { ...params, action_uniq_uuid: uuid };
       if (!isConfirmed(params)) {
         return needsApproval(
           {
             action: "trigger_action",
-            target: { id: uuid, name: item.name || uuid },
+            target: { id: uuid, name },
             params: {
               action_uniq_uuid: uuid,
+              name,
               ...(customParameters
                 ? { custom_parameters: maskCustomParametersForPreview(customParameters, defs) }
                 : {}),
             },
             effect: "Triggers one assigned action run.",
           },
-          params
+          confirmParams
         );
       }
-      const result = await triggerAction(client, params as unknown as Parameters<typeof triggerAction>[1]);
+      const result = await triggerAction(client, {
+        action_uniq_uuid: uuid,
+        ...(customParameters ? { custom_parameters: customParameters } : {}),
+      });
       if (result.success && result.data) {
         return createToolResult({
           success: true,
           message: result.message || "Action triggered successfully",
           data: result.data,
+          info: { action_uniq_uuid: uuid, name },
         });
       }
       return toToolError(result);
@@ -3513,26 +3613,39 @@ Example: "run this action now"`,
 Do not use when: the user only wants to pause an action temporarily.
 Example: "delete this action assignment"`,
     schema: z.object({
-      action_uniq_uuid: z.string().min(3).max(64).describe("Unique identifier of the assigned action to delete"),
+      action_uniq_uuid: z
+        .string()
+        .min(3)
+        .max(128)
+        .describe("Assigned action uuid, display name, or product slug"),
       confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
+      const resolved = await requireExactAssignedOrCatalogAction(
+        client,
+        String(params.action_uniq_uuid)
+      );
+      if (!resolved.ok) return resolved.body;
+      const uuid = resolved.action.action_uniq_uuid;
+      const name = resolved.action.name;
+      const confirmParams = { ...params, action_uniq_uuid: uuid };
       if (!isConfirmed(params)) {
         return needsApproval(
           {
             action: "delete_action",
-            target: { id: String(params.action_uniq_uuid), name: String(params.action_uniq_uuid) },
-            params: { action_uniq_uuid: String(params.action_uniq_uuid) },
+            target: { id: uuid, name },
+            params: { action_uniq_uuid: uuid, name },
             effect: "Deletes one action assignment.",
           },
-          params
+          confirmParams
         );
       }
-      const result = await deleteAction(client, params as unknown as Parameters<typeof deleteAction>[1]);
+      const result = await deleteAction(client, { action_uniq_uuid: uuid });
       if (result.success) {
         return createToolResult({
           success: true,
           message: result.message || "Action assignment deleted successfully",
+          info: { action_uniq_uuid: uuid, name },
         });
       }
       return toToolError(result);
