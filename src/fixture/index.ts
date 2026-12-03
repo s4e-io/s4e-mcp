@@ -1512,6 +1512,190 @@ export class FixtureClient {
       const start = (page - 1) * perPage;
       return { rows: rows.slice(start, start + perPage), count: rows.length };
     }
+    if (endpoint === "/scan/region/get") {
+      if (this.profile === "restricted") {
+        return {
+          success: true,
+          data: { region: null, source: null, scope: "restricted_empty" },
+          message: "This token is restricted and its assets are gone.",
+        };
+      }
+      return {
+        asset_id: body.asset_id ?? ASSETS[0].id,
+        region: "eu-frankfurt",
+        region_name: "EU Frankfurt",
+        area: "eu",
+        source: body.asset || body.asset_id ? "asset" : "account",
+      };
+    }
+    if (endpoint === "/scan/region/set") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return { ok: true, region: body.region, asset_ids: body.asset_ids ?? [] };
+    }
+    if (endpoint === "/scan/ai-generated/list") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      const scans = [
+        { id: 1, name: "ai-xss", status: "approved" },
+        { id: 2, name: "ai-sqli", status: "pending_approval" },
+      ];
+      const filtered = body.status
+        ? scans.filter((row) => row.status === body.status)
+        : scans;
+      return { scans: filtered, count: filtered.length };
+    }
+    if (endpoint === "/crawler/diff") {
+      if (this.profile === "restricted") {
+        return {
+          success: true,
+          data: {
+            slug_a: null,
+            slug_b: null,
+            only_in_a: { count: 0, endpoints: [] },
+            only_in_b: { count: 0, endpoints: [] },
+            both: { count: 0, endpoints: [] },
+            scope: "restricted_empty",
+          },
+          message: "This token is restricted and its assets are gone.",
+        };
+      }
+      return {
+        asset_id: body.asset_id ?? ASSETS[0].id,
+        slug_a: body.from || "crawl-a",
+        slug_b: body.to || "crawl-b",
+        only_in_a: { count: 2, endpoints: ["/old", "/legacy"] },
+        only_in_b: { count: 1, endpoints: ["/new"] },
+        both: { count: 3, endpoints: ["/", "/login", "/api"] },
+      };
+    }
+    if (endpoint === "/team/list") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      const members = [
+        {
+          email: "admin@example.test",
+          name: "Admin",
+          privileges: ["Admin"],
+          added_at: "2024-01-01T00:00:00Z",
+          status: "active",
+        },
+        {
+          email: "member@example.test",
+          name: "Member",
+          privileges: ["View Report"],
+          added_at: "2024-06-01T00:00:00Z",
+          status: "invited",
+        },
+      ];
+      return { members, count: members.length };
+    }
+    if (
+      endpoint === "/team/invite" ||
+      endpoint === "/team/update" ||
+      endpoint === "/team/remove"
+    ) {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return { ok: true, email: body.email };
+    }
+    if (endpoint === "/integration/list") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      let rows = [
+        { slug: "email", name: "Email", category: "alert", connected: true, beta: false },
+        { slug: "slack", name: "Slack", category: "alert", connected: true, beta: false },
+        { slug: "dns-cloudflare", name: "Cloudflare", category: "dns", connected: false, beta: false },
+      ];
+      if (body.category) rows = rows.filter((row) => row.category === body.category);
+      if (body.integration) rows = rows.filter((row) => row.slug === body.integration);
+      return { integrations: rows, count: rows.length };
+    }
+    if (endpoint === "/integration/configure") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      if (body.auto_add !== undefined || body.tag !== undefined) {
+        return {
+          success: false,
+          message: "not_configurable",
+          error: "not_configurable",
+          data: { ui_path: "/integrations", integration: body.integration },
+        };
+      }
+      return { ok: true, integration: body.integration, enabled: body.enabled };
+    }
+    if (endpoint === "/user/settings/update") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return { ok: true, applied: body };
+    }
+    if (endpoint === "/token/list") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      const tokens = [
+        {
+          id: 1,
+          name: "operator",
+          masked_token: "****abcd",
+          scope: "all",
+          asset_count: 0,
+          expires_at: Date.parse("2027-01-01T00:00:00Z"),
+          status: "active",
+        },
+        {
+          id: 2,
+          name: "legacy",
+          masked_token: "****zzzz",
+          scope: "assets",
+          asset_count: 2,
+          expires_at: Date.parse("2020-01-01T00:00:00Z"),
+          status: "expired",
+        },
+      ];
+      const filtered = body.status ? tokens.filter((row) => row.status === body.status) : tokens;
+      return { tokens: filtered, count: filtered.length };
+    }
+    if (endpoint === "/token/create") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return {
+        id: 99,
+        name: body.name,
+        token: "fixture-token-ONCE",
+        scope: body.scope,
+        asset_count: Array.isArray(body.assets) ? body.assets.length : 0,
+        expires_at: body.expires_at ?? Date.parse("2027-01-01T00:00:00Z"),
+        note: "Store this token now. It is not shown again.",
+      };
+    }
+    if (endpoint === "/token/revoke") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      if (body.name === "self" || body.id === 0) {
+        return {
+          success: false,
+          message: "The calling token cannot revoke itself.",
+          error: "The calling token cannot revoke itself.",
+        };
+      }
+      return { ok: true, revoked: body.name || body.id };
+    }
+    if (endpoint === "/support/ticket") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return { ok: true, ticket_id: "T-100", title: body.title };
+    }
     if (endpoint.startsWith("/scan/start-") || endpoint.startsWith("/asset/settings/") || endpoint.startsWith("/crawler/")) {
       return { scan_id: "eval-scan" };
     }

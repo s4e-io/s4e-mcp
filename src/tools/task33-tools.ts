@@ -28,6 +28,7 @@ import {
   listSecurityTxtReports,
   normalizeReportId,
 } from "./reports/generate.js";
+import { getScanRegion } from "./account/index.js";
 
 type ToolDefinition = {
   name: string;
@@ -443,6 +444,52 @@ Example: "turn on security.txt reporting for example.com"`,
         success: true,
         message: `security.txt reporting ${enabled ? "enabled" : "disabled"} for ${resolved.asset.name}`,
         data: result.data ?? { ok: true },
+      });
+    },
+  },
+  {
+    name: "get_scan_region",
+    description: `Use when: they ask which scan region an asset uses.
+Do not use when: they want to change the region; use set_scan_region.
+Example: "what scan region is example.com on"`,
+    schema: z.object({
+      asset: z.string().max(2048).optional(),
+      asset_id: z.number().int().optional(),
+      configured: z.boolean().optional(),
+      created_after: z.number().int().optional(),
+    }),
+    handler: async (client, params) => {
+      if (params.configured !== undefined || params.created_after !== undefined) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message:
+            "configured and created_after are not supported; the region response has no those fields. Provide asset or asset_id.",
+        };
+      }
+      const query = assetQuery(params);
+      if (!query) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: "Provide asset or asset_id. Listing every asset region is not supported.",
+        };
+      }
+      const resolved = await requireExactAsset(client, query);
+      if (!resolved.ok) return resolved.body;
+      const result = await getScanRegion(client, {
+        asset_id: resolved.asset.id,
+        asset: resolved.asset.name,
+      });
+      const restricted = restrictedEmpty(result);
+      if (restricted) return restricted;
+      if (!result.success || !result.data) return toToolError(result);
+      const row = result.data;
+      return createToolResult({
+        success: true,
+        message: `Scan region for ${resolved.asset.name}: ${row.region ?? "none"}`,
+        formatted: `- ${resolved.asset.name}: ${row.region_name ?? row.region ?? "none"} (${row.source ?? "?"})`,
+        data: row,
       });
     },
   },
