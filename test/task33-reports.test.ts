@@ -86,9 +86,14 @@ describe("list_security_txt_reports", () => {
     expect(body).toMatchObject({ ok: false, code: "forbidden" });
   });
 
-  it("does not accept format (export goes through generate_report)", () => {
+  it("rejects format (export goes through generate_report)", async () => {
     const tool = getToolByName("list_security_txt_reports")!;
-    const shape = (tool.schema as { shape?: Record<string, unknown> }).shape ?? {};
-    expect(shape).not.toHaveProperty("format");
+    const body = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ format: "csv" })
+      )
+    );
+    expect(body).toMatchObject({ ok: false, code: "invalid_input" });
   });
 });

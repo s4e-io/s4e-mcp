@@ -239,8 +239,8 @@ Example: "generate the executive risk PDF for my assets"`,
           z.string().min(1).max(64),
         ])
         .optional(),
-      date_from: z.number().int().min(0).optional(),
-      date_to: z.number().int().min(0).optional(),
+      date_from: z.union([z.number().int().min(0), z.string().min(1).max(64)]).optional(),
+      date_to: z.union([z.number().int().min(0), z.string().min(1).max(64)]).optional(),
       finding: z.string().min(1).max(400).optional(),
       scan_slug: z.string().min(1).max(400).optional(),
       scan_slug_a: z.string().min(1).max(400).optional(),
@@ -285,8 +285,25 @@ Example: "generate the executive risk PDF for my assets"`,
       const statusResolved = await resolveStatusList(client, statusInput);
       if (!statusResolved.ok) return statusResolved.body;
 
-      const dateFrom = typeof params.date_from === "number" ? params.date_from : undefined;
-      const dateTo = typeof params.date_to === "number" ? params.date_to : undefined;
+      const parseDateBound = (
+        value: unknown,
+        label: string
+      ): { ok: true; ms?: number } | { ok: false; message: string } => {
+        if (value === undefined) return { ok: true };
+        if (typeof value === "number" && Number.isFinite(value)) return { ok: true, ms: value };
+        if (typeof value === "string" && value.trim()) {
+          if (/^\d{10,13}$/.test(value.trim())) return { ok: true, ms: Number(value.trim()) };
+          const parsed = Date.parse(value.trim());
+          if (Number.isFinite(parsed)) return { ok: true, ms: parsed };
+        }
+        return { ok: false, message: `${label} must be epoch ms or an ISO date string.` };
+      };
+      const fromParsed = parseDateBound(params.date_from, "date_from");
+      if (!fromParsed.ok) return { ok: false, code: "invalid_input", message: fromParsed.message };
+      const toParsed = parseDateBound(params.date_to, "date_to");
+      if (!toParsed.ok) return { ok: false, code: "invalid_input", message: toParsed.message };
+      const dateFrom = fromParsed.ms;
+      const dateTo = toParsed.ms;
       if ((dateFrom === undefined) !== (dateTo === undefined)) {
         return {
           ok: false,
@@ -622,15 +639,20 @@ Example: "what scan region is example.com on"`,
       asset: z.string().max(2048).optional(),
       asset_id: z.number().int().optional(),
       configured: z.boolean().optional(),
-      created_after: z.number().int().optional(),
+      created: z.string().max(128).optional(),
+      created_after: z.union([z.number().int(), z.string().max(64)]).optional(),
     }),
     handler: async (client, params) => {
-      if (params.configured !== undefined || params.created_after !== undefined) {
+      if (
+        params.configured !== undefined ||
+        params.created_after !== undefined ||
+        params.created !== undefined
+      ) {
         return {
           ok: false,
           code: "invalid_input",
           message:
-            "configured and created_after are not supported; the region response has no those fields. Provide asset or asset_id.",
+            "configured, created and created_after are not supported; the region response has no those fields. Provide asset or asset_id.",
         };
       }
       const query = assetQuery(params);
@@ -765,7 +787,7 @@ Example: "list AI generated scans pending approval"`,
       page: z.number().int().min(1).max(100).optional().default(1),
       per_page: z.number().int().min(1).max(100).optional().default(20),
       asset: z.string().max(2048).optional(),
-      tags: z.array(z.string()).optional(),
+      tags: z.array(z.string().min(1).max(2048)).max(50).optional(),
       enabled: z.boolean().optional(),
     }),
     handler: async (client, params) => {
@@ -893,8 +915,8 @@ Example: "list team members with Start Scan"`,
       privilege: z.string().min(1).max(64).optional(),
       order_by: z.enum(["email", "name", "added_at", "status"]).optional().default("added_at"),
       order_type: z.enum(["asc", "desc"]).optional().default("asc"),
-      page: z.number().int().min(1).max(100).optional().default(1),
-      per_page: z.number().int().min(1).max(100).optional().default(20),
+      page: z.coerce.number().int().min(1).max(100).optional().default(1),
+      per_page: z.coerce.number().int().min(1).max(100).optional().default(20),
       created: z.string().max(128).optional(),
     }),
     handler: async (client, params) => {
@@ -1258,11 +1280,11 @@ Example: "switch theme to dark"`,
     schema: z.object({
       theme: z.enum(["light", "dark", "system"]).optional(),
       region: z.string().min(1).max(128).optional(),
-      alerts: z.record(z.boolean()).optional(),
+      alerts: z.record(z.string().max(128), z.boolean()).optional(),
       name: z.string().min(2).max(100).optional(),
-      password: z.string().optional(),
-      email: z.string().optional(),
-      mfa: z.union([z.boolean(), z.string(), z.number()]).optional(),
+      password: z.string().max(2048).optional(),
+      email: z.string().max(2048).optional(),
+      mfa: z.union([z.boolean(), z.string().max(2048), z.number()]).optional(),
       confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
@@ -1533,7 +1555,7 @@ Do not use when: they only want finding details; use get_vulnerabilities.
 Example: "open a support ticket about finding sqli-1"`,
     schema: z.object({
       title: z.string().min(3).max(200),
-      description: z.string().min(10).max(3000),
+      description: z.string().min(10).max(2048),
       finding: z.string().min(1).max(400).optional(),
       confirm: z.boolean().optional().default(false),
     }),
