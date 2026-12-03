@@ -917,8 +917,173 @@ export class FixtureClient {
       const paged = rows.slice(start, start + perPage);
       return { tags: paged, count: rows.length };
     }
-    if (endpoint === "/action/info/list" || endpoint === "/action/handler/list-my") {
-      return { data: [], count: 0 };
+    if (endpoint === "/action/info/list") {
+      const catalog = [
+        {
+          action_uniq_uuid: "action-uuid-1",
+          name: "Live Host Sweep",
+          description: "Sweep hosts with optional interval",
+          benefit: "Find live hosts",
+          expert_comment: "Use on verified assets",
+          sample_output: "host up",
+          usage_count: 2,
+          if_active: true,
+          if_visible: true,
+          estimated_time: 60,
+          suggested_custom_parameters: [
+            {
+              key: "server_ip",
+              type: "string",
+              required: true,
+              description: "Target host IP",
+            },
+            {
+              key: "interval_minutes",
+              type: "number",
+              required: false,
+              description: "Optional repeat interval",
+            },
+          ],
+          scan_slugs: null,
+          interval: null,
+          assignment_status: "available",
+        },
+        {
+          action_uniq_uuid: "action-uuid-secret",
+          name: "Webhook Notifier",
+          description: "Notify via webhook",
+          benefit: "Alert channel",
+          expert_comment: "Configure secrets in the app",
+          sample_output: "sent",
+          usage_count: 1,
+          if_active: true,
+          if_visible: true,
+          estimated_time: 30,
+          suggested_custom_parameters: [
+            {
+              key: "api_token",
+              type: "string",
+              required: true,
+              description: "API token for the webhook",
+            },
+            {
+              key: "channel",
+              type: "string",
+              required: false,
+              description: "Destination channel name",
+            },
+          ],
+          scan_slugs: null,
+          interval: null,
+          assignment_status: "available",
+        },
+        {
+          action_uniq_uuid: "action-uuid-json",
+          name: "JSON Params Action",
+          description: "Parameters stored as a JSON string",
+          benefit: "Compatibility",
+          expert_comment: "Legacy shape",
+          sample_output: "ok",
+          usage_count: 0,
+          if_active: true,
+          if_visible: true,
+          estimated_time: 15,
+          suggested_custom_parameters: JSON.stringify([
+            {
+              key: "label",
+              type: "string",
+              required: false,
+              description: "Optional label",
+            },
+          ]),
+          scan_slugs: null,
+          interval: null,
+          assignment_status: "available",
+        },
+      ];
+      let rows = catalog;
+      if (typeof body.action_uniq_uuid === "string" && body.action_uniq_uuid.trim()) {
+        const uuid = body.action_uniq_uuid.trim();
+        rows = rows.filter((row) => row.action_uniq_uuid === uuid);
+      }
+      if (typeof body.search_text === "string" && body.search_text.trim()) {
+        const q = body.search_text.toLowerCase();
+        rows = rows.filter(
+          (row) =>
+            row.name.toLowerCase().includes(q) || row.description.toLowerCase().includes(q)
+        );
+      }
+      return { data: rows, count: rows.length };
+    }
+    if (endpoint === "/action/handler/list-my") {
+      const mine = [
+        {
+          action_uniq_uuid: "action-uuid-1",
+          action_name: "Live Host Sweep",
+          action_description: "Sweep hosts with optional interval",
+          action_benefit: "Find live hosts",
+          action_expert_comment: "Use on verified assets",
+          estimated_time: 60,
+          suggested_custom_parameters: [
+            {
+              key: "server_ip",
+              type: "string",
+              required: true,
+              description: "Target host IP",
+            },
+            {
+              key: "interval_minutes",
+              type: "number",
+              required: false,
+              description: "Optional repeat interval",
+            },
+          ],
+          scan_slugs: null,
+          interval: 60,
+          custom_parameters: { server_ip: "192.0.2.10", interval_minutes: 30 },
+          status: 1,
+          activated_at: null,
+          disabled_at: null,
+          last_run_date: null,
+          last_output_status: null,
+        },
+        {
+          action_uniq_uuid: "action-uuid-secret",
+          action_name: "Webhook Notifier",
+          action_description: "Notify via webhook",
+          action_benefit: "Alert channel",
+          action_expert_comment: "Configure secrets in the app",
+          estimated_time: 30,
+          suggested_custom_parameters: [
+            {
+              key: "api_token",
+              type: "string",
+              required: true,
+              description: "API token for the webhook",
+            },
+            {
+              key: "channel",
+              type: "string",
+              required: false,
+              description: "Destination channel name",
+            },
+          ],
+          scan_slugs: null,
+          interval: null,
+          custom_parameters: { api_token: "secret-value", channel: "ops" },
+          status: 1,
+          activated_at: null,
+          disabled_at: null,
+          last_run_date: null,
+          last_output_status: null,
+        },
+      ];
+      let rows = mine;
+      if (typeof body.action_uniq_uuid === "string" && body.action_uniq_uuid.trim()) {
+        const uuid = body.action_uniq_uuid.trim();
+        rows = rows.filter((row) => row.action_uniq_uuid === uuid);
+      }
+      return { data: rows, count: rows.length };
     }
     if (endpoint === "/technology/get-technologies") {
       let rows = FIXTURE_TECHNOLOGY_ROWS;

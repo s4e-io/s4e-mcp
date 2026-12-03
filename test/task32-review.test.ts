@@ -19,7 +19,10 @@ function writeArgsByTool(): Record<string, Record<string, unknown>> {
     unassign_asset_tag: { asset, tag: "test" },
     update_asset_description: { asset, description: "fixture note" },
     update_asset_scan_categories: { asset, enable: ["ssl-controls"] },
-    assign_action: { action_uniq_uuid: "action-uuid-1" },
+    assign_action: {
+      action_uniq_uuid: "action-uuid-1",
+      custom_parameters: { server_ip: "192.0.2.10" },
+    },
     update_action: { action_uniq_uuid: "action-uuid-1", interval: 60 },
     trigger_action: { action_uniq_uuid: "action-uuid-1" },
     delete_action: { action_uniq_uuid: "action-uuid-1" },
