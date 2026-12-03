@@ -101,3 +101,26 @@ describe("list_api_tokens", () => {
     expect(row.token).toBeUndefined();
   });
 });
+
+describe("create_api_token", () => {
+  it("rejects scope read and returns the secret once after confirm", async () => {
+    const tool = getToolByName("create_api_token")!;
+    const rejected = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ name: "ops", scope: "read", tags: ["prod"] })
+      )
+    );
+    expect(rejected).toMatchObject({ ok: false, code: "invalid_input" });
+
+    const written = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ name: "operator", scope: "all", confirm: true })
+      )
+    );
+    expect(written.success).toBe(true);
+    expect(String(written.formatted)).toMatch(/not shown again/i);
+    expect((written.data as { token?: string }).token).toBeTruthy();
+  });
+});

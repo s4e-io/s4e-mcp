@@ -30,6 +30,7 @@ import {
 } from "./reports/generate.js";
 import {
   configureIntegration,
+  createApiToken,
   getCrawlDiff,
   getScanRegion,
   inviteTeamMember,
@@ -42,6 +43,18 @@ import {
   updateTeamMember,
   updateUserSettings,
 } from "./account/index.js";
+
+function parseExpiresAt(value: unknown): { ok: true; ms?: number } | { ok: false; message: string } {
+  if (value === undefined || value === null || value === "") return { ok: true };
+  if (typeof value === "number" && Number.isFinite(value)) return { ok: true, ms: value };
+  if (typeof value === "string" && value.trim()) {
+    if (/^\d{10,13}$/.test(value.trim())) return { ok: true, ms: Number(value.trim()) };
+    const parsed = Date.parse(value.trim());
+    if (Number.isFinite(parsed)) return { ok: true, ms: parsed };
+    return { ok: false, message: "expires_at must be epoch ms or an ISO date string." };
+  }
+  return { ok: false, message: "expires_at must be epoch ms or an ISO date string." };
+}
 
 const INTEGRATION_CATEGORIES = [
   "alert",
@@ -1335,6 +1348,97 @@ Example: "list active API tokens"`,
         page: paging.page,
         per_page: paging.per_page,
         paging,
+      });
+    },
+  },
+  {
+    name: "create_api_token",
+    description: `${APPROVAL_LINE}
+Do not use when: they want to revoke a token; use revoke_api_token.
+Example: "create an API token named operator for all assets"`,
+    schema: z.object({
+      name: z.string().min(3).max(300).optional(),
+      scope: z.string().min(1).max(32).optional(),
+      assets: z.array(z.string().min(1).max(300)).max(512).optional(),
+      tags: z.array(z.string().min(1).max(255)).max(50).optional(),
+      expires_at: z.union([z.number().int(), z.string().min(1).max(64)]).optional(),
+      confirm: z.boolean().optional().default(false),
+    }),
+    handler: async (client, params) => {
+      const name = typeof params.name === "string" ? params.name.trim() : "";
+      if (!name) return { ok: false, code: "invalid_input", message: "name is required." };
+      const assets = Array.isArray(params.assets)
+        ? (params.assets as string[]).map((row) => row.trim()).filter(Boolean)
+        : [];
+      const tags = Array.isArray(params.tags)
+        ? (params.tags as string[]).map((row) => row.trim()).filter(Boolean)
+        : [];
+      const scopeRaw =
+        typeof params.scope === "string" && params.scope.trim()
+          ? params.scope.trim()
+          : assets.length || tags.length
+            ? "assets"
+            : "all";
+      if (scopeRaw === "read") {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message:
+            'scope "read" is not supported; tokens are read-only or write by the app toggle. Use scope all or assets.',
+        };
+      }
+      if (scopeRaw !== "all" && scopeRaw !== "assets") {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: 'scope must be "all" or "assets".',
+        };
+      }
+      const expires = parseExpiresAt(params.expires_at);
+      if (!expires.ok) return { ok: false, code: "invalid_input", message: expires.message };
+      if (scopeRaw === "assets" && assets.length === 0 && tags.length === 0) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: "scope=assets requires assets or tags.",
+        };
+      }
+      if (scopeRaw === "all" && (assets.length > 0 || tags.length > 0)) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: "Do not send assets or tags when scope=all.",
+        };
+      }
+      const payload = {
+        name,
+        scope: scopeRaw,
+        ...(assets.length ? { assets } : {}),
+        ...(tags.length ? { tags } : {}),
+        ...(expires.ms !== undefined ? { expires_at: expires.ms } : {}),
+      };
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "create_api_token",
+            target: { id: name, name },
+            params: payload,
+            effect: `Creates API token "${name}" with scope ${scopeRaw}. The secret is shown once.`,
+          },
+          params
+        );
+      }
+      const result = await createApiToken(client, payload);
+      if (!result.success) return toToolError(result);
+      const data = (result.data || {}) as Record<string, unknown>;
+      const tokenValue = typeof data.token === "string" ? data.token : "";
+      return createToolResult({
+        success: true,
+        message: `API token "${name}" created. Store this token now. It is not shown again.`,
+        formatted: tokenValue
+          ? `Token: ${tokenValue}\nStore this token now. It is not shown again.`
+          : "Token created.",
+        data,
       });
     },
   },
