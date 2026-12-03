@@ -111,6 +111,9 @@ import {
   formatActionCatalog,
   formatMyActions,
   formatActionRuns,
+  normalizeSuggestedCustomParameters,
+  validateActionCustomParameters,
+  maskCustomParametersForPreview,
   ACTION_STATUS_LABELS,
   ACTION_OUTPUT_STATUS_LABELS,
   listServices,
@@ -3244,23 +3247,47 @@ Example: "assign this action to me"`,
       confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
+      const uuid = String(params.action_uniq_uuid);
+      const catalog = await listActionsCatalog(client, { action_uniq_uuid: uuid });
+      if (!catalog.success || !catalog.data) return toToolError(catalog);
+      const item = (catalog.data.data || [])[0];
+      if (!item) {
+        return { ok: false, code: "invalid_input", message: `action not found: ${uuid}` };
+      }
+      const defs = normalizeSuggestedCustomParameters(item.suggested_custom_parameters);
+      const customIn = params.custom_parameters as Record<string, unknown> | undefined;
+      const validated = validateActionCustomParameters({
+        customParameters: customIn,
+        defs,
+        mode: "assign",
+        actionUuid: uuid,
+      });
+      if (!validated.ok) {
+        return { ok: false, code: "invalid_input", message: validated.message };
+      }
+      const customParameters = validated.customParameters;
       if (!isConfirmed(params)) {
         return needsApproval(
           {
             action: "assign_action",
-            target: { id: String(params.action_uniq_uuid), name: String(params.action_uniq_uuid) },
+            target: { id: uuid, name: item.name || uuid },
             params: {
-              action_uniq_uuid: String(params.action_uniq_uuid),
-              ...(params.custom_parameters ? { custom_parameters: params.custom_parameters } : {}),
+              action_uniq_uuid: uuid,
+              ...(customParameters
+                ? { custom_parameters: maskCustomParametersForPreview(customParameters, defs) }
+                : {}),
               ...(params.interval !== undefined ? { interval: params.interval } : {}),
               ...(params.scan_slugs ? { scan_slugs: params.scan_slugs } : {}),
             },
             effect: "Assigns one action to your account.",
           },
-          params
+          { ...params, ...(customParameters ? { custom_parameters: customParameters } : {}) }
         );
       }
-      const result = await assignAction(client, params as unknown as Parameters<typeof assignAction>[1]);
+      const result = await assignAction(client, {
+        ...(params as unknown as Parameters<typeof assignAction>[1]),
+        ...(customParameters ? { custom_parameters: customParameters } : {}),
+      });
       if (result.success) {
         return createToolResult({
           success: true,
@@ -3287,18 +3314,64 @@ Example: "run this action every 60 minutes"`,
       confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
+      const uuid = String(params.action_uniq_uuid);
+      const catalog = await listActionsCatalog(client, { action_uniq_uuid: uuid });
+      if (!catalog.success || !catalog.data) return toToolError(catalog);
+      const item = (catalog.data.data || [])[0];
+      if (!item) {
+        return { ok: false, code: "invalid_input", message: `action not found: ${uuid}` };
+      }
+      const defs = normalizeSuggestedCustomParameters(item.suggested_custom_parameters);
+      const customIn = params.custom_parameters as Record<string, unknown> | undefined;
+      const validated = validateActionCustomParameters({
+        customParameters: customIn,
+        defs,
+        mode: "update",
+        actionUuid: uuid,
+      });
+      if (!validated.ok) {
+        return { ok: false, code: "invalid_input", message: validated.message };
+      }
+      const customParameters = validated.customParameters;
+      let stored: Record<string, unknown> = {};
+      if (customIn !== undefined) {
+        const mine = await listMyActions(client, { action_uniq_uuid: uuid });
+        if (mine.success && mine.data) {
+          const assignment = (mine.data.data || [])[0];
+          if (
+            assignment?.custom_parameters &&
+            typeof assignment.custom_parameters === "object" &&
+            !Array.isArray(assignment.custom_parameters)
+          ) {
+            stored = assignment.custom_parameters as Record<string, unknown>;
+          }
+        }
+      }
+      const newKeys = new Set(Object.keys(customParameters || customIn || {}));
+      const dropped = Object.keys(stored).filter((key) => !newKeys.has(key));
       if (!isConfirmed(params)) {
+        let effect = "Updates one action assignment.";
+        if (customIn !== undefined) {
+          effect =
+            dropped.length > 0
+              ? `Updates one action assignment; replaces the stored parameters (drops: ${dropped.join(", ")}).`
+              : "Updates one action assignment; replaces the stored parameters.";
+        }
         return needsApproval(
           {
             action: "update_action",
-            target: { id: String(params.action_uniq_uuid), name: String(params.action_uniq_uuid) },
+            target: { id: uuid, name: item.name || uuid },
             params: {
-              action_uniq_uuid: String(params.action_uniq_uuid),
-              ...(params.custom_parameters ? { custom_parameters: params.custom_parameters } : {}),
+              action_uniq_uuid: uuid,
+              ...(customParameters
+                ? { custom_parameters: maskCustomParametersForPreview(customParameters, defs) }
+                : customIn !== undefined
+                  ? { custom_parameters: {} }
+                  : {}),
               ...(params.interval !== undefined ? { interval: params.interval } : {}),
               ...(params.scan_slugs ? { scan_slugs: params.scan_slugs } : {}),
             },
-            effect: "Updates one action assignment.",
+            effect,
           },
           params
         );
@@ -3375,14 +3448,48 @@ Example: "run this action now"`,
       confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
+      const uuid = String(params.action_uniq_uuid);
+      const catalog = await listActionsCatalog(client, { action_uniq_uuid: uuid });
+      if (!catalog.success || !catalog.data) return toToolError(catalog);
+      const item = (catalog.data.data || [])[0];
+      if (!item) {
+        return { ok: false, code: "invalid_input", message: `action not found: ${uuid}` };
+      }
+      const defs = normalizeSuggestedCustomParameters(item.suggested_custom_parameters);
+      let stored: Record<string, unknown> = {};
+      const mine = await listMyActions(client, { action_uniq_uuid: uuid });
+      if (mine.success && mine.data) {
+        const assignment = (mine.data.data || [])[0];
+        if (
+          assignment?.custom_parameters &&
+          typeof assignment.custom_parameters === "object" &&
+          !Array.isArray(assignment.custom_parameters)
+        ) {
+          stored = assignment.custom_parameters as Record<string, unknown>;
+        }
+      }
+      const customIn = params.custom_parameters as Record<string, unknown> | undefined;
+      const validated = validateActionCustomParameters({
+        customParameters: customIn,
+        defs,
+        mode: "trigger",
+        stored,
+        actionUuid: uuid,
+      });
+      if (!validated.ok) {
+        return { ok: false, code: "invalid_input", message: validated.message };
+      }
+      const customParameters = validated.customParameters;
       if (!isConfirmed(params)) {
         return needsApproval(
           {
             action: "trigger_action",
-            target: { id: String(params.action_uniq_uuid), name: String(params.action_uniq_uuid) },
+            target: { id: uuid, name: item.name || uuid },
             params: {
-              action_uniq_uuid: String(params.action_uniq_uuid),
-              ...(params.custom_parameters ? { custom_parameters: params.custom_parameters } : {}),
+              action_uniq_uuid: uuid,
+              ...(customParameters
+                ? { custom_parameters: maskCustomParametersForPreview(customParameters, defs) }
+                : {}),
             },
             effect: "Triggers one assigned action run.",
           },
