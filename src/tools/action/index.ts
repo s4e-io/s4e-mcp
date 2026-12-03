@@ -38,6 +38,194 @@ export const ACTION_OUTPUT_STATUS_LABELS: Record<number, string> = {
   3: "timeout",
 };
 
+export type ActionParamDef = {
+  key: string;
+  type: string;
+  required: boolean;
+  description: string;
+};
+
+const SECRET_MARK = /\b(password|token|api[_-]?key|secret|webhook)\b/i;
+let loggedUnknownSuggestedShape = false;
+
+export function isSecretParam(def: { key: string; description?: string }): boolean {
+  return SECRET_MARK.test(def.key) || SECRET_MARK.test(def.description || "");
+}
+
+function coerceParamDef(raw: Record<string, unknown>, fallbackKey?: string): ActionParamDef | null {
+  const key =
+    (typeof raw.key === "string" && raw.key.trim()) ||
+    (typeof fallbackKey === "string" && fallbackKey.trim()) ||
+    "";
+  if (!key) return null;
+  const type = typeof raw.type === "string" && raw.type.trim() ? raw.type.trim() : "string";
+  const required = raw.required === true;
+  const description =
+    typeof raw.description === "string"
+      ? raw.description
+      : typeof raw.desc === "string"
+        ? raw.desc
+        : "";
+  return { key, type, required, description };
+}
+
+/**
+ * Normalise suggested_custom_parameters from array, keyed object, or JSON string.
+ * Unexpected shapes return [] and log once.
+ */
+export function normalizeSuggestedCustomParameters(raw: unknown): ActionParamDef[] {
+  if (raw == null || raw === "") return [];
+  let value: unknown = raw;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      if (!loggedUnknownSuggestedShape) {
+        loggedUnknownSuggestedShape = true;
+        console.debug("suggested_custom_parameters: unparseable JSON string");
+      }
+      return [];
+    }
+  }
+  if (Array.isArray(value)) {
+    const out: ActionParamDef[] = [];
+    for (const item of value) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const def = coerceParamDef(item as Record<string, unknown>);
+      if (def) out.push(def);
+    }
+    return out;
+  }
+  if (typeof value === "object") {
+    const out: ActionParamDef[] = [];
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      if (item && typeof item === "object" && !Array.isArray(item)) {
+        const def = coerceParamDef(item as Record<string, unknown>, key);
+        if (def) out.push(def);
+        continue;
+      }
+      out.push({ key, type: "string", required: false, description: "" });
+    }
+    return out;
+  }
+  if (!loggedUnknownSuggestedShape) {
+    loggedUnknownSuggestedShape = true;
+    console.debug("suggested_custom_parameters: unexpected shape", typeof value);
+  }
+  return [];
+}
+
+export function formatParametersBlock(
+  rawSuggested: unknown,
+  stored?: Record<string, unknown> | null
+): string {
+  const defs = normalizeSuggestedCustomParameters(rawSuggested);
+  const lines: string[] = [];
+  if (defs.length === 0) {
+    lines.push("  Parameters: none");
+  } else {
+    lines.push("  Parameters:");
+    for (const def of defs) {
+      const req = def.required ? "required" : "optional";
+      if (isSecretParam(def)) {
+        lines.push(`    - ${def.key} (${def.type}, ${req}): set in the app`);
+      } else {
+        const desc = def.description ? `: ${def.description}` : "";
+        lines.push(`    - ${def.key} (${def.type}, ${req})${desc}`);
+      }
+    }
+  }
+  if (stored && Object.keys(stored).length > 0) {
+    lines.push("  Stored:");
+    const secretKeys = new Set(defs.filter(isSecretParam).map((d) => d.key));
+    for (const [key, value] of Object.entries(stored)) {
+      const masked =
+        secretKeys.has(key) || SECRET_MARK.test(key) ? "***" : JSON.stringify(value);
+      lines.push(`    - ${key}: ${masked}`);
+    }
+  }
+  return lines.join("\n");
+}
+
+export function maskCustomParametersForPreview(
+  params: Record<string, unknown>,
+  defs: ActionParamDef[]
+): Record<string, unknown> {
+  const secretKeys = new Set(defs.filter(isSecretParam).map((d) => d.key));
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(params)) {
+    out[key] = secretKeys.has(key) || SECRET_MARK.test(key) ? "***" : value;
+  }
+  return out;
+}
+
+function valueMatchesType(value: unknown, type: string): boolean {
+  const t = type.toLowerCase();
+  if (t === "string") return typeof value === "string";
+  if (t === "number") return typeof value === "number" && Number.isFinite(value);
+  if (t === "boolean") return typeof value === "boolean";
+  if (t === "array") return Array.isArray(value);
+  if (t === "object") {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+  }
+  return true;
+}
+
+export function validateActionCustomParameters(opts: {
+  customParameters?: Record<string, unknown>;
+  defs: ActionParamDef[];
+  mode: "assign" | "update" | "trigger";
+  stored?: Record<string, unknown>;
+  actionUuid: string;
+}): { ok: true; customParameters?: Record<string, unknown> } | { ok: false; message: string } {
+  const incoming = opts.customParameters ?? {};
+  const keys = Object.keys(incoming);
+  const accepted = opts.defs.map((d) => d.key);
+  const defByKey = new Map(opts.defs.map((d) => [d.key, d]));
+
+  for (const key of keys) {
+    if (!defByKey.has(key)) {
+      const list = accepted.length ? accepted.join(", ") : "(none)";
+      return {
+        ok: false,
+        message: `unknown parameter "${key}"; this action accepts: ${list}`,
+      };
+    }
+    const def = defByKey.get(key)!;
+    if (isSecretParam(def)) {
+      return {
+        ok: false,
+        message: `parameter "${key}" is set in the app at /actions/library/${opts.actionUuid}, never in chat`,
+      };
+    }
+    if (!valueMatchesType(incoming[key], def.type)) {
+      return {
+        ok: false,
+        message: `parameter "${key}" must be type ${def.type}`,
+      };
+    }
+  }
+
+  if (opts.mode === "assign" || opts.mode === "trigger") {
+    const missing: string[] = [];
+    const present = new Set(keys);
+    if (opts.mode === "trigger") {
+      for (const key of Object.keys(opts.stored || {})) present.add(key);
+    }
+    for (const def of opts.defs) {
+      if (def.required && !present.has(def.key)) missing.push(def.key);
+    }
+    if (missing.length) {
+      return {
+        ok: false,
+        message: `missing required parameter "${missing.join(", ")}"`,
+      };
+    }
+  }
+
+  return { ok: true, customParameters: keys.length ? incoming : undefined };
+}
+
 /**
  * Browse the public action catalog.
  */
@@ -123,7 +311,8 @@ export function formatActionCatalog(items: ActionCatalogItem[]): string {
   return items
     .map((a) => {
       const status = a.assignment_status === "already_assigned" ? "already assigned" : "available";
-      return `- **${a.name}** (${status})\n  UUID: \`${a.action_uniq_uuid}\`\n  ${a.description}`;
+      const params = formatParametersBlock(a.suggested_custom_parameters);
+      return `- **${a.name}** (${status})\n  UUID: \`${a.action_uniq_uuid}\`\n  ${a.description}\n${params}`;
     })
     .join("\n\n");
 }
@@ -133,7 +322,13 @@ export function formatMyActions(items: ActionAssignmentItem[]): string {
   return items
     .map((a) => {
       const status = ACTION_STATUS_LABELS[a.status] ?? String(a.status);
-      return `- **${a.action_name}** (${status})\n  UUID: \`${a.action_uniq_uuid}\`\n  ${a.action_description}`;
+      const params = formatParametersBlock(
+        a.suggested_custom_parameters,
+        a.custom_parameters && typeof a.custom_parameters === "object"
+          ? a.custom_parameters
+          : null
+      );
+      return `- **${a.action_name}** (${status})\n  UUID: \`${a.action_uniq_uuid}\`\n  ${a.action_description}\n${params}`;
     })
     .join("\n\n");
 }
