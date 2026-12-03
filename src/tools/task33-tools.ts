@@ -225,14 +225,19 @@ export const TASK33_TOOL_DEFINITIONS: ToolDefinition[] = [
 Do not use when: they only want finding rows in chat; use get_vulnerabilities.
 Example: "generate the executive risk PDF for my assets"`,
     schema: z.object({
-      report: z.string().min(1).max(64),
+      report: z.string().min(1).max(64).optional(),
+      type: z.string().min(1).max(64).optional(),
+      report_type: z.string().min(1).max(64).optional(),
       format: z.enum(REPORT_FORMATS).optional(),
       asset: z.string().max(2048).optional(),
       tag: z.string().min(1).max(2048).optional(),
       severity: z.array(z.number().int().min(1).max(5)).max(5).optional(),
       status: z
-        .array(z.union([z.number().int().min(0).max(8), z.string().min(1).max(64)]))
-        .max(9)
+        .union([
+          z.array(z.union([z.number().int().min(0).max(8), z.string().min(1).max(64)])).max(9),
+          z.number().int().min(0).max(8),
+          z.string().min(1).max(64),
+        ])
         .optional(),
       date_from: z.number().int().min(0).optional(),
       date_to: z.number().int().min(0).optional(),
@@ -243,7 +248,15 @@ Example: "generate the executive risk PDF for my assets"`,
       confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
-      const normalized = normalizeReportId(String(params.report ?? ""));
+      const reportRaw =
+        (typeof params.report === "string" && params.report.trim()) ||
+        (typeof params.type === "string" && params.type.trim()) ||
+        (typeof params.report_type === "string" && params.report_type.trim()) ||
+        "";
+      if (!reportRaw) {
+        return { ok: false, code: "invalid_input", message: "report is required." };
+      }
+      const normalized = normalizeReportId(String(reportRaw));
       if (!normalized.ok) {
         return { ok: false, code: "invalid_input", message: normalized.message };
       }
@@ -264,7 +277,12 @@ Example: "generate the executive risk PDF for my assets"`,
         assetName = resolved.asset.name;
       }
 
-      const statusResolved = await resolveStatusList(client, params.status);
+      const statusInput = Array.isArray(params.status)
+        ? params.status
+        : params.status !== undefined
+          ? [params.status]
+          : undefined;
+      const statusResolved = await resolveStatusList(client, statusInput);
       if (!statusResolved.ok) return statusResolved.body;
 
       const dateFrom = typeof params.date_from === "number" ? params.date_from : undefined;
@@ -378,8 +396,17 @@ Example: "list security.txt reports"`,
     schema: z.object({
       page: z.number().int().min(1).max(100).optional().default(1),
       per_page: z.number().int().min(1).max(100).optional().default(20),
+      format: z.string().max(16).optional(),
     }),
     handler: async (client, params) => {
+      if (typeof params.format === "string" && params.format.trim()) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message:
+            "format is not supported on list_security_txt_reports; export through generate_report.",
+        };
+      }
       const page = (params.page as number) || 1;
       const per_page = (params.per_page as number) || 20;
       const result = await listSecurityTxtReports(client, { page, per_page });
