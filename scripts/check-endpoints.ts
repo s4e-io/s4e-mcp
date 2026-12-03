@@ -61,6 +61,7 @@ const MINIMAL_ARGS: Record<string, Record<string, unknown>> = {
   add_assets: { assets: ["delta.example.test"] },
   set_finding_status: { findings: ["sqli-1"], status: "fixed" },
   generate_report: { report: "exec-risk" },
+  list_security_txt_reports: { per_page: 5 },
   list_crawled_urls: { asset: FIXTURE_EVAL_ENV.asset, per_page: 5 },
   get_crawler_stats: { asset: FIXTURE_EVAL_ENV.asset },
   list_threat_intelligence: { per_page: 5 },

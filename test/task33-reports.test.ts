@@ -66,3 +66,29 @@ describe("generate_report", () => {
     expect(body.success === false || body.ok === false).toBe(true);
   });
 });
+
+describe("list_security_txt_reports", () => {
+  it("lists compact security.txt rows with paging", async () => {
+    const tool = getToolByName("list_security_txt_reports")!;
+    const body = unwrapToolResult(
+      await tool.handler(asClient(new FixtureClient()), tool.schema.parse({ per_page: 10 }))
+    );
+    expect(body.success).toBe(true);
+    expect(Array.isArray(body.data)).toBe(true);
+    expect((body.data as unknown[]).length).toBeGreaterThan(0);
+  });
+
+  it("returns forbidden for the restricted profile", async () => {
+    const tool = getToolByName("list_security_txt_reports")!;
+    const body = unwrapToolResult(
+      await tool.handler(asClient(new FixtureClient("restricted")), tool.schema.parse({}))
+    );
+    expect(body).toMatchObject({ ok: false, code: "forbidden" });
+  });
+
+  it("does not accept format (export goes through generate_report)", () => {
+    const tool = getToolByName("list_security_txt_reports")!;
+    const shape = (tool.schema as { shape?: Record<string, unknown> }).shape ?? {};
+    expect(shape).not.toHaveProperty("format");
+  });
+});

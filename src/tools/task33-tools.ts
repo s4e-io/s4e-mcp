@@ -9,6 +9,7 @@ import { createToolResult } from "../core/index.js";
 import { requireExactAsset } from "./asset-gate.js";
 import { restrictedEmpty, toToolError } from "./errors.js";
 import { APPROVAL_LINE, isConfirmed, needsApproval } from "./approval.js";
+import { buildPaging } from "./paging.js";
 import { listFindingStatuses } from "./reports/index.js";
 import {
   REPORT_CATALOG,
@@ -17,6 +18,7 @@ import {
   assertFormatAllowed,
   defaultFormat,
   generateReport,
+  listSecurityTxtReports,
   normalizeReportId,
 } from "./reports/generate.js";
 
@@ -218,6 +220,54 @@ Example: "generate the executive risk PDF for my assets"`,
         success: true,
         message: `Report ${label} queued as ${formatCheck.format}`,
         data: result.data ?? { ok: true },
+      });
+    },
+  },
+  {
+    name: "list_security_txt_reports",
+    description: `Use when: security.txt findings already collected for the account.
+Do not use when: they want a PDF or CSV export; use generate_report.
+Example: "list security.txt reports"`,
+    schema: z.object({
+      page: z.number().int().min(1).max(100).optional().default(1),
+      per_page: z.number().int().min(1).max(100).optional().default(20),
+    }),
+    handler: async (client, params) => {
+      const page = (params.page as number) || 1;
+      const per_page = (params.per_page as number) || 20;
+      const result = await listSecurityTxtReports(client, { page, per_page });
+      const restricted = restrictedEmpty(result);
+      if (restricted) return restricted;
+      if (!result.success || !result.data) return toToolError(result);
+      const rows = Array.isArray(result.data.rows)
+        ? result.data.rows
+        : Array.isArray(result.data.data)
+          ? result.data.data
+          : [];
+      const paging = buildPaging({
+        total: result.data.count ?? rows.length,
+        page,
+        perPage: per_page,
+        shown: rows.length,
+      });
+      return createToolResult({
+        success: true,
+        message: `${rows.length} security.txt row(s)`,
+        formatted:
+          `${paging.line}\n` +
+          (rows.length
+            ? rows
+                .map((row) => {
+                  const item = row as Record<string, unknown>;
+                  return `- ${item.asset ?? item.url ?? "?"}`;
+                })
+                .join("\n")
+            : "No security.txt rows."),
+        data: rows,
+        total: paging.total,
+        page: paging.page,
+        per_page: paging.per_page,
+        paging,
       });
     },
   },
