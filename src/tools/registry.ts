@@ -2307,7 +2307,7 @@ Do not use when: status is unknown; call list_finding_statuses first.
 Example: "mark these findings as false positive"`,
     schema: z.object({
       findings: z.array(z.string().min(1).max(2048)).min(1).max(100),
-      status: z.union([z.number().int().min(0).max(7), z.string().min(1).max(2048)]),
+      status: z.union([z.number().int().min(0).max(8), z.string().min(1).max(2048)]),
       description: z.string().max(2048).optional(),
       confirm: z.boolean().optional().default(false),
     }),

@@ -800,6 +800,7 @@ export class FixtureClient {
           { id: 5, name: "Support ongoing" },
           { id: 6, name: "No need action" },
           { id: 7, name: "Re-opened" },
+          { id: 8, name: "In Progress" },
         ],
       };
     }

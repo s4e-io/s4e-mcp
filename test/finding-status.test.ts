@@ -24,7 +24,26 @@ describe("finding status tools", () => {
     const body = unwrap(result);
     expect(body.success).toBe(true);
     expect(Array.isArray(body.data)).toBe(true);
-    expect((body.data as Array<{ id: number; name: string }>).length).toBe(8);
+    expect((body.data as Array<{ id: number; name: string }>).length).toBe(9);
+    expect((body.data as Array<{ id: number; name: string }>).some((row) => row.id === 8)).toBe(
+      true
+    );
+  });
+
+  it("accepts status 8 and in_progress", async () => {
+    const tool = getToolByName("set_finding_status")!;
+    for (const status of [8, "in_progress"] as const) {
+      const fixture = new FixtureClient("owner");
+      const body = unwrap(
+        await tool.handler(
+          asClient(fixture),
+          tool.schema.parse({ findings: ["sqli-1"], status, confirm: true })
+        )
+      );
+      expect(body.success, String(status)).toBe(true);
+      const write = fixture.calls.find((call) => call.endpoint === "/report/update-status");
+      expect(write?.body).toMatchObject({ report_status: 8 });
+    }
   });
 
   it("rejects an unknown status name with invalid_input", async () => {
