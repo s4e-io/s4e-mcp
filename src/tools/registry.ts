@@ -1590,7 +1590,7 @@ Works when Advanced Security (if_premium) is off too; changes are stored and onl
         });
       }
 
-      // Categories are kept whatever if_premium is; CS only runs on Advanced Security assets (K16).
+      // Categories are kept whatever if_premium is; CS only runs on Advanced Security assets (K17).
       const detailAsset = detailResult.data;
       const advancedSecurityEnabled = Boolean(detailAsset.if_premium);
 
