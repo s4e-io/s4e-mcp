@@ -39,6 +39,7 @@ import {
   listIntegrations,
   listTeamMembers,
   removeTeamMember,
+  revokeApiToken,
   setScanRegion,
   updateTeamMember,
   updateUserSettings,
@@ -1439,6 +1440,61 @@ Example: "create an API token named operator for all assets"`,
           ? `Token: ${tokenValue}\nStore this token now. It is not shown again.`
           : "Token created.",
         data,
+      });
+    },
+  },
+  {
+    name: "revoke_api_token",
+    description: `${APPROVAL_LINE}
+Do not use when: they want to create a token; use create_api_token.
+Example: "revoke the operator API token"`,
+    schema: z.object({
+      name: z.string().min(1).max(300).optional(),
+      id: z.number().int().optional(),
+      confirm: z.boolean().optional().default(false),
+    }),
+    handler: async (client, params) => {
+      const hasName = typeof params.name === "string" && params.name.trim();
+      const hasId = typeof params.id === "number";
+      if (Boolean(hasName) === Boolean(hasId)) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: "Send exactly one of name or id.",
+        };
+      }
+      const name = hasName ? String(params.name).trim() : undefined;
+      const id = hasId ? (params.id as number) : undefined;
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "revoke_api_token",
+            target: { id: id ?? name!, name: name ?? `token #${id}` },
+            params: { ...(name ? { name } : {}), ...(id !== undefined ? { id } : {}) },
+            effect: `Revokes API token ${name ?? `#${id}`}.`,
+          },
+          params
+        );
+      }
+      const result = await revokeApiToken(client, {
+        ...(name ? { name } : {}),
+        ...(id !== undefined ? { id } : {}),
+      });
+      if (!result.success) {
+        const message = (result.message || result.error || "").toLowerCase();
+        if (message.includes("cannot revoke itself") || message.includes("calling token")) {
+          return {
+            ok: false,
+            code: "invalid_input",
+            message: result.message || result.error || "The calling token cannot revoke itself.",
+          };
+        }
+        return toToolError(result);
+      }
+      return createToolResult({
+        success: true,
+        message: `API token ${name ?? `#${id}`} revoked`,
+        data: result.data ?? { ok: true },
       });
     },
   },

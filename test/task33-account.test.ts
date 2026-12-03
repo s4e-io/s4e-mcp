@@ -124,3 +124,32 @@ describe("create_api_token", () => {
     expect((written.data as { token?: string }).token).toBeTruthy();
   });
 });
+
+describe("revoke_api_token", () => {
+  it("previews then revokes and maps self-revoke to invalid_input", async () => {
+    const tool = getToolByName("revoke_api_token")!;
+    const preview = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ name: "operator" })
+      )
+    );
+    expect(preview).toMatchObject({ ok: false, code: "needs_approval" });
+
+    const written = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ name: "operator", confirm: true })
+      )
+    );
+    expect(written.success).toBe(true);
+
+    const selfRevoke = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ name: "self", confirm: true })
+      )
+    );
+    expect(selfRevoke).toMatchObject({ ok: false, code: "invalid_input" });
+  });
+});

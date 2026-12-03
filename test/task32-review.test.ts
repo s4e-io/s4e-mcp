@@ -37,6 +37,7 @@ function writeArgsByTool(): Record<string, Record<string, unknown>> {
     configure_integration: { integration: "slack", enabled: false },
     update_user_settings: { theme: "dark" },
     create_api_token: { name: "operator", scope: "all" },
+    revoke_api_token: { name: "operator" },
     set_advanced_security: { assets: [asset], if_premium: true },
     delete_assets: { assets: [asset] },
     add_schedule: { asset, cron: "0 0-6 * * *", valid_until: Date.parse("2027-06-01T00:00:00Z") },

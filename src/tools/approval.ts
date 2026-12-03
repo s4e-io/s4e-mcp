@@ -32,6 +32,7 @@ export const WRITE_TOOL_NAMES = [
   "configure_integration",
   "update_user_settings",
   "create_api_token",
+  "revoke_api_token",
   "set_advanced_security",
   "delete_assets",
   "add_schedule",
