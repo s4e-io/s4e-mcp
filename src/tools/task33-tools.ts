@@ -29,6 +29,7 @@ import {
   normalizeReportId,
 } from "./reports/generate.js";
 import {
+  configureIntegration,
   getCrawlDiff,
   getScanRegion,
   inviteTeamMember,
@@ -1107,6 +1108,87 @@ Example: "list threat intelligence integrations"`,
           : "No integrations.",
         data: rows,
         total: result.data?.count ?? rows.length,
+      });
+    },
+  },
+  {
+    name: "configure_integration",
+    description: `${APPROVAL_LINE}
+Do not use when: they only want the catalog; use list_integrations.
+Example: "disable slack alerts"`,
+    schema: z.object({
+      integration: z.string().min(1).max(128).optional(),
+      category: z.enum(INTEGRATION_CATEGORIES).optional(),
+      enabled: z.boolean().optional(),
+      min_severity: z.number().int().min(1).max(5).optional(),
+      channel: z.string().min(1).max(64).optional(),
+      auto_add: z.boolean().optional(),
+      tag: z.string().min(1).max(255).optional(),
+      confirm: z.boolean().optional().default(false),
+    }),
+    handler: async (client, params) => {
+      if ((!params.integration || !String(params.integration).trim()) && params.category) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message:
+            "category alone is not a configure call; use list_integrations then pass integration.",
+        };
+      }
+      const integration =
+        typeof params.integration === "string" ? params.integration.trim() : "";
+      if (!integration) {
+        return { ok: false, code: "invalid_input", message: "integration is required." };
+      }
+      if (params.enabled === undefined) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: "enabled is required.",
+        };
+      }
+      const enabled = Boolean(params.enabled);
+      const payload: Record<string, unknown> = {
+        integration,
+        enabled,
+        ...(typeof params.min_severity === "number" ? { min_severity: params.min_severity } : {}),
+        ...(typeof params.channel === "string" && params.channel.trim()
+          ? { channel: params.channel.trim() }
+          : {}),
+        ...(params.auto_add !== undefined ? { auto_add: Boolean(params.auto_add) } : {}),
+        ...(typeof params.tag === "string" && params.tag.trim() ? { tag: params.tag.trim() } : {}),
+      };
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "configure_integration",
+            target: { id: integration, name: integration },
+            params: payload,
+            effect: enabled
+              ? `Enables and configures integration ${integration}.`
+              : `Disables integration ${integration}.`,
+          },
+          params
+        );
+      }
+      const result = await configureIntegration(client, payload);
+      if (!result.success) {
+        const message = result.message || result.error || "";
+        if (message.toLowerCase().includes("not_configurable")) {
+          const uiPath =
+            (result.data as { ui_path?: string } | undefined)?.ui_path || "/integrations";
+          return {
+            ok: false,
+            code: "invalid_input",
+            message: `not_configurable: set secrets in the app at ${uiPath}.`,
+          };
+        }
+        return toToolError(result);
+      }
+      return createToolResult({
+        success: true,
+        message: `Integration ${integration} ${enabled ? "enabled" : "disabled"}`,
+        data: result.data ?? { ok: true },
       });
     },
   },
