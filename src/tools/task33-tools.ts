@@ -894,4 +894,70 @@ Example: "list team members with Start Scan"`,
       });
     },
   },
+  {
+    name: "invite_team_member",
+    description: `${APPROVAL_LINE}
+Do not use when: they want to change an existing member; use update_team_member.
+Example: "invite member@example.com with Start Scan"`,
+    schema: z.object({
+      email: z.string().email().max(300),
+      privileges: z.array(z.string().min(1).max(64)).max(20).optional(),
+      role: z.string().max(64).optional(),
+      confirm: z.boolean().optional().default(false),
+    }),
+    handler: async (client, params) => {
+      const email = String(params.email ?? "")
+        .trim()
+        .toLowerCase();
+      if (!email) return { ok: false, code: "invalid_input", message: "email is required." };
+
+      let labels: string[] = [];
+      if (typeof params.role === "string" && params.role.trim()) {
+        const role = params.role.trim().toLowerCase();
+        if (role !== "member") {
+          return {
+            ok: false,
+            code: "invalid_input",
+            message: 'role is not an API field; only role "member" (no extra privileges) is accepted.',
+          };
+        }
+        if (!Array.isArray(params.privileges) || params.privileges.length === 0) {
+          labels = ["View Report"];
+        }
+      }
+      if (Array.isArray(params.privileges) && params.privileges.length > 0) {
+        const normalized = normalizePrivilegeList(params.privileges);
+        if (!normalized.ok) {
+          return { ok: false, code: "invalid_input", message: normalized.message };
+        }
+        labels = normalized.labels;
+      }
+      if (labels.length === 0) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: "Provide privileges, or role member for View Report only.",
+        };
+      }
+
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "invite_team_member",
+            target: { id: email, name: email },
+            params: { email, privileges: labels },
+            effect: `Invites ${email} with privileges: ${labels.join(", ")}.`,
+          },
+          params
+        );
+      }
+      const result = await inviteTeamMember(client, { email, privileges: labels });
+      if (!result.success) return toToolError(result);
+      return createToolResult({
+        success: true,
+        message: `Invitation sent to ${email}`,
+        data: result.data ?? { ok: true },
+      });
+    },
+  },
 ];

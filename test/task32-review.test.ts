@@ -31,6 +31,7 @@ function writeArgsByTool(): Record<string, Record<string, unknown>> {
     update_scan_frequency: { asset, first_scan: true },
     set_security_txt_reporting: { asset, enabled: true },
     set_scan_region: { region: "eu-frankfurt", asset },
+    invite_team_member: { email: "member@example.test", privileges: ["View Report"] },
     set_advanced_security: { assets: [asset], if_premium: true },
     delete_assets: { assets: [asset] },
     add_schedule: { asset, cron: "0 0-6 * * *", valid_until: Date.parse("2027-06-01T00:00:00Z") },

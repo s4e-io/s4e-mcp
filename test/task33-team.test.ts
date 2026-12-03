@@ -29,3 +29,39 @@ describe("list_team_members", () => {
     expect(forbidden).toMatchObject({ ok: false, code: "forbidden" });
   });
 });
+
+describe("invite_team_member", () => {
+  it("maps role member and export_report then invites after confirm", async () => {
+    const tool = getToolByName("invite_team_member")!;
+    const member = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ email: "new@example.test", role: "member", confirm: true })
+      )
+    );
+    expect(member.success).toBe(true);
+
+    const preview = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({
+          email: "ops@example.test",
+          privileges: ["start_scan", "export_report"],
+        })
+      )
+    );
+    expect(preview).toMatchObject({ ok: false, code: "needs_approval" });
+    expect((preview.preview as { params?: { privileges?: string[] } }).params?.privileges).toEqual([
+      "Start Scan",
+      "Export",
+    ]);
+
+    const badRole = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ email: "x@example.test", role: "admin" })
+      )
+    );
+    expect(badRole).toMatchObject({ ok: false, code: "invalid_input" });
+  });
+});
