@@ -31,8 +31,12 @@ import {
 import {
   getCrawlDiff,
   getScanRegion,
+  inviteTeamMember,
   listAiGeneratedScans,
+  listTeamMembers,
+  removeTeamMember,
   setScanRegion,
+  updateTeamMember,
 } from "./account/index.js";
 
 function looksLikeDateSlug(value: string): boolean {
@@ -40,6 +44,49 @@ function looksLikeDateSlug(value: string): boolean {
   if (/^\d{10,13}$/.test(trimmed)) return true;
   if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return true;
   return Number.isFinite(Date.parse(trimmed)) && /[/-]/.test(trimmed);
+}
+
+const PRIVILEGE_LABEL_TO_SLUG: Record<string, string> = {
+  Admin: "admin",
+  "View Report": "view_report",
+  Export: "export",
+  "Start Scan": "start_scan",
+  "Asset Config": "asset_config",
+  Support: "support",
+  Compliance: "compliance",
+  "Create Token": "create_token",
+};
+const PRIVILEGE_SLUG_TO_LABEL: Record<string, string> = Object.fromEntries(
+  Object.entries(PRIVILEGE_LABEL_TO_SLUG).map(([label, slug]) => [slug, label])
+);
+
+function normalizePrivilegeToken(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed === "export_report") return "Export";
+  if (PRIVILEGE_LABEL_TO_SLUG[trimmed]) return trimmed;
+  if (PRIVILEGE_SLUG_TO_LABEL[trimmed]) return PRIVILEGE_SLUG_TO_LABEL[trimmed];
+  const lower = trimmed.toLowerCase().replace(/[\s_-]+/g, "");
+  for (const [label, slug] of Object.entries(PRIVILEGE_LABEL_TO_SLUG)) {
+    if (label.toLowerCase().replace(/[\s_-]+/g, "") === lower) return label;
+    if (slug.replace(/_/g, "") === lower) return label;
+  }
+  return null;
+}
+
+function normalizePrivilegeList(
+  raw: unknown
+): { ok: true; labels: string[] } | { ok: false; message: string } {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return { ok: false, message: "privileges must be a non-empty array." };
+  }
+  const labels: string[] = [];
+  for (const item of raw) {
+    const mapped = normalizePrivilegeToken(String(item));
+    if (!mapped) return { ok: false, message: `Unknown privilege: ${String(item)}` };
+    if (!labels.includes(mapped)) labels.push(mapped);
+  }
+  return { ok: true, labels };
 }
 
 const REGION_ASSET_CAP = 512;
@@ -765,6 +812,85 @@ Example: "diff the last two crawls for example.com"`,
           `- both: ${both}`,
         ].join("\n"),
         data,
+      });
+    },
+  },
+  {
+    name: "list_team_members",
+    description: `Use when: they ask who is on the team or pending invitations.
+Do not use when: they want to invite someone; use invite_team_member.
+Example: "list team members with Start Scan"`,
+    schema: z.object({
+      search: z.string().min(1).max(300).optional(),
+      privilege: z.string().min(1).max(64).optional(),
+      order_by: z.enum(["email", "name", "added_at", "status"]).optional().default("added_at"),
+      order_type: z.enum(["asc", "desc"]).optional().default("asc"),
+      page: z.number().int().min(1).max(100).optional().default(1),
+      per_page: z.number().int().min(1).max(100).optional().default(20),
+      created: z.string().max(128).optional(),
+    }),
+    handler: async (client, params) => {
+      if (typeof params.created === "string" && params.created.trim()) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message:
+            "created is not supported on list_team_members; filter by search, privilege or order_by instead.",
+        };
+      }
+      let privilege: string | undefined;
+      if (typeof params.privilege === "string" && params.privilege.trim()) {
+        const mapped = normalizePrivilegeToken(params.privilege.trim());
+        if (!mapped) {
+          return {
+            ok: false,
+            code: "invalid_input",
+            message: `Unknown privilege: ${params.privilege}`,
+          };
+        }
+        privilege = mapped;
+      }
+      const page = (params.page as number) || 1;
+      const per_page = (params.per_page as number) || 20;
+      const result = await listTeamMembers(client, {
+        ...(typeof params.search === "string" && params.search.trim()
+          ? { search: params.search.trim() }
+          : {}),
+        ...(privilege ? { privilege } : {}),
+        order_by: (params.order_by as string) || "added_at",
+        order_type: (params.order_type as string) || "asc",
+        page,
+        per_page,
+      });
+      if (!result.success) return toToolError(result);
+      const rows = Array.isArray(result.data?.members) ? result.data!.members! : [];
+      const paging = buildPaging({
+        total: result.data?.count ?? rows.length,
+        page,
+        perPage: per_page,
+        shown: rows.length,
+      });
+      return createToolResult({
+        success: true,
+        message: `${rows.length} team member(s)`,
+        formatted:
+          `${paging.line}\n` +
+          (rows.length
+            ? rows
+                .map((row) => {
+                  const item = row as Record<string, unknown>;
+                  const privs = Array.isArray(item.privileges)
+                    ? (item.privileges as string[]).join(", ")
+                    : "";
+                  return `- ${item.email ?? "?"} (${item.status ?? "?"})${privs ? `: ${privs}` : ""}`;
+                })
+                .join("\n")
+            : "No team members."),
+        data: rows,
+        total: paging.total,
+        page: paging.page,
+        per_page: paging.per_page,
+        paging,
       });
     },
   },
