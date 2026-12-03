@@ -316,6 +316,23 @@ Example: "generate the executive risk PDF for my assets"`,
         assetName = resolved.asset.name;
       }
 
+      let tagName: string | undefined;
+      if (typeof params.tag === "string" && params.tag.trim()) {
+        tagName = params.tag.trim();
+        const listed = await listAssets(client, { tag: tagName, page: 1, per_page: 1 });
+        const restricted = restrictedEmpty(listed);
+        if (restricted) return restricted;
+        if (!listed.success || !listed.data) return toToolError(listed);
+        const total = listed.data.count ?? (listed.data.asset || []).length;
+        if (total === 0) {
+          return {
+            ok: false,
+            code: "invalid_input",
+            message: `Tag "${tagName}" matches no assets.`,
+          };
+        }
+      }
+
       const statusInput = Array.isArray(params.status)
         ? params.status
         : params.status !== undefined
@@ -352,7 +369,7 @@ Example: "generate the executive risk PDF for my assets"`,
 
       const filterBits = [
         assetName ? `asset ${assetName}` : null,
-        typeof params.tag === "string" && params.tag.trim() ? `tag ${params.tag.trim()}` : null,
+        tagName ? `tag ${tagName}` : null,
         Array.isArray(params.severity) && params.severity.length
           ? `severity ${params.severity.join(",")}`
           : null,
@@ -373,9 +390,7 @@ Example: "generate the executive risk PDF for my assets"`,
               report: reportId,
               format: formatCheck.format,
               ...(assetName ? { asset: assetName } : {}),
-              ...(typeof params.tag === "string" && params.tag.trim()
-                ? { tag: params.tag.trim() }
-                : {}),
+              ...(tagName ? { tag: tagName } : {}),
               ...(Array.isArray(params.severity) ? { severity: params.severity } : {}),
               ...(statusResolved.ids.length ? { status: statusResolved.ids } : {}),
               ...(dateFrom !== undefined ? { date_from: dateFrom } : {}),
@@ -405,7 +420,7 @@ Example: "generate the executive risk PDF for my assets"`,
         report: reportId,
         format: formatCheck.format,
         ...(assetName ? { asset: assetName } : {}),
-        ...(typeof params.tag === "string" && params.tag.trim() ? { tag: params.tag.trim() } : {}),
+        ...(tagName ? { tag: tagName } : {}),
         ...(Array.isArray(params.severity) ? { severity: params.severity as number[] } : {}),
         ...(statusResolved.ids.length ? { status: statusResolved.ids } : {}),
         ...(dateFrom !== undefined ? { date_from: dateFrom } : {}),

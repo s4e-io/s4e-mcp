@@ -89,6 +89,18 @@ describe("generate_report", () => {
       })
     ).toThrow();
   });
+
+  it("rejects a tag that matches no assets", async () => {
+    const tool = getToolByName("generate_report")!;
+    const body = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ report: "asset-inventory", tag: "missing-tag" })
+      )
+    );
+    expect(body).toMatchObject({ ok: false, code: "invalid_input" });
+    expect(String(body.message)).toMatch(/matches no assets/);
+  });
 });
 
 describe("list_security_txt_reports", () => {
