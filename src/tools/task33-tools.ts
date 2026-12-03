@@ -14,6 +14,7 @@ import {
   deleteAssetTag,
   listAssets,
   renameAssetTag,
+  setSecurityTxtReporting,
   updateScanFrequency,
 } from "./assets/index.js";
 import { listFindingStatuses } from "./reports/index.js";
@@ -398,6 +399,49 @@ Example: "mark example.com as first scan done"`,
       return createToolResult({
         success: true,
         message: `Scan frequency updated for ${resolved.asset.name}`,
+        data: result.data ?? { ok: true },
+      });
+    },
+  },
+  {
+    name: "set_security_txt_reporting",
+    description: `${APPROVAL_LINE}
+Do not use when: they want the collected rows; use list_security_txt_reports.
+Example: "turn on security.txt reporting for example.com"`,
+    schema: z.object({
+      asset: z.string().max(2048).optional(),
+      asset_id: z.number().int().optional(),
+      enabled: z.boolean(),
+      confirm: z.boolean().optional().default(false),
+    }),
+    handler: async (client, params) => {
+      const query = assetQuery(params);
+      if (!query) return { ok: false, code: "invalid_input", message: "Provide asset or asset_id." };
+      const resolved = await requireExactAsset(client, query);
+      if (!resolved.ok) return resolved.body;
+      const enabled = Boolean(params.enabled);
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "set_security_txt_reporting",
+            target: { id: resolved.asset.id, name: resolved.asset.name },
+            params: { asset_id: resolved.asset.id, enabled },
+            effect: enabled
+              ? `Enables security.txt reporting for ${resolved.asset.name}.`
+              : `Disables security.txt reporting for ${resolved.asset.name}.`,
+          },
+          params
+        );
+      }
+      const result = await setSecurityTxtReporting(client, {
+        asset_id: resolved.asset.id,
+        asset: resolved.asset.name,
+        enabled,
+      });
+      if (!result.success) return toToolError(result);
+      return createToolResult({
+        success: true,
+        message: `security.txt reporting ${enabled ? "enabled" : "disabled"} for ${resolved.asset.name}`,
         data: result.data ?? { ok: true },
       });
     },

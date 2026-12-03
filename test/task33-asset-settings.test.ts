@@ -75,3 +75,24 @@ describe("update_scan_frequency", () => {
     expect(written.success).toBe(true);
   });
 });
+
+describe("set_security_txt_reporting", () => {
+  it("previews then toggles after confirm", async () => {
+    const tool = getToolByName("set_security_txt_reporting")!;
+    const preview = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ asset: "alpha.example.test", enabled: true })
+      )
+    );
+    expect(preview).toMatchObject({ ok: false, code: "needs_approval" });
+
+    const written = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ asset: "alpha.example.test", enabled: true, confirm: true })
+      )
+    );
+    expect(written.success).toBe(true);
+  });
+});
