@@ -30,6 +30,7 @@ export const WRITE_TOOL_NAMES = [
   "update_team_member",
   "remove_team_member",
   "configure_integration",
+  "update_user_settings",
   "set_advanced_security",
   "delete_assets",
   "add_schedule",

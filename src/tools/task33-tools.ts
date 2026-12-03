@@ -39,6 +39,7 @@ import {
   removeTeamMember,
   setScanRegion,
   updateTeamMember,
+  updateUserSettings,
 } from "./account/index.js";
 
 const INTEGRATION_CATEGORIES = [
@@ -48,6 +49,20 @@ const INTEGRATION_CATEGORIES = [
   "network_access",
   "asset_inventory",
 ] as const;
+
+const USER_ALERT_KEYS = new Set([
+  "critical-alert",
+  "high-alert",
+  "medium-alert",
+  "low-alert",
+  "information-alert",
+  "weekly-report",
+  "weekly-stats",
+  "srs-alert",
+  "other-report",
+  "s4e-campaign",
+  "team-member-alert",
+]);
 
 function looksLikeDateSlug(value: string): boolean {
   const trimmed = value.trim();
@@ -1188,6 +1203,85 @@ Example: "disable slack alerts"`,
       return createToolResult({
         success: true,
         message: `Integration ${integration} ${enabled ? "enabled" : "disabled"}`,
+        data: result.data ?? { ok: true },
+      });
+    },
+  },
+  {
+    name: "update_user_settings",
+    description: `${APPROVAL_LINE}
+Do not use when: they want password, email or MFA changes; those are rejected here.
+Example: "switch theme to dark"`,
+    schema: z.object({
+      theme: z.enum(["light", "dark", "system"]).optional(),
+      region: z.string().min(1).max(128).optional(),
+      alerts: z.record(z.boolean()).optional(),
+      name: z.string().min(2).max(100).optional(),
+      password: z.string().optional(),
+      email: z.string().optional(),
+      mfa: z.union([z.boolean(), z.string(), z.number()]).optional(),
+      confirm: z.boolean().optional().default(false),
+    }),
+    handler: async (client, params) => {
+      for (const key of ["password", "email", "mfa"] as const) {
+        if (params[key] !== undefined) {
+          return {
+            ok: false,
+            code: "invalid_input",
+            message: "password, email and mfa cannot be changed through update_user_settings.",
+          };
+        }
+      }
+      if (
+        params.theme === undefined &&
+        params.region === undefined &&
+        params.alerts === undefined &&
+        params.name === undefined
+      ) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: "Provide at least one of theme, region, alerts or name.",
+        };
+      }
+      if (params.alerts && typeof params.alerts === "object") {
+        const unknown = Object.keys(params.alerts as Record<string, unknown>).filter(
+          (key) => !USER_ALERT_KEYS.has(key)
+        );
+        if (unknown.length) {
+          return {
+            ok: false,
+            code: "invalid_input",
+            message: `Unknown alert keys: ${unknown.join(", ")}`,
+          };
+        }
+      }
+      const payload = {
+        ...(params.theme ? { theme: params.theme } : {}),
+        ...(typeof params.region === "string" && params.region.trim()
+          ? { region: params.region.trim() }
+          : {}),
+        ...(params.alerts ? { alerts: params.alerts } : {}),
+        ...(typeof params.name === "string" && params.name.trim()
+          ? { name: params.name.trim() }
+          : {}),
+      };
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "update_user_settings",
+            target: { id: "settings", name: "user settings" },
+            params: payload,
+            effect: `Updates user settings: ${Object.keys(payload).join(", ")}.`,
+          },
+          params
+        );
+      }
+      const result = await updateUserSettings(client, payload);
+      if (!result.success) return toToolError(result);
+      return createToolResult({
+        success: true,
+        message: "User settings updated",
         data: result.data ?? { ok: true },
       });
     },

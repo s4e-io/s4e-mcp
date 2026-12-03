@@ -56,3 +56,32 @@ describe("configure_integration", () => {
     expect(String(notConfigurable.message)).toMatch(/\/integrations/);
   });
 });
+
+describe("update_user_settings", () => {
+  it("rejects password and unknown alert keys", async () => {
+    const tool = getToolByName("update_user_settings")!;
+    const password = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ theme: "dark", password: "x" })
+      )
+    );
+    expect(password).toMatchObject({ ok: false, code: "invalid_input" });
+
+    const alerts = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ alerts: { weekly_digest: false } })
+      )
+    );
+    expect(alerts).toMatchObject({ ok: false, code: "invalid_input" });
+
+    const written = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ theme: "dark", confirm: true })
+      )
+    );
+    expect(written.success).toBe(true);
+  });
+});
