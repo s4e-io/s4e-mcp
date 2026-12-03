@@ -32,3 +32,25 @@ describe("get_scan_region", () => {
     expect(filtered).toMatchObject({ ok: false, code: "invalid_input" });
   });
 });
+
+describe("set_scan_region", () => {
+  it("previews tag targets then writes after confirm", async () => {
+    const tool = getToolByName("set_scan_region")!;
+    const preview = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ region: "eu-frankfurt", tag: "prod" })
+      )
+    );
+    expect(preview).toMatchObject({ ok: false, code: "needs_approval" });
+    expect((preview.preview as { params?: { total?: number } }).params?.total).toBe(2);
+
+    const written = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ region: "eu-frankfurt", asset: "alpha.example.test", confirm: true })
+      )
+    );
+    expect(written.success).toBe(true);
+  });
+});

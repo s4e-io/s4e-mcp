@@ -67,6 +67,7 @@ const MINIMAL_ARGS: Record<string, Record<string, unknown>> = {
   update_scan_frequency: { asset: FIXTURE_EVAL_ENV.asset, first_scan: true },
   set_security_txt_reporting: { asset: FIXTURE_EVAL_ENV.asset, enabled: true },
   get_scan_region: { asset: FIXTURE_EVAL_ENV.asset },
+  set_scan_region: { region: "eu-frankfurt", asset: FIXTURE_EVAL_ENV.asset },
   list_crawled_urls: { asset: FIXTURE_EVAL_ENV.asset, per_page: 5 },
   get_crawler_stats: { asset: FIXTURE_EVAL_ENV.asset },
   list_threat_intelligence: { per_page: 5 },

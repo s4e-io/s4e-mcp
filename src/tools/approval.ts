@@ -25,6 +25,7 @@ export const WRITE_TOOL_NAMES = [
   "rename_tag",
   "update_scan_frequency",
   "set_security_txt_reporting",
+  "set_scan_region",
   "set_advanced_security",
   "delete_assets",
   "add_schedule",

@@ -28,7 +28,46 @@ import {
   listSecurityTxtReports,
   normalizeReportId,
 } from "./reports/generate.js";
-import { getScanRegion } from "./account/index.js";
+import { getScanRegion, setScanRegion } from "./account/index.js";
+
+const REGION_ASSET_CAP = 512;
+
+async function listAssetsByTagPaged(
+  client: S4EClient,
+  tag: string
+): Promise<
+  | { ok: true; rows: Array<{ id: number; asset: string }>; total: number }
+  | { ok: false; body: unknown }
+> {
+  const perPage = 100;
+  const first = await listAssets(client, { tag, page: 1, per_page: perPage });
+  const restricted = restrictedEmpty(first);
+  if (restricted) return { ok: false, body: restricted };
+  if (!first.success || !first.data) return { ok: false, body: toToolError(first) };
+  const total = first.data.count ?? (first.data.asset || []).length;
+  if (total > REGION_ASSET_CAP) {
+    return {
+      ok: false,
+      body: {
+        ok: false,
+        code: "invalid_input",
+        message: `Tag "${tag}" matches ${total} assets; the limit is ${REGION_ASSET_CAP}.`,
+      },
+    };
+  }
+  const rows = [...(first.data.asset || [])].map((row) => ({ id: row.id, asset: row.asset }));
+  let page = 2;
+  while (rows.length < total) {
+    const next = await listAssets(client, { tag, page, per_page: perPage });
+    if (!next.success || !next.data) return { ok: false, body: toToolError(next) };
+    const batch = next.data.asset || [];
+    if (batch.length === 0) break;
+    for (const row of batch) rows.push({ id: row.id, asset: row.asset });
+    page += 1;
+    if (page > Math.ceil(REGION_ASSET_CAP / perPage) + 1) break;
+  }
+  return { ok: true, rows: rows.slice(0, total), total };
+}
 
 type ToolDefinition = {
   name: string;
@@ -490,6 +529,102 @@ Example: "what scan region is example.com on"`,
         message: `Scan region for ${resolved.asset.name}: ${row.region ?? "none"}`,
         formatted: `- ${resolved.asset.name}: ${row.region_name ?? row.region ?? "none"} (${row.source ?? "?"})`,
         data: row,
+      });
+    },
+  },
+  {
+    name: "set_scan_region",
+    description: `${APPROVAL_LINE}
+Do not use when: they only want to read the region; use get_scan_region.
+Example: "set scan region eu-frankfurt for example.com"`,
+    schema: z.object({
+      region: z.string().min(1).max(128),
+      asset: z.string().max(2048).optional(),
+      asset_id: z.number().int().optional(),
+      asset_ids: z.array(z.number().int()).max(512).optional(),
+      tag: z.string().min(1).max(2048).optional(),
+      confirm: z.boolean().optional().default(false),
+    }),
+    handler: async (client, params) => {
+      const region = String(params.region ?? "").trim();
+      if (!region) return { ok: false, code: "invalid_input", message: "region is required." };
+
+      const hasAsset = typeof params.asset === "string" && params.asset.trim();
+      const hasAssetId = typeof params.asset_id === "number";
+      const hasAssetIds = Array.isArray(params.asset_ids) && params.asset_ids.length > 0;
+      const hasTag = typeof params.tag === "string" && params.tag.trim();
+      const selectors = [Boolean(hasAsset || hasAssetId), Boolean(hasAssetIds), Boolean(hasTag)].filter(
+        Boolean
+      ).length;
+      if (selectors !== 1) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: "Send exactly one of asset|asset_id, asset_ids or tag.",
+        };
+      }
+
+      let assetIds: number[] | undefined;
+      let assetName: string | undefined;
+      let tag: string | undefined;
+      let names: string[] = [];
+      let total = 0;
+
+      if (hasTag) {
+        tag = String(params.tag).trim();
+        const listed = await listAssetsByTagPaged(client, tag);
+        if (!listed.ok) return listed.body;
+        assetIds = listed.rows.map((row) => row.id);
+        names = listed.rows.slice(0, 20).map((row) => row.asset);
+        total = listed.total;
+      } else if (hasAssetIds) {
+        assetIds = params.asset_ids as number[];
+        total = assetIds.length;
+        names = assetIds.slice(0, 20).map((id) => `#${id}`);
+      } else {
+        const query = assetQuery(params);
+        if (!query) {
+          return { ok: false, code: "invalid_input", message: "Provide asset or asset_id." };
+        }
+        const resolved = await requireExactAsset(client, query);
+        if (!resolved.ok) return resolved.body;
+        assetIds = [resolved.asset.id];
+        assetName = resolved.asset.name;
+        names = [resolved.asset.name];
+        total = 1;
+      }
+
+      const previewNames =
+        total > names.length
+          ? `${names.join(", ")} (and ${total - names.length} more)`
+          : names.join(", ");
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "set_scan_region",
+            target: { id: region, name: previewNames || region },
+            params: {
+              region,
+              ...(assetIds ? { asset_ids: assetIds } : {}),
+              ...(assetName ? { asset: assetName } : {}),
+              ...(tag ? { tag, total } : {}),
+              total,
+            },
+            effect: `Assigns scan region "${region}" to ${total} asset(s): ${previewNames}.`,
+          },
+          params
+        );
+      }
+
+      const result = await setScanRegion(client, {
+        region,
+        ...(tag ? { tag } : assetName ? { asset: assetName } : { asset_ids: assetIds }),
+      });
+      if (!result.success) return toToolError(result);
+      return createToolResult({
+        success: true,
+        message: `Scan region "${region}" set for ${total} asset(s)`,
+        data: result.data ?? { ok: true },
       });
     },
   },
