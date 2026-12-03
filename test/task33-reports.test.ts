@@ -65,6 +65,30 @@ describe("generate_report", () => {
     );
     expect(body.success === false || body.ok === false).toBe(true);
   });
+
+  it("rejects out-of-range dates and spans over 366 days without throwing", async () => {
+    const tool = getToolByName("generate_report")!;
+    const tooWide = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({
+          report: "exec-risk",
+          date_from: Date.parse("2020-01-01T00:00:00Z"),
+          date_to: Date.parse("2022-01-01T00:00:00Z"),
+        })
+      )
+    );
+    expect(tooWide).toMatchObject({ ok: false, code: "invalid_input" });
+    expect(String(tooWide.message)).toMatch(/366/);
+
+    expect(() =>
+      tool.schema.parse({
+        report: "exec-risk",
+        date_from: 4102444800001,
+        date_to: 4102444800001,
+      })
+    ).toThrow();
+  });
 });
 
 describe("list_security_txt_reports", () => {

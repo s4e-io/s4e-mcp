@@ -46,16 +46,55 @@ import {
   updateUserSettings,
 } from "./account/index.js";
 
-function parseExpiresAt(value: unknown): { ok: true; ms?: number } | { ok: false; message: string } {
+const EPOCH_MS_MAX = 4_102_444_800_000;
+const epochMsNumberSchema = z.number().int().min(0).max(EPOCH_MS_MAX);
+const epochMsInputSchema = z.union([epochMsNumberSchema, z.string().min(1).max(64)]);
+
+function parseEpochMs(
+  value: unknown,
+  label: string
+): { ok: true; ms?: number } | { ok: false; message: string } {
   if (value === undefined || value === null || value === "") return { ok: true };
-  if (typeof value === "number" && Number.isFinite(value)) return { ok: true, ms: value };
-  if (typeof value === "string" && value.trim()) {
-    if (/^\d{10,13}$/.test(value.trim())) return { ok: true, ms: Number(value.trim()) };
-    const parsed = Date.parse(value.trim());
-    if (Number.isFinite(parsed)) return { ok: true, ms: parsed };
-    return { ok: false, message: "expires_at must be epoch ms or an ISO date string." };
+  let ms: number | undefined;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    ms = value;
+  } else if (typeof value === "string" && value.trim()) {
+    const trimmed = value.trim();
+    if (/^\d{10,13}$/.test(trimmed)) ms = Number(trimmed);
+    else {
+      const parsed = Date.parse(trimmed);
+      if (Number.isFinite(parsed)) ms = parsed;
+    }
   }
-  return { ok: false, message: "expires_at must be epoch ms or an ISO date string." };
+  if (ms === undefined) {
+    return { ok: false, message: `${label} must be epoch ms or an ISO date string.` };
+  }
+  if (!Number.isInteger(ms) || ms < 0 || ms > EPOCH_MS_MAX) {
+    return {
+      ok: false,
+      message: `${label} must be between 0 and ${EPOCH_MS_MAX} epoch ms.`,
+    };
+  }
+  return { ok: true, ms };
+}
+
+function safeIsoFromEpochMs(ms: number): string {
+  try {
+    if (ms < 0 || ms > EPOCH_MS_MAX) return String(ms);
+    const iso = new Date(ms).toISOString();
+    return iso;
+  } catch {
+    return String(ms);
+  }
+}
+
+function parseExpiresAt(value: unknown): { ok: true; ms?: number } | { ok: false; message: string } {
+  const parsed = parseEpochMs(value, "expires_at");
+  if (!parsed.ok) return parsed;
+  if (parsed.ms !== undefined && parsed.ms <= Date.now()) {
+    return { ok: false, message: "expires_at must be in the future." };
+  }
+  return parsed;
 }
 
 const INTEGRATION_CATEGORIES = [
@@ -239,8 +278,8 @@ Example: "generate the executive risk PDF for my assets"`,
           z.string().min(1).max(64),
         ])
         .optional(),
-      date_from: z.union([z.number().int().min(0), z.string().min(1).max(64)]).optional(),
-      date_to: z.union([z.number().int().min(0), z.string().min(1).max(64)]).optional(),
+      date_from: epochMsInputSchema.optional(),
+      date_to: epochMsInputSchema.optional(),
       finding: z.string().min(1).max(400).optional(),
       scan_slug: z.string().min(1).max(400).optional(),
       scan_slug_a: z.string().min(1).max(400).optional(),
@@ -285,22 +324,9 @@ Example: "generate the executive risk PDF for my assets"`,
       const statusResolved = await resolveStatusList(client, statusInput);
       if (!statusResolved.ok) return statusResolved.body;
 
-      const parseDateBound = (
-        value: unknown,
-        label: string
-      ): { ok: true; ms?: number } | { ok: false; message: string } => {
-        if (value === undefined) return { ok: true };
-        if (typeof value === "number" && Number.isFinite(value)) return { ok: true, ms: value };
-        if (typeof value === "string" && value.trim()) {
-          if (/^\d{10,13}$/.test(value.trim())) return { ok: true, ms: Number(value.trim()) };
-          const parsed = Date.parse(value.trim());
-          if (Number.isFinite(parsed)) return { ok: true, ms: parsed };
-        }
-        return { ok: false, message: `${label} must be epoch ms or an ISO date string.` };
-      };
-      const fromParsed = parseDateBound(params.date_from, "date_from");
+      const fromParsed = parseEpochMs(params.date_from, "date_from");
       if (!fromParsed.ok) return { ok: false, code: "invalid_input", message: fromParsed.message };
-      const toParsed = parseDateBound(params.date_to, "date_to");
+      const toParsed = parseEpochMs(params.date_to, "date_to");
       if (!toParsed.ok) return { ok: false, code: "invalid_input", message: toParsed.message };
       const dateFrom = fromParsed.ms;
       const dateTo = toParsed.ms;
@@ -331,8 +357,8 @@ Example: "generate the executive risk PDF for my assets"`,
           ? `severity ${params.severity.join(",")}`
           : null,
         statusResolved.ids.length ? `status ${statusResolved.ids.join(",")}` : null,
-        dateFrom !== undefined ? `from ${new Date(dateFrom).toISOString()}` : null,
-        dateTo !== undefined ? `to ${new Date(dateTo).toISOString()}` : null,
+        dateFrom !== undefined ? `from ${safeIsoFromEpochMs(dateFrom)}` : null,
+        dateTo !== undefined ? `to ${safeIsoFromEpochMs(dateTo)}` : null,
         typeof params.finding === "string" && params.finding.trim()
           ? `finding ${params.finding.trim()}`
           : null,
@@ -647,7 +673,7 @@ Example: "what scan region is example.com on"`,
       asset_id: z.number().int().optional(),
       configured: z.boolean().optional(),
       created: z.string().max(128).optional(),
-      created_after: z.union([z.number().int(), z.string().max(64)]).optional(),
+      created_after: epochMsInputSchema.optional(),
     }),
     handler: async (client, params) => {
       if (
@@ -1430,7 +1456,7 @@ Example: "create an API token named operator for all assets"`,
       scope: z.string().min(1).max(32).optional(),
       assets: z.array(z.string().min(1).max(300)).max(512).optional(),
       tags: z.array(z.string().min(1).max(255)).max(50).optional(),
-      expires_at: z.union([z.number().int(), z.string().min(1).max(64)]).optional(),
+      expires_at: epochMsInputSchema.optional(),
       confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {

@@ -123,6 +123,21 @@ describe("create_api_token", () => {
     expect(String(written.formatted)).toMatch(/not shown again/i);
     expect((written.data as { token?: string }).token).toBeTruthy();
   });
+
+  it("rejects expires_at in the past", async () => {
+    const tool = getToolByName("create_api_token")!;
+    const body = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({
+          name: "operator",
+          scope: "all",
+          expires_at: Date.parse("2020-01-01T00:00:00Z"),
+        })
+      )
+    );
+    expect(body).toMatchObject({ ok: false, code: "invalid_input" });
+  });
 });
 
 describe("revoke_api_token", () => {
