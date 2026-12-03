@@ -960,4 +960,75 @@ Example: "invite member@example.com with Start Scan"`,
       });
     },
   },
+  {
+    name: "update_team_member",
+    description: `${APPROVAL_LINE}
+Do not use when: they want to remove the member; use remove_team_member.
+Example: "give create_token to member@example.com"`,
+    schema: z.object({
+      email: z.string().email().max(300),
+      privileges: z.array(z.string().min(1).max(64)).max(20).optional(),
+      remove_privileges: z.array(z.string().min(1).max(64)).max(20).optional(),
+      confirm: z.boolean().optional().default(false),
+    }),
+    handler: async (client, params) => {
+      const email = String(params.email ?? "")
+        .trim()
+        .toLowerCase();
+      if (!email) return { ok: false, code: "invalid_input", message: "email is required." };
+      const hasPriv = Array.isArray(params.privileges) && params.privileges.length > 0;
+      const hasRemove =
+        Array.isArray(params.remove_privileges) && params.remove_privileges.length > 0;
+      if (hasPriv === hasRemove) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: "Send exactly one of privileges or remove_privileges.",
+        };
+      }
+      let privileges: string[] | undefined;
+      let removePrivileges: string[] | undefined;
+      if (hasPriv) {
+        const normalized = normalizePrivilegeList(params.privileges);
+        if (!normalized.ok) {
+          return { ok: false, code: "invalid_input", message: normalized.message };
+        }
+        privileges = normalized.labels;
+      } else {
+        const normalized = normalizePrivilegeList(params.remove_privileges);
+        if (!normalized.ok) {
+          return { ok: false, code: "invalid_input", message: normalized.message };
+        }
+        removePrivileges = normalized.labels;
+      }
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "update_team_member",
+            target: { id: email, name: email },
+            params: {
+              email,
+              ...(privileges ? { privileges } : {}),
+              ...(removePrivileges ? { remove_privileges: removePrivileges } : {}),
+            },
+            effect: privileges
+              ? `Sets privileges for ${email} to: ${privileges.join(", ")}.`
+              : `Removes privileges from ${email}: ${removePrivileges!.join(", ")}.`,
+          },
+          params
+        );
+      }
+      const result = await updateTeamMember(client, {
+        email,
+        ...(privileges ? { privileges } : {}),
+        ...(removePrivileges ? { remove_privileges: removePrivileges } : {}),
+      });
+      if (!result.success) return toToolError(result);
+      return createToolResult({
+        success: true,
+        message: `Team member ${email} updated`,
+        data: result.data ?? { ok: true },
+      });
+    },
+  },
 ];

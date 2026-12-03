@@ -65,3 +65,27 @@ describe("invite_team_member", () => {
     expect(badRole).toMatchObject({ ok: false, code: "invalid_input" });
   });
 });
+
+describe("update_team_member", () => {
+  it("previews then updates privileges after confirm", async () => {
+    const tool = getToolByName("update_team_member")!;
+    const preview = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ email: "member@example.test", privileges: ["start_scan"] })
+      )
+    );
+    expect(preview).toMatchObject({ ok: false, code: "needs_approval" });
+    const written = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({
+          email: "member@example.test",
+          remove_privileges: ["asset_config"],
+          confirm: true,
+        })
+      )
+    );
+    expect(written.success).toBe(true);
+  });
+});
