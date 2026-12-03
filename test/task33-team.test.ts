@@ -89,3 +89,26 @@ describe("update_team_member", () => {
     expect(written.success).toBe(true);
   });
 });
+
+describe("remove_team_member", () => {
+  it("previews the member then removes after confirm", async () => {
+    const tool = getToolByName("remove_team_member")!;
+    const preview = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ email: "member@example.test" })
+      )
+    );
+    expect(preview).toMatchObject({ ok: false, code: "needs_approval" });
+    expect((preview.preview as { target?: { name?: string } }).target?.name).toBe(
+      "member@example.test"
+    );
+    const written = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ email: "member@example.test", confirm: true })
+      )
+    );
+    expect(written.success).toBe(true);
+  });
+});

@@ -1031,4 +1031,38 @@ Example: "give create_token to member@example.com"`,
       });
     },
   },
+  {
+    name: "remove_team_member",
+    description: `${APPROVAL_LINE}
+Do not use when: they want to change privileges; use update_team_member.
+Example: "remove member@example.com from the team"`,
+    schema: z.object({
+      email: z.string().email().max(300),
+      confirm: z.boolean().optional().default(false),
+    }),
+    handler: async (client, params) => {
+      const email = String(params.email ?? "")
+        .trim()
+        .toLowerCase();
+      if (!email) return { ok: false, code: "invalid_input", message: "email is required." };
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "remove_team_member",
+            target: { id: email, name: email },
+            params: { email },
+            effect: `Removes ${email} from the team.`,
+          },
+          params
+        );
+      }
+      const result = await removeTeamMember(client, { email });
+      if (!result.success) return toToolError(result);
+      return createToolResult({
+        success: true,
+        message: `Removed ${email} from the team`,
+        data: result.data ?? { ok: true },
+      });
+    },
+  },
 ];
