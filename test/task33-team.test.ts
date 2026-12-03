@@ -64,6 +64,23 @@ describe("invite_team_member", () => {
     );
     expect(badRole).toMatchObject({ ok: false, code: "invalid_input" });
   });
+
+  it("rejects admin privileges before any preview or request", async () => {
+    const tool = getToolByName("invite_team_member")!;
+    for (const privileges of [["admin"], ["Admin"]] as string[][]) {
+      const client = new FixtureClient();
+      const body = unwrapToolResult(
+        await tool.handler(
+          asClient(client),
+          tool.schema.parse({ email: "ops@example.test", privileges })
+        )
+      );
+      expect(body).toMatchObject({ ok: false, code: "invalid_input" });
+      expect(String(body.message)).toMatch(/Admin is never granted through invite/i);
+      expect(String(body.message)).toMatch(/Team Settings/);
+      expect(client.calls).toEqual([]);
+    }
+  });
 });
 
 describe("update_team_member", () => {

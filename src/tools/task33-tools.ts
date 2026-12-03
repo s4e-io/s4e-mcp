@@ -1088,6 +1088,14 @@ Example: "invite member@example.com with Start Scan"`,
           message: "Provide privileges, or role member for View Report only.",
         };
       }
+      if (labels.includes("Admin")) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message:
+            "Admin is never granted through invite; the account owner changes it in Team Settings.",
+        };
+      }
 
       if (!isConfirmed(params)) {
         return needsApproval(
