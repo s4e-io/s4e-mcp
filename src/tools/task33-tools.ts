@@ -10,6 +10,7 @@ import { requireExactAsset } from "./asset-gate.js";
 import { restrictedEmpty, toToolError } from "./errors.js";
 import { APPROVAL_LINE, isConfirmed, needsApproval } from "./approval.js";
 import { buildPaging } from "./paging.js";
+import { deleteAssetTag, listAssets } from "./assets/index.js";
 import { listFindingStatuses } from "./reports/index.js";
 import {
   REPORT_CATALOG,
@@ -268,6 +269,43 @@ Example: "list security.txt reports"`,
         page: paging.page,
         per_page: paging.per_page,
         paging,
+      });
+    },
+  },
+  {
+    name: "delete_tag",
+    description: `${APPROVAL_LINE}
+Do not use when: they only want to rename a tag; use rename_tag.
+Example: "delete the prod tag"`,
+    schema: z.object({
+      tag: z.string().min(1).max(2048),
+      confirm: z.boolean().optional().default(false),
+    }),
+    handler: async (client, params) => {
+      const tag = String(params.tag ?? "").trim();
+      if (!tag) return { ok: false, code: "invalid_input", message: "tag is required." };
+      const listed = await listAssets(client, { tag, page: 1, per_page: 1 });
+      const restricted = restrictedEmpty(listed);
+      if (restricted) return restricted;
+      if (!listed.success || !listed.data) return toToolError(listed);
+      const total = listed.data.count ?? (listed.data.asset || []).length;
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "delete_tag",
+            target: { id: tag, name: tag },
+            params: { tag, total },
+            effect: `Deletes tag "${tag}" used by ${total} asset(s).`,
+          },
+          params
+        );
+      }
+      const result = await deleteAssetTag(client, tag);
+      if (!result.success) return toToolError(result);
+      return createToolResult({
+        success: true,
+        message: `Tag "${tag}" deleted`,
+        data: result.data ?? { ok: true },
       });
     },
   },

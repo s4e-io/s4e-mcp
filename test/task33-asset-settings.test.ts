@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { getToolByName } from "../src/tools/registry.js";
+import { asClient, FixtureClient } from "../src/fixture/index.js";
+import { unwrapToolResult } from "./eval/outcome.js";
+
+describe("delete_tag", () => {
+  it("previews asset count then deletes after confirm", async () => {
+    const tool = getToolByName("delete_tag")!;
+    const preview = unwrapToolResult(
+      await tool.handler(asClient(new FixtureClient()), tool.schema.parse({ tag: "prod" }))
+    );
+    expect(preview).toMatchObject({ ok: false, code: "needs_approval" });
+    expect((preview.preview as { params?: { total?: number } }).params?.total).toBe(2);
+
+    const writeClient = new FixtureClient();
+    const written = unwrapToolResult(
+      await tool.handler(
+        asClient(writeClient),
+        tool.schema.parse({ tag: "prod", confirm: true })
+      )
+    );
+    expect(written.success).toBe(true);
+    expect(writeClient.calls.some((call) => call.endpoint === "/asset/tags/delete")).toBe(true);
+  });
+
+  it("forbids restricted deletes", async () => {
+    const tool = getToolByName("delete_tag")!;
+    const body = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient("restricted")),
+        tool.schema.parse({ tag: "prod", confirm: true })
+      )
+    );
+    expect(body).toMatchObject({ ok: false, code: "forbidden" });
+  });
+});

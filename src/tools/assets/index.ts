@@ -249,6 +249,45 @@ export async function unassignAssetTag(
   return client.request<AssetTagMutationResponse>("/asset/tags/unassign", { ...params });
 }
 
+export async function deleteAssetTag(
+  client: S4EClient,
+  tag: string
+): Promise<S4EApiResponse<unknown>> {
+  return client.request("/asset/tags/delete", { tag });
+}
+
+export async function renameAssetTag(
+  client: S4EClient,
+  params: { tag: string; new_name: string }
+): Promise<S4EApiResponse<unknown>> {
+  return client.request("/asset/tags/rename", {
+    tag: params.tag,
+    new_name: params.new_name,
+  });
+}
+
+export async function updateScanFrequency(
+  client: S4EClient,
+  params: { asset_id?: number; asset?: string; first_scan: boolean }
+): Promise<S4EApiResponse<unknown>> {
+  return client.request("/asset/settings/update-scan-frequency", {
+    first_scan: params.first_scan,
+    ...(params.asset_id !== undefined ? { asset_id: params.asset_id } : {}),
+    ...(params.asset ? { asset: params.asset } : {}),
+  });
+}
+
+export async function setSecurityTxtReporting(
+  client: S4EClient,
+  params: { asset_id?: number; asset?: string; enabled: boolean }
+): Promise<S4EApiResponse<unknown>> {
+  return client.request("/asset/settings/security-txt", {
+    enabled: params.enabled,
+    ...(params.asset_id !== undefined ? { asset_id: params.asset_id } : {}),
+    ...(params.asset ? { asset: params.asset } : {}),
+  });
+}
+
 /**
  * Toggle scan categories for a single asset.
  * `status_list` is an array of `{category_slug, status}` records: status=true enables

@@ -21,6 +21,7 @@ export const WRITE_TOOL_NAMES = [
   "set_service_scan_enabled",
   "set_finding_status",
   "generate_report",
+  "delete_tag",
   "set_advanced_security",
   "delete_assets",
   "add_schedule",

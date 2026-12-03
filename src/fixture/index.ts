@@ -1480,6 +1480,21 @@ export class FixtureClient {
       }
       return { ok: true, report: body.report, format: body.format, queued: true };
     }
+    if (endpoint === "/asset/tags/delete" || endpoint === "/asset/tags/rename") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return { ok: true, tag: body.tag, ...(endpoint.endsWith("rename") ? { new_name: body.new_name } : {}) };
+    }
+    if (
+      endpoint === "/asset/settings/update-scan-frequency" ||
+      endpoint === "/asset/settings/security-txt"
+    ) {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      return { ok: true, ...body };
+    }
     if (endpoint === "/report/security-txt/list") {
       if (this.profile === "restricted") {
         return {
