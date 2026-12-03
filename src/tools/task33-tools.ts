@@ -28,7 +28,7 @@ import {
   listSecurityTxtReports,
   normalizeReportId,
 } from "./reports/generate.js";
-import { getScanRegion, setScanRegion } from "./account/index.js";
+import { getScanRegion, listAiGeneratedScans, setScanRegion } from "./account/index.js";
 
 const REGION_ASSET_CAP = 512;
 
@@ -625,6 +625,64 @@ Example: "set scan region eu-frankfurt for example.com"`,
         success: true,
         message: `Scan region "${region}" set for ${total} asset(s)`,
         data: result.data ?? { ok: true },
+      });
+    },
+  },
+  {
+    name: "list_ai_generated_scans",
+    description: `Use when: they ask for AI or custom scan definitions on the account.
+Do not use when: they want to start a named scan; use start_single_scan.
+Example: "list AI generated scans pending approval"`,
+    schema: z.object({
+      status: z.enum(["created", "pending_approval", "approved"]).optional(),
+      page: z.number().int().min(1).max(100).optional().default(1),
+      per_page: z.number().int().min(1).max(100).optional().default(20),
+      asset: z.string().max(2048).optional(),
+      tags: z.array(z.string()).optional(),
+      enabled: z.boolean().optional(),
+    }),
+    handler: async (client, params) => {
+      if (params.asset !== undefined || params.tags !== undefined || params.enabled !== undefined) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message:
+            "asset, tags and enabled are not supported by list_ai_generated_scans; filter by status only.",
+        };
+      }
+      const page = (params.page as number) || 1;
+      const per_page = (params.per_page as number) || 20;
+      const result = await listAiGeneratedScans(client, {
+        ...(typeof params.status === "string" ? { status: params.status } : {}),
+        page,
+        per_page,
+      });
+      if (!result.success) return toToolError(result);
+      const rows = Array.isArray(result.data?.scans) ? result.data!.scans! : [];
+      const paging = buildPaging({
+        total: result.data?.count ?? rows.length,
+        page,
+        perPage: per_page,
+        shown: rows.length,
+      });
+      return createToolResult({
+        success: true,
+        message: `${rows.length} AI-generated scan(s)`,
+        formatted:
+          `${paging.line}\n` +
+          (rows.length
+            ? rows
+                .map((row) => {
+                  const item = row as Record<string, unknown>;
+                  return `- ${item.name ?? item.id ?? "?"} (${item.status ?? "?"})`;
+                })
+                .join("\n")
+            : "No AI-generated scans."),
+        data: rows,
+        total: paging.total,
+        page: paging.page,
+        per_page: paging.per_page,
+        paging,
       });
     },
   },

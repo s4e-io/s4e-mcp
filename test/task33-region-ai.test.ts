@@ -54,3 +54,33 @@ describe("set_scan_region", () => {
     expect(written.success).toBe(true);
   });
 });
+
+describe("list_ai_generated_scans", () => {
+  it("lists scans and rejects unsupported filters", async () => {
+    const tool = getToolByName("list_ai_generated_scans")!;
+    const body = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ status: "approved", per_page: 10 })
+      )
+    );
+    expect(body.success).toBe(true);
+    expect((body.data as unknown[]).length).toBe(1);
+
+    const rejected = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ asset: "alpha.example.test" })
+      )
+    );
+    expect(rejected).toMatchObject({ ok: false, code: "invalid_input" });
+
+    const forbidden = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient("restricted")),
+        tool.schema.parse({ per_page: 5 })
+      )
+    );
+    expect(forbidden).toMatchObject({ ok: false, code: "forbidden" });
+  });
+});
