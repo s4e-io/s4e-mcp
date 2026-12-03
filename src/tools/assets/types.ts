@@ -157,6 +157,11 @@ export interface UpdateScanCategoriesParams {
   status_list: ScanCategoryStatus[];
 }
 
+/** `value` of update-scan-categories: whether Advanced Security is on for the asset. */
+export interface UpdateScanCategoriesResponse {
+  if_premium?: boolean;
+}
+
 export interface UpdateAssetDescriptionParams {
   asset_id?: number;
   description: string;
