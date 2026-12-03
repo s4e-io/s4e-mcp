@@ -54,3 +54,24 @@ describe("rename_tag", () => {
     expect(written.success).toBe(true);
   });
 });
+
+describe("update_scan_frequency", () => {
+  it("rejects interval_days and writes first_scan after confirm", async () => {
+    const tool = getToolByName("update_scan_frequency")!;
+    const rejected = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ asset: "alpha.example.test", first_scan: true, interval_days: 7 })
+      )
+    );
+    expect(rejected).toMatchObject({ ok: false, code: "invalid_input" });
+
+    const written = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ asset: "alpha.example.test", first_scan: true, confirm: true })
+      )
+    );
+    expect(written.success).toBe(true);
+  });
+});

@@ -23,6 +23,7 @@ export const WRITE_TOOL_NAMES = [
   "generate_report",
   "delete_tag",
   "rename_tag",
+  "update_scan_frequency",
   "set_advanced_security",
   "delete_assets",
   "add_schedule",

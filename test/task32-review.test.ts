@@ -28,6 +28,7 @@ function writeArgsByTool(): Record<string, Record<string, unknown>> {
     generate_report: { report: "exec-risk" },
     delete_tag: { tag: "prod" },
     rename_tag: { tag: "prod", new_name: "production" },
+    update_scan_frequency: { asset, first_scan: true },
     set_advanced_security: { assets: [asset], if_premium: true },
     delete_assets: { assets: [asset] },
     add_schedule: { asset, cron: "0 0-6 * * *", valid_until: Date.parse("2027-06-01T00:00:00Z") },

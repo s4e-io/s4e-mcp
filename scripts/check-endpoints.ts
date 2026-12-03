@@ -64,6 +64,7 @@ const MINIMAL_ARGS: Record<string, Record<string, unknown>> = {
   list_security_txt_reports: { per_page: 5 },
   delete_tag: { tag: "prod" },
   rename_tag: { tag: "prod", new_name: "production" },
+  update_scan_frequency: { asset: FIXTURE_EVAL_ENV.asset, first_scan: true },
   list_crawled_urls: { asset: FIXTURE_EVAL_ENV.asset, per_page: 5 },
   get_crawler_stats: { asset: FIXTURE_EVAL_ENV.asset },
   list_threat_intelligence: { per_page: 5 },

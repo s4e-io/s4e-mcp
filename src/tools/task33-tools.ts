@@ -6,11 +6,16 @@
 import { z } from "zod";
 import { S4EClient } from "../core/client.js";
 import { createToolResult } from "../core/index.js";
-import { requireExactAsset } from "./asset-gate.js";
+import { assetQuery, requireExactAsset } from "./asset-gate.js";
 import { restrictedEmpty, toToolError } from "./errors.js";
 import { APPROVAL_LINE, isConfirmed, needsApproval } from "./approval.js";
 import { buildPaging } from "./paging.js";
-import { deleteAssetTag, listAssets, renameAssetTag } from "./assets/index.js";
+import {
+  deleteAssetTag,
+  listAssets,
+  renameAssetTag,
+  updateScanFrequency,
+} from "./assets/index.js";
 import { listFindingStatuses } from "./reports/index.js";
 import {
   REPORT_CATALOG,
@@ -341,6 +346,58 @@ Example: "rename tag prod to production"`,
       return createToolResult({
         success: true,
         message: `Tag renamed to "${newName}"`,
+        data: result.data ?? { ok: true },
+      });
+    },
+  },
+  {
+    name: "update_scan_frequency",
+    description: `${APPROVAL_LINE}
+Do not use when: they want category cadence; that is package driven, not interval_days.
+Example: "mark example.com as first scan done"`,
+    schema: z.object({
+      asset: z.string().max(2048).optional(),
+      asset_id: z.number().int().optional(),
+      first_scan: z.boolean(),
+      interval_days: z.number().int().optional(),
+      confirm: z.boolean().optional().default(false),
+    }),
+    handler: async (client, params) => {
+      if (params.interval_days !== undefined) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message:
+            "interval_days is not supported; scan cadence is driven by package and categories.",
+        };
+      }
+      const query = assetQuery(params);
+      if (!query) return { ok: false, code: "invalid_input", message: "Provide asset or asset_id." };
+      const resolved = await requireExactAsset(client, query);
+      if (!resolved.ok) return resolved.body;
+      const firstScan = Boolean(params.first_scan);
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "update_scan_frequency",
+            target: { id: resolved.asset.id, name: resolved.asset.name },
+            params: { asset_id: resolved.asset.id, first_scan: firstScan },
+            effect: firstScan
+              ? `Marks ${resolved.asset.name} first_scan as true.`
+              : `Marks ${resolved.asset.name} first_scan as false.`,
+          },
+          params
+        );
+      }
+      const result = await updateScanFrequency(client, {
+        asset_id: resolved.asset.id,
+        asset: resolved.asset.name,
+        first_scan: firstScan,
+      });
+      if (!result.success) return toToolError(result);
+      return createToolResult({
+        success: true,
+        message: `Scan frequency updated for ${resolved.asset.name}`,
         data: result.data ?? { ok: true },
       });
     },
