@@ -33,11 +33,20 @@ import {
   getScanRegion,
   inviteTeamMember,
   listAiGeneratedScans,
+  listIntegrations,
   listTeamMembers,
   removeTeamMember,
   setScanRegion,
   updateTeamMember,
 } from "./account/index.js";
+
+const INTEGRATION_CATEGORIES = [
+  "alert",
+  "dns",
+  "threat_intelligence",
+  "network_access",
+  "asset_inventory",
+] as const;
 
 function looksLikeDateSlug(value: string): boolean {
   const trimmed = value.trim();
@@ -1062,6 +1071,42 @@ Example: "remove member@example.com from the team"`,
         success: true,
         message: `Removed ${email} from the team`,
         data: result.data ?? { ok: true },
+      });
+    },
+  },
+  {
+    name: "list_integrations",
+    description: `Use when: they ask which integrations exist or are connected.
+Do not use when: they want to change one; use configure_integration.
+Example: "list threat intelligence integrations"`,
+    schema: z.object({
+      category: z.enum(INTEGRATION_CATEGORIES).optional(),
+      integration: z.string().min(1).max(128).optional(),
+    }),
+    handler: async (client, params) => {
+      const result = await listIntegrations(client, {
+        ...(typeof params.category === "string" ? { category: params.category } : {}),
+        ...(typeof params.integration === "string" && params.integration.trim()
+          ? { integration: params.integration.trim() }
+          : {}),
+      });
+      if (!result.success) return toToolError(result);
+      const rows = Array.isArray(result.data?.integrations) ? result.data!.integrations! : [];
+      return createToolResult({
+        success: true,
+        message: `${rows.length} integration(s)`,
+        formatted: rows.length
+          ? rows
+              .map((row) => {
+                const item = row as Record<string, unknown>;
+                return `- ${item.slug ?? "?"} (${item.category ?? "?"}) connected=${item.connected ? "yes" : "no"}${
+                  item.beta ? " beta" : ""
+                }`;
+              })
+              .join("\n")
+          : "No integrations.",
+        data: rows,
+        total: result.data?.count ?? rows.length,
       });
     },
   },

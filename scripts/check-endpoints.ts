@@ -74,6 +74,7 @@ const MINIMAL_ARGS: Record<string, Record<string, unknown>> = {
   invite_team_member: { email: "member@example.test", privileges: ["View Report"] },
   update_team_member: { email: "member@example.test", privileges: ["Start Scan"] },
   remove_team_member: { email: "member@example.test" },
+  list_integrations: { category: "alert" },
   list_crawled_urls: { asset: FIXTURE_EVAL_ENV.asset, per_page: 5 },
   get_crawler_stats: { asset: FIXTURE_EVAL_ENV.asset },
   list_threat_intelligence: { per_page: 5 },
