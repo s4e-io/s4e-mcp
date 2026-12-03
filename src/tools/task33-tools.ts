@@ -10,7 +10,7 @@ import { requireExactAsset } from "./asset-gate.js";
 import { restrictedEmpty, toToolError } from "./errors.js";
 import { APPROVAL_LINE, isConfirmed, needsApproval } from "./approval.js";
 import { buildPaging } from "./paging.js";
-import { deleteAssetTag, listAssets } from "./assets/index.js";
+import { deleteAssetTag, listAssets, renameAssetTag } from "./assets/index.js";
 import { listFindingStatuses } from "./reports/index.js";
 import {
   REPORT_CATALOG,
@@ -305,6 +305,42 @@ Example: "delete the prod tag"`,
       return createToolResult({
         success: true,
         message: `Tag "${tag}" deleted`,
+        data: result.data ?? { ok: true },
+      });
+    },
+  },
+  {
+    name: "rename_tag",
+    description: `${APPROVAL_LINE}
+Do not use when: they want to delete the tag; use delete_tag.
+Example: "rename tag prod to production"`,
+    schema: z.object({
+      tag: z.string().min(1).max(2048),
+      new_name: z.string().min(1).max(2048),
+      confirm: z.boolean().optional().default(false),
+    }),
+    handler: async (client, params) => {
+      const tag = String(params.tag ?? "").trim();
+      const newName = String(params.new_name ?? "").trim();
+      if (!tag || !newName) {
+        return { ok: false, code: "invalid_input", message: "tag and new_name are required." };
+      }
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "rename_tag",
+            target: { id: tag, name: `${tag} -> ${newName}` },
+            params: { tag, new_name: newName },
+            effect: `Renames tag "${tag}" to "${newName}".`,
+          },
+          params
+        );
+      }
+      const result = await renameAssetTag(client, { tag, new_name: newName });
+      if (!result.success) return toToolError(result);
+      return createToolResult({
+        success: true,
+        message: `Tag renamed to "${newName}"`,
         data: result.data ?? { ok: true },
       });
     },

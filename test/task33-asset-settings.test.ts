@@ -34,3 +34,23 @@ describe("delete_tag", () => {
     expect(body).toMatchObject({ ok: false, code: "forbidden" });
   });
 });
+
+describe("rename_tag", () => {
+  it("previews then renames after confirm", async () => {
+    const tool = getToolByName("rename_tag")!;
+    const preview = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ tag: "prod", new_name: "production" })
+      )
+    );
+    expect(preview).toMatchObject({ ok: false, code: "needs_approval" });
+    const written = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ tag: "prod", new_name: "production", confirm: true })
+      )
+    );
+    expect(written.success).toBe(true);
+  });
+});
