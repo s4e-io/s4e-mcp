@@ -85,3 +85,19 @@ describe("update_user_settings", () => {
     expect(written.success).toBe(true);
   });
 });
+
+describe("list_api_tokens", () => {
+  it("lists masked tokens only", async () => {
+    const tool = getToolByName("list_api_tokens")!;
+    const body = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ status: "active", per_page: 10 })
+      )
+    );
+    expect(body.success).toBe(true);
+    const row = (body.data as Array<Record<string, unknown>>)[0];
+    expect(row.masked_token).toMatch(/^\*\*\*\*/);
+    expect(row.token).toBeUndefined();
+  });
+});

@@ -34,6 +34,7 @@ import {
   getScanRegion,
   inviteTeamMember,
   listAiGeneratedScans,
+  listApiTokens,
   listIntegrations,
   listTeamMembers,
   removeTeamMember,
@@ -1283,6 +1284,57 @@ Example: "switch theme to dark"`,
         success: true,
         message: "User settings updated",
         data: result.data ?? { ok: true },
+      });
+    },
+  },
+  {
+    name: "list_api_tokens",
+    description: `Use when: they ask which API tokens exist or expire soon.
+Do not use when: they want to create one; use create_api_token.
+Example: "list active API tokens"`,
+    schema: z.object({
+      status: z.enum(["active", "expired", "revoked"]).optional(),
+      expiring_within_days: z.number().int().min(1).max(3650).optional(),
+      page: z.number().int().min(1).max(100).optional().default(1),
+      per_page: z.number().int().min(1).max(100).optional().default(20),
+    }),
+    handler: async (client, params) => {
+      const page = (params.page as number) || 1;
+      const per_page = (params.per_page as number) || 20;
+      const result = await listApiTokens(client, {
+        ...(typeof params.status === "string" ? { status: params.status } : {}),
+        ...(typeof params.expiring_within_days === "number"
+          ? { expiring_within_days: params.expiring_within_days }
+          : {}),
+        page,
+        per_page,
+      });
+      if (!result.success) return toToolError(result);
+      const rows = Array.isArray(result.data?.tokens) ? result.data!.tokens! : [];
+      const paging = buildPaging({
+        total: result.data?.count ?? rows.length,
+        page,
+        perPage: per_page,
+        shown: rows.length,
+      });
+      return createToolResult({
+        success: true,
+        message: `${rows.length} API token(s)`,
+        formatted:
+          `${paging.line}\n` +
+          (rows.length
+            ? rows
+                .map((row) => {
+                  const item = row as Record<string, unknown>;
+                  return `- ${item.name ?? "?"} (${item.status ?? "?"}) ${item.masked_token ?? ""}`;
+                })
+                .join("\n")
+            : "No API tokens."),
+        data: rows,
+        total: paging.total,
+        page: paging.page,
+        per_page: paging.per_page,
+        paging,
       });
     },
   },
