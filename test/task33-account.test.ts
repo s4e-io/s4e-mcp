@@ -153,3 +153,32 @@ describe("revoke_api_token", () => {
     expect(selfRevoke).toMatchObject({ ok: false, code: "invalid_input" });
   });
 });
+
+describe("create_support_ticket", () => {
+  it("previews then creates after confirm", async () => {
+    const tool = getToolByName("create_support_ticket")!;
+    const preview = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({
+          title: "Question about finding",
+          description: "need help verifying this finding",
+          finding: "sqli-1",
+        })
+      )
+    );
+    expect(preview).toMatchObject({ ok: false, code: "needs_approval" });
+    const written = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({
+          title: "Question about finding",
+          description: "need help verifying this finding",
+          finding: "sqli-1",
+          confirm: true,
+        })
+      )
+    );
+    expect(written.success).toBe(true);
+  });
+});

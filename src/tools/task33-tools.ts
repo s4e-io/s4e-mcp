@@ -31,6 +31,7 @@ import {
 import {
   configureIntegration,
   createApiToken,
+  createSupportTicket,
   getCrawlDiff,
   getScanRegion,
   inviteTeamMember,
@@ -1494,6 +1495,57 @@ Example: "revoke the operator API token"`,
       return createToolResult({
         success: true,
         message: `API token ${name ?? `#${id}`} revoked`,
+        data: result.data ?? { ok: true },
+      });
+    },
+  },
+  {
+    name: "create_support_ticket",
+    description: `${APPROVAL_LINE}
+Do not use when: they only want finding details; use get_vulnerabilities.
+Example: "open a support ticket about finding sqli-1"`,
+    schema: z.object({
+      title: z.string().min(3).max(200),
+      description: z.string().min(10).max(3000),
+      finding: z.string().min(1).max(400).optional(),
+      confirm: z.boolean().optional().default(false),
+    }),
+    handler: async (client, params) => {
+      const title = String(params.title ?? "").trim();
+      const description = String(params.description ?? "").trim();
+      if (!title || !description) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: "title and description are required.",
+        };
+      }
+      const finding =
+        typeof params.finding === "string" && params.finding.trim()
+          ? params.finding.trim()
+          : undefined;
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "create_support_ticket",
+            target: { id: finding ?? title, name: title },
+            params: { title, description, ...(finding ? { finding } : {}) },
+            effect: finding
+              ? `Creates a support ticket "${title}" linked to finding ${finding}.`
+              : `Creates a support ticket "${title}".`,
+          },
+          params
+        );
+      }
+      const result = await createSupportTicket(client, {
+        title,
+        description,
+        ...(finding ? { finding } : {}),
+      });
+      if (!result.success) return toToolError(result);
+      return createToolResult({
+        success: true,
+        message: `Support ticket created: ${title}`,
         data: result.data ?? { ok: true },
       });
     },

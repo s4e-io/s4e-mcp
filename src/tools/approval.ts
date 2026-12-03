@@ -33,6 +33,7 @@ export const WRITE_TOOL_NAMES = [
   "update_user_settings",
   "create_api_token",
   "revoke_api_token",
+  "create_support_ticket",
   "set_advanced_security",
   "delete_assets",
   "add_schedule",

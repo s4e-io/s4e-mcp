@@ -80,6 +80,11 @@ const MINIMAL_ARGS: Record<string, Record<string, unknown>> = {
   list_api_tokens: { status: "active", per_page: 5 },
   create_api_token: { name: "operator", scope: "all" },
   revoke_api_token: { name: "operator" },
+  create_support_ticket: {
+    title: "Question about finding",
+    description: "need help verifying this finding",
+    finding: "sqli-1",
+  },
   list_crawled_urls: { asset: FIXTURE_EVAL_ENV.asset, per_page: 5 },
   get_crawler_stats: { asset: FIXTURE_EVAL_ENV.asset },
   list_threat_intelligence: { per_page: 5 },
