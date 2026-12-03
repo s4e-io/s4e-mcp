@@ -28,7 +28,19 @@ import {
   listSecurityTxtReports,
   normalizeReportId,
 } from "./reports/generate.js";
-import { getScanRegion, listAiGeneratedScans, setScanRegion } from "./account/index.js";
+import {
+  getCrawlDiff,
+  getScanRegion,
+  listAiGeneratedScans,
+  setScanRegion,
+} from "./account/index.js";
+
+function looksLikeDateSlug(value: string): boolean {
+  const trimmed = value.trim();
+  if (/^\d{10,13}$/.test(trimmed)) return true;
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return true;
+  return Number.isFinite(Date.parse(trimmed)) && /[/-]/.test(trimmed);
+}
 
 const REGION_ASSET_CAP = 512;
 
@@ -683,6 +695,76 @@ Example: "list AI generated scans pending approval"`,
         page: paging.page,
         per_page: paging.per_page,
         paging,
+      });
+    },
+  },
+  {
+    name: "get_crawl_diff",
+    description: `Use when: they want what changed between two crawls for an asset.
+Do not use when: they want a crawler report export; use generate_report.
+Example: "diff the last two crawls for example.com"`,
+    schema: z.object({
+      asset: z.string().max(2048).optional(),
+      asset_id: z.number().int().optional(),
+      from: z.string().min(1).max(400).optional(),
+      to: z.string().min(1).max(400).optional(),
+      metric: z.string().max(64).optional(),
+      direction: z.string().max(64).optional(),
+    }),
+    handler: async (client, params) => {
+      if (params.metric !== undefined || params.direction !== undefined) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message:
+            "metric and direction are not supported; the diff returns only_in_a, only_in_b and both endpoint buckets.",
+        };
+      }
+      const query = assetQuery(params);
+      if (!query) return { ok: false, code: "invalid_input", message: "Provide asset or asset_id." };
+      const resolved = await requireExactAsset(client, query);
+      if (!resolved.ok) return resolved.body;
+
+      const fromSlug =
+        typeof params.from === "string" && params.from.trim() ? params.from.trim() : undefined;
+      const toSlug =
+        typeof params.to === "string" && params.to.trim() ? params.to.trim() : undefined;
+      for (const [label, value] of [
+        ["from", fromSlug],
+        ["to", toSlug],
+      ] as const) {
+        if (value && looksLikeDateSlug(value)) {
+          return {
+            ok: false,
+            code: "invalid_input",
+            message: `${label} must be a crawl slug, not a date.`,
+          };
+        }
+      }
+
+      const result = await getCrawlDiff(client, {
+        asset_id: resolved.asset.id,
+        asset: resolved.asset.name,
+        ...(fromSlug ? { from: fromSlug } : {}),
+        ...(toSlug ? { to: toSlug } : {}),
+      });
+      const restricted = restrictedEmpty(result);
+      if (restricted) return restricted;
+      if (!result.success || !result.data) return toToolError(result);
+      const data = result.data;
+      const onlyA = (data.only_in_a as { count?: number })?.count ?? 0;
+      const onlyB = (data.only_in_b as { count?: number })?.count ?? 0;
+      const both = (data.both as { count?: number })?.count ?? 0;
+      return createToolResult({
+        success: true,
+        message: `Crawl diff for ${resolved.asset.name}`,
+        formatted: [
+          `${resolved.asset.name}: ${data.slug_a ?? "?"} -> ${data.slug_b ?? "?"}`,
+          `- only in a: ${onlyA}`,
+          `- only in b: ${onlyB}`,
+          `- both: ${both}`,
+        ].join("\n"),
+        data,
       });
     },
   },
