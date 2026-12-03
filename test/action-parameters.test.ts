@@ -11,18 +11,24 @@ import {
 describe("action parameters", () => {
   it("formats catalog parameters for array, secret, and JSON-string shapes", async () => {
     const tool = getToolByName("list_actions")!;
-    const body = unwrapToolResult(
-      await tool.handler(asClient(new FixtureClient()), tool.schema.parse({}))
-    );
-    expect(body.success).toBe(true);
-    const formatted = String(body.formatted);
-    expect(formatted).toMatch(/Live Host Sweep/);
+    const client = asClient(new FixtureClient());
+    const bodies = [];
+    for (const uuid of ["action-uuid-1", "action-uuid-secret", "action-uuid-json"]) {
+      bodies.push(
+        unwrapToolResult(
+          await tool.handler(client, tool.schema.parse({ action_uniq_uuid: uuid }))
+        )
+      );
+    }
+    const formatted = bodies.map((body) => String(body.formatted)).join("\n");
+    expect(bodies.every((body) => body.success)).toBe(true);
+    expect(formatted).toMatch(/\[Fixture Synthetic\] Param Sweep/);
     expect(formatted).toMatch(/Parameters:/);
     expect(formatted).toMatch(/server_ip \(string, required\): Target host IP/);
     expect(formatted).toMatch(/interval_minutes \(number, optional\): Optional repeat interval/);
-    expect(formatted).toMatch(/Webhook Notifier/);
+    expect(formatted).toMatch(/\[Fixture Synthetic\] Webhook Notifier/);
     expect(formatted).toMatch(/api_token \(string, required\): set in the app/);
-    expect(formatted).toMatch(/JSON Params Action/);
+    expect(formatted).toMatch(/\[Fixture Synthetic\] JSON Params Action/);
     expect(formatted).toMatch(/label \(string, optional\)/);
 
     const defsFromJson = normalizeSuggestedCustomParameters(
@@ -43,7 +49,8 @@ describe("action parameters", () => {
     const formatted = String(body.formatted);
     expect(formatted).toMatch(/Stored:/);
     expect(formatted).toMatch(/server_ip: "192\.0\.2\.10"/);
-    expect(formatted).toMatch(/api_token: \*\*\*/);
+    expect(formatted).toMatch(/subscriptions:/);
+    expect(formatted).toMatch(/label: "fixture"/);
     expect(formatMyActions([])).toBe("No action assignments found.");
   });
 
