@@ -2963,7 +2963,7 @@ Example: "set the description of example.com to eval note"`,
   {
     name: "update_asset_scan_categories",
     description: `${APPROVAL_LINE}
-Do not use when: they want to start a scan now. Works when Advanced Security is off too, the categories are stored and drive Continuous Security once it is on (K17).
+Do not use when: they want to start a scan now. Works with Advanced Security off too (stored, K17).
 Example: "enable dns-controls for example.com"`,
     schema: z.object({
       asset_id: z.number().optional().describe("Asset id"),
