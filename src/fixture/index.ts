@@ -1668,18 +1668,171 @@ export class FixtureClient {
       }
       return { ok: true, region: body.region, asset_ids: body.asset_ids ?? [] };
     }
+    if (endpoint === "/scan/start-with-request") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      const method = typeof body.method === "string" ? body.method : "GET";
+      const url =
+        typeof body.url === "string"
+          ? body.url
+          : typeof body.target === "string"
+            ? body.target
+            : "";
+      const host = (() => {
+        try {
+          const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `https://${url}`;
+          return new URL(withScheme).hostname;
+        } catch {
+          return String(url).split("/")[0] || "";
+        }
+      })();
+      const known = ASSETS.some((row) => row.asset === host);
+      if (!known) {
+        return { success: false, message: "Asset not found", error: "Asset not found" };
+      }
+      if ((method === "GET" || method === "HEAD") && typeof body.body === "string" && body.body.length > 0) {
+        return {
+          success: false,
+          message: "invalid_input: body is forbidden for GET and HEAD.",
+          error: "invalid_input: body is forbidden for GET and HEAD.",
+        };
+      }
+      return {
+        slug: "req-scan-1",
+        scan_slug: body.scan_slug || "xss",
+        url,
+        method,
+      };
+    }
+    if (endpoint === "/scan/ai-generated/create") {
+      if (this.profile === "restricted") {
+        return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
+      }
+      if (body.deploy_mode === "own_infrastructure") {
+        return {
+          success: false,
+          message: "deploy_mode own_infrastructure is not available on this environment",
+          error: "deploy_mode own_infrastructure is not available on this environment",
+        };
+      }
+      if (body.force_ai_fail === true) {
+        return {
+          success: false,
+          message: "AI generation failed, nothing was created",
+          error: "AI generation failed, nothing was created",
+        };
+      }
+      return {
+        custom_scan_slug: "ai-custom-1",
+        title: body.title || String(body.description || "").slice(0, 100),
+        status: "pending_approval",
+        deploy_mode: body.deploy_mode || "team_review",
+        max_score: body.max_score ?? 1,
+        scan_interval: body.interval_hours ?? 24,
+      };
+    }
     if (endpoint === "/scan/ai-generated/list") {
       if (this.profile === "restricted") {
         return { success: false, message: "Forbidden: restricted token", error: "Forbidden: restricted token" };
       }
       const scans = [
-        { id: 1, name: "ai-xss", status: "approved" },
-        { id: 2, name: "ai-sqli", status: "pending_approval" },
+        { id: 1, name: "ai-xss", status: "approved", custom_scan_slug: "ai-xss-1" },
+        { id: 2, name: "ai-sqli", status: "pending_approval", custom_scan_slug: "ai-custom-1" },
       ];
-      const filtered = body.status
+      let filtered = body.status
         ? scans.filter((row) => row.status === body.status)
         : scans;
+      if (typeof body.custom_scan_slug === "string" && body.custom_scan_slug.trim()) {
+        filtered = filtered.filter((row) => row.custom_scan_slug === body.custom_scan_slug);
+      }
       return { scans: filtered, count: filtered.length };
+    }
+    if (endpoint === "/awareness/list") {
+      const bulletins = [
+        {
+          id: 1,
+          title: "Phishing Awareness Bulletin",
+          slug: "bulletin-phishing",
+          category: "phishing",
+          date: "2026-01-15",
+          score: 3,
+        },
+        {
+          id: 2,
+          title: "Password Hygiene Bulletin",
+          slug: "bulletin-passwords",
+          category: "passwords",
+          date: "2026-02-01",
+          score: 2,
+        },
+        {
+          id: 3,
+          title: "Safe Browsing Bulletin",
+          slug: "bulletin-browsing",
+          category: "browsing",
+          date: "2026-03-01",
+          score: 1,
+        },
+      ];
+      const quizzes = [
+        {
+          id: 11,
+          question: "Which link looks safer?",
+          options: ["https://example.test/login", "http://examp1e.test/login"],
+          difficulty: "easy",
+          tags: ["phishing"],
+        },
+        {
+          id: 12,
+          question: "What should you do with an unexpected attachment?",
+          options: ["Open it", "Report it", "Forward it"],
+          difficulty: "medium",
+          tags: ["email"],
+        },
+        {
+          id: 13,
+          question: "A strong password should be:",
+          options: ["Short and memorable", "Long and unique", "Shared with the team"],
+          difficulty: "easy",
+          tags: ["passwords"],
+        },
+      ];
+      const kind = body.kind === "quizzes" ? "quizzes" : "bulletins";
+      const rows = kind === "quizzes" ? quizzes : bulletins;
+      return { data: rows, count: rows.length, kind };
+    }
+    if (endpoint === "/awareness/bulletins/detail") {
+      const slug = typeof body.slug === "string" ? body.slug : "";
+      const bulletins: Record<string, Record<string, unknown>> = {
+        "bulletin-phishing": {
+          title: "Phishing Awareness Bulletin",
+          slug: "bulletin-phishing",
+          category: "phishing",
+          date: "2026-01-15",
+          security_bulletin:
+            "Placeholder bulletin text about recognizing suspicious messages. No real vendor names.",
+        },
+        "bulletin-passwords": {
+          title: "Password Hygiene Bulletin",
+          slug: "bulletin-passwords",
+          category: "passwords",
+          date: "2026-02-01",
+          security_bulletin: "Placeholder bulletin text about unique passwords per service.",
+        },
+        "bulletin-browsing": {
+          title: "Safe Browsing Bulletin",
+          slug: "bulletin-browsing",
+          category: "browsing",
+          date: "2026-03-01",
+          security_bulletin: "Placeholder bulletin text about checking certificate warnings.",
+        },
+      };
+      const hit = bulletins[slug];
+      if (!hit) {
+        return { success: false, message: "Bulletin not found", error: "Bulletin not found" };
+      }
+      return hit;
     }
     if (endpoint === "/crawler/diff") {
       if (this.profile === "restricted") {
