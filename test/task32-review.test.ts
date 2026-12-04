@@ -17,6 +17,9 @@ function writeArgsByTool(): Record<string, Record<string, unknown>> {
       method: "GET",
       headers: { Accept: "text/html" },
     },
+    create_ai_scan: {
+      description: "Detect exposed backup.zip files on web roots",
+    },
     add_assets: { assets: ["delta.example.test"] },
     add_excluded_urls: { asset, urls: ["/logout"] },
     add_included_urls: { asset, urls: ["https://alpha.example.test/admin"] },

@@ -10,6 +10,7 @@ import { requireExactAsset } from "./asset-gate.js";
 import { toToolError } from "./errors.js";
 import { APPROVAL_LINE, isConfirmed, needsApproval } from "./approval.js";
 import { listScans, startScanWithRequest } from "./scans/index.js";
+import { createAiGeneratedScan } from "./account/index.js";
 import { levenshtein } from "../core/resolve.js";
 
 type ToolDefinition = {
@@ -340,6 +341,199 @@ Example: "replay this POST to https://alpha.example.test/login with xss"`,
         },
         info: {
           result_url: `${APP_ORIGIN}/result/detail/${slug}`,
+        },
+      });
+    },
+  },
+  {
+    name: "create_ai_scan",
+    description: `${APPROVAL_LINE}
+Do not use when: they only need the custom-scan builder link; use request_custom_scan.
+Example: "generate an AI scan that flags backup.zip on my sites"`,
+    schema: z
+      .object({
+        description: z
+          .string()
+          .min(10)
+          .max(2048)
+          .describe("What the scan should detect (AI prompt)"),
+        title: z.string().min(3).max(100).optional(),
+        max_score: z.number().int().min(0).max(10).optional(),
+        interval_hours: z.number().int().min(1).max(9000).optional(),
+        labels: z
+          .array(
+            z.object({
+              key: z.string().min(1).max(100),
+              value: z.string().max(500),
+            })
+          )
+          .max(50)
+          .optional(),
+        deploy_mode: z.enum(["team_review", "own_infrastructure"]).optional().default("team_review"),
+        protocol: z.string().min(1).max(100).optional(),
+        run_on_all: z.boolean().optional(),
+        asset: z.string().min(1).max(300).optional(),
+        asset_ids: z.array(z.number().int().min(1)).max(200).optional(),
+        enabled: z.boolean().optional(),
+        confirm: z.boolean().optional().default(false),
+      })
+      .superRefine((value, ctx) => {
+        const mode = value.deploy_mode || "team_review";
+        const runtimeKeys = ["protocol", "run_on_all", "asset", "asset_ids", "enabled"] as const;
+        if (mode === "team_review") {
+          for (const key of runtimeKeys) {
+            if (value[key] !== undefined) {
+              ctx.addIssue({
+                code: "custom",
+                message: `${key} applies after approval`,
+                path: [key],
+              });
+            }
+          }
+        } else if (mode === "own_infrastructure") {
+          if (value.run_on_all === false && !value.asset && !(value.asset_ids && value.asset_ids.length)) {
+            ctx.addIssue({
+              code: "custom",
+              message: "provide asset or asset_ids when run_on_all is false",
+              path: ["asset_ids"],
+            });
+          }
+        }
+      }),
+    handler: async (client, params) => {
+      const deployMode =
+        params.deploy_mode === "own_infrastructure" ? "own_infrastructure" : "team_review";
+      const description = String(params.description ?? "");
+      const title =
+        typeof params.title === "string" && params.title.trim()
+          ? params.title.trim()
+          : description.slice(0, 100);
+      const maxScore = typeof params.max_score === "number" ? params.max_score : 1;
+      const intervalHours =
+        typeof params.interval_hours === "number" ? params.interval_hours : undefined;
+      const labels = Array.isArray(params.labels) ? params.labels : undefined;
+
+      let assetName: string | undefined;
+      let assetIds: number[] | undefined;
+      if (deployMode === "own_infrastructure") {
+        if (typeof params.asset === "string" && params.asset.trim()) {
+          const resolved = await requireExactAsset(client, params.asset.trim());
+          if (!resolved.ok) return resolved.body;
+          assetName = resolved.asset.name;
+          assetIds = [resolved.asset.id];
+        } else if (Array.isArray(params.asset_ids)) {
+          assetIds = params.asset_ids as number[];
+        }
+      }
+
+      const enabled = params.enabled === undefined ? true : params.enabled === true;
+      const runOnAll = params.run_on_all === true;
+      const assetCount = runOnAll ? "all assets" : `${assetIds?.length || 0} assets`;
+      const enabledLabel = enabled ? "enabled" : "disabled";
+
+      let effect =
+        deployMode === "team_review"
+          ? "generates the scan code with AI and sends it to the S4E team for review; it runs only after approval"
+          : `generates and deploys the scan on this installation; ${enabledLabel}, ${assetCount}`;
+      effect += "; one AI generation per confirm, no retry on failure";
+
+      const previewParams: Record<string, unknown> = {
+        description: description.slice(0, 200),
+        title,
+        max_score: maxScore,
+        deploy_mode: deployMode,
+        ...(intervalHours !== undefined ? { interval_hours: intervalHours } : {}),
+        ...(labels ? { labels } : {}),
+        ...(deployMode === "own_infrastructure"
+          ? {
+              ...(typeof params.protocol === "string" ? { protocol: params.protocol } : {}),
+              run_on_all: runOnAll,
+              ...(assetName ? { asset: assetName } : {}),
+              ...(assetIds ? { asset_ids: assetIds } : {}),
+              enabled,
+            }
+          : {}),
+        ai_generation_cost: "one generation per confirm, no retry on failure",
+      };
+
+      if (!isConfirmed(params)) {
+        return needsApproval(
+          {
+            action: "create_ai_scan",
+            target: { id: title, name: title },
+            params: previewParams,
+            effect,
+          },
+          params
+        );
+      }
+
+      const result = await createAiGeneratedScan(client, {
+        description,
+        title,
+        max_score: maxScore,
+        deploy_mode: deployMode,
+        ...(intervalHours !== undefined ? { interval_hours: intervalHours } : {}),
+        ...(labels ? { labels } : {}),
+        ...(deployMode === "own_infrastructure"
+          ? {
+              ...(typeof params.protocol === "string" ? { protocol: params.protocol } : {}),
+              ...(params.run_on_all !== undefined ? { run_on_all: runOnAll } : {}),
+              ...(assetName ? { asset: assetName } : {}),
+              ...(assetIds ? { asset_ids: assetIds } : {}),
+              enabled,
+            }
+          : {}),
+      });
+
+      if (!result.success) {
+        const message = result.error || result.message || "";
+        if (/AI generation failed/i.test(message)) {
+          return {
+            ok: false,
+            code: "upstream",
+            message: "AI generation failed, nothing was created",
+          };
+        }
+        if (/own_infrastructure is not available/i.test(message) || /self.?deploy/i.test(message)) {
+          return {
+            ok: false,
+            code: "invalid_input",
+            message,
+            hint: "Use deploy_mode team_review on this environment.",
+          };
+        }
+        return toToolError(result);
+      }
+
+      const data = (result.data || {}) as Record<string, unknown>;
+      const customScanSlug = String(data.custom_scan_slug ?? "");
+      const status = String(data.status ?? "");
+      const outMode = String(data.deploy_mode ?? deployMode);
+      const outScore = data.max_score ?? maxScore;
+      const scanInterval = data.scan_interval ?? intervalHours ?? null;
+      return createToolResult({
+        success: true,
+        message: `AI scan created: ${customScanSlug} (${status})`,
+        formatted: [
+          `custom_scan_slug: ${customScanSlug}`,
+          `title: ${data.title ?? title}`,
+          `status: ${status}`,
+          `deploy_mode: ${outMode}`,
+          `max_score: ${outScore}`,
+          `scan_interval: ${scanInterval} hours`,
+          `page: ${APP_ORIGIN}/scan-manager/create-with-ai`,
+        ].join("\n"),
+        data: {
+          custom_scan_slug: customScanSlug,
+          title: data.title ?? title,
+          status,
+          deploy_mode: outMode,
+          max_score: outScore,
+          scan_interval: scanInterval,
+        },
+        info: {
+          page_url: `${APP_ORIGIN}/scan-manager/create-with-ai`,
         },
       });
     },

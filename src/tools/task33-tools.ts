@@ -843,6 +843,7 @@ Do not use when: they want to start a named scan; use start_single_scan.
 Example: "list AI generated scans pending approval"`,
     schema: z.object({
       status: z.enum(["created", "pending_approval", "approved"]).optional(),
+      custom_scan_slug: z.string().min(3).max(100).optional(),
       page: z.number().int().min(1).max(100).optional().default(1),
       per_page: z.number().int().min(1).max(100).optional().default(20),
       asset: z.string().max(2048).optional(),
@@ -862,6 +863,9 @@ Example: "list AI generated scans pending approval"`,
       const per_page = (params.per_page as number) || 20;
       const result = await listAiGeneratedScans(client, {
         ...(typeof params.status === "string" ? { status: params.status } : {}),
+        ...(typeof params.custom_scan_slug === "string"
+          ? { custom_scan_slug: params.custom_scan_slug }
+          : {}),
         page,
         per_page,
       });

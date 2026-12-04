@@ -934,7 +934,7 @@ Example: "find a scan for dns"`,
   {
     name: "request_custom_scan",
     description: `Use when: the user describes a condition, alarm, script, or monitoring need that no existing tool covers.
-Do not use when: a built-in scan covers it; use start_single_scan or list_scans.
+Do not use when: create_ai_scan fits, or a built-in scan covers it; use those instead.
 Example: "alert me if backup.zip appears on my site"`,
     schema: z.object({
       description: z.string().max(2048).describe("What the custom scan should check"),

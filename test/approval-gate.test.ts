@@ -20,6 +20,7 @@ const WRITE_ENDPOINTS = new Set([
   "/scan/start-group-scan",
   "/scan/start-single-scan",
   "/scan/start-with-request",
+  "/scan/ai-generated/create",
   "/asset/handler/bulk-asset-add",
   "/crawler/add-excluded-urls",
   "/crawler/add-included-urls",
@@ -79,6 +80,9 @@ function writeArgsByTool(): Record<string, Record<string, unknown>> {
       url: `https://${asset}/login`,
       method: "GET",
       headers: { Accept: "text/html" },
+    },
+    create_ai_scan: {
+      description: "Detect exposed backup.zip files on web roots",
     },
     add_assets: { assets: ["delta.example.test"] },
     add_excluded_urls: { asset, urls: ["/logout"] },

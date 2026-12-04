@@ -34,13 +34,26 @@ export async function setScanRegion(
 
 export async function listAiGeneratedScans(
   client: S4EClient,
-  params: { status?: string; page?: number; per_page?: number } = {}
+  params: {
+    status?: string;
+    page?: number;
+    per_page?: number;
+    custom_scan_slug?: string;
+  } = {}
 ): Promise<S4EApiResponse<{ scans?: unknown[]; count?: number }>> {
   return client.request("/scan/ai-generated/list", {
     ...(params.status ? { status: params.status } : {}),
+    ...(params.custom_scan_slug ? { custom_scan_slug: params.custom_scan_slug } : {}),
     ...(params.page !== undefined ? { page: params.page } : {}),
     ...(params.per_page !== undefined ? { per_page: params.per_page } : {}),
   });
+}
+
+export async function createAiGeneratedScan(
+  client: S4EClient,
+  params: Record<string, unknown>
+): Promise<S4EApiResponse<Record<string, unknown>>> {
+  return client.request<Record<string, unknown>>("/scan/ai-generated/create", params);
 }
 
 export async function getCrawlDiff(
