@@ -1716,7 +1716,7 @@ export class FixtureClient {
           error: "deploy_mode own_infrastructure is not available on this environment",
         };
       }
-      if (body.force_ai_fail === true) {
+      if (String(body.description || "").includes("FORCE_AI_FAIL")) {
         return {
           success: false,
           message: "AI generation failed, nothing was created",
