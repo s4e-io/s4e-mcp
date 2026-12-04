@@ -23,6 +23,7 @@ import {
   UnassignAssetTagParams,
   AssetTagMutationResponse,
   UpdateScanCategoriesParams,
+  UpdateScanCategoriesResponse,
   UpdateAssetDescriptionParams,
   ChangePremiumStatusParams,
   ChangePremiumStatusResponse,
@@ -293,11 +294,14 @@ export async function setSecurityTxtReporting(
  * `status_list` is an array of `{category_slug, status}` records: status=true enables
  * the category for the asset, false disables it. Used for "continuous scan" style
  * configuration in the extension.
+ * Works when Advanced Security (if_premium) is off too; changes are stored and only
+ * affect Continuous Security once Advanced Security is on. The backend answers with
+ * `value.if_premium` and a message telling which case applied.
  */
 export async function updateAssetScanCategories(
   client: S4EClient,
   params: UpdateScanCategoriesParams
-): Promise<S4EApiResponse<Record<string, unknown>>> {
+): Promise<S4EApiResponse<UpdateScanCategoriesResponse>> {
   if (!params.asset_id) {
     return {
       success: false,
@@ -313,7 +317,7 @@ export async function updateAssetScanCategories(
     };
   }
 
-  return client.request<Record<string, unknown>>(
+  return client.request<UpdateScanCategoriesResponse>(
     "/asset/settings/update-scan-categories",
     {
       asset_id: params.asset_id,

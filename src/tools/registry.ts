@@ -2963,7 +2963,7 @@ Example: "set the description of example.com to eval note"`,
   {
     name: "update_asset_scan_categories",
     description: `${APPROVAL_LINE}
-Do not use when: they want to start a scan now.
+Do not use when: they want to start a scan now. Works when Advanced Security is off too, the categories are stored and drive Continuous Security once it is on (K17).
 Example: "enable dns-controls for example.com"`,
     schema: z.object({
       asset_id: z.number().optional().describe("Asset id"),
@@ -2994,14 +2994,9 @@ Example: "enable dns-controls for example.com"`,
         });
       }
 
+      // Categories are kept whatever if_premium is; CS only runs on Advanced Security assets (K17).
       const detailAsset = detailResult.data;
-      if (!detailAsset.if_premium) {
-        return {
-          ok: false,
-          code: "not_verified",
-          message: "Advanced Security is not enabled for this asset",
-        };
-      }
+      const advancedSecurityEnabled = Boolean(detailAsset.if_premium);
 
       const enable = Array.isArray(params.enable)
         ? (params.enable as string[]).map((item) => item.trim()).filter(Boolean)
@@ -3041,7 +3036,7 @@ Example: "enable dns-controls for example.com"`,
             action: "update_asset_scan_categories",
             target: { id: resolved.asset.id, name: resolved.asset.name },
             params: { status_list: normalizedStatusList },
-            effect: `Updates ${normalizedStatusList.length} scan category setting(s) on 1 asset.`,
+            effect: `Updates ${normalizedStatusList.length} scan category setting(s) on 1 asset${advancedSecurityEnabled ? "" : " (Advanced Security is off: stored, applied to Continuous Security once it is on)"}.`,
           },
           params
         );
@@ -3052,14 +3047,17 @@ Example: "enable dns-controls for example.com"`,
         status_list: normalizedStatusList,
       });
       if (result.success) {
+        const ifPremium = result.data?.if_premium ?? advancedSecurityEnabled;
         return createToolResult({
           success: true,
-          message: "Scan categories updated",
+          message: result.message || "Scan categories updated",
           data: result.data,
           info: {
             asset_id: assetId,
             asset: detailAsset.asset,
-            advanced_security_enabled: true,
+            if_premium: ifPremium,
+            advanced_security_enabled: ifPremium,
+            ...(ifPremium ? {} : { asset_manager_url: `${APP_ORIGIN}/asset-manager` }),
           },
         });
       }
