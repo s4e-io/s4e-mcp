@@ -47,9 +47,6 @@ export interface AssetListResponse {
 // Asset list parameters
 export interface ListAssetsParams {
   search_text?: string;
-  q?: string;
-  tag?: string;
-  tag_ids?: number[];
   if_verified?: boolean;
   if_premium?: boolean;
   asset_ids?: number[];
@@ -57,28 +54,6 @@ export interface ListAssetsParams {
   order_type?: "asc" | "desc";
   page?: number;
   per_page?: number;
-}
-
-export interface ChangePremiumStatusParams {
-  if_premium: boolean;
-  asset_ids?: number[];
-  tag?: string;
-  stop_scans?: boolean;
-}
-
-export interface ChangePremiumStatusResponse {
-  changed_asset_ids: number[];
-  skipped: string[];
-}
-
-export interface DeleteAssetsParams {
-  asset_ids?: number[];
-  tag?: string;
-}
-
-export interface DeleteAssetsResponse {
-  results: Array<{ asset_id: number; asset: string; status: string }>;
-  stop_id?: string;
 }
 
 // Asset detail parameters
@@ -164,48 +139,8 @@ export interface CheckAssetTypeResponse {
 export interface AssetTagItem {
   id?: number;
   name: string;
-  colour?: string;
-  asset_count?: number;
-  asset_ids?: number[];
-  [key: string]: unknown;
-}
-
-export interface AssetTagListResponse {
-  tags: AssetTagItem[];
-  count?: number;
-}
-
-export interface ListAssetTagsParams {
-  search?: string;
-  page?: number;
-  per_page?: number;
-}
-
-export interface AssignAssetTagParams {
   asset_ids: number[];
-  name: string;
-  colour?: string;
-}
-
-export interface UnassignAssetTagParams {
-  asset_ids: number[];
-  name: string;
-}
-
-export interface AssetTagMutationResult {
-  asset_id: number;
-  status:
-    | "assigned"
-    | "already_assigned"
-    | "limit_reached"
-    | "failed"
-    | "not_assigned"
-    | "unassigned";
   [key: string]: unknown;
-}
-
-export interface AssetTagMutationResponse {
-  results: AssetTagMutationResult[];
 }
 
 // ============================================

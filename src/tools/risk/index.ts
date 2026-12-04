@@ -6,9 +6,9 @@ import { S4EClient } from "../../core/client.js";
 import { S4EApiResponse } from "../../core/types.js";
 import {
   AssetRiskScoreV2Response,
+  AssetScoreHistoryResponse,
   GetAssetRiskScoreV2Params,
-  ListRiskyAssetsParams,
-  RiskyAssetsResponse,
+  GetAssetScoreHistoryParams,
 } from "./types.js";
 
 export * from "./types.js";
@@ -47,21 +47,30 @@ export async function getAssetRiskScoreV2(
   });
 }
 
-export async function listRiskyAssets(
+/**
+ * Retrieve historical risk scores for assets.
+ */
+export async function getAssetScoreHistory(
   client: S4EClient,
-  params: ListRiskyAssetsParams = {}
-): Promise<S4EApiResponse<RiskyAssetsResponse>> {
+  params: GetAssetScoreHistoryParams = {}
+): Promise<S4EApiResponse<AssetScoreHistoryResponse>> {
   const {
-    page,
-    per_page,
-    order_type,
-    order_by,
+    asset_ids,
+    assets,
+    tag,
+    page = 1,
+    per_page = 20,
+    order_type = "desc",
+    order_by = "calculated_at",
   } = params;
 
-  return client.request<RiskyAssetsResponse>("/risk/risky-assets", {
+  return client.requestGet<AssetScoreHistoryResponse>("/risk/get-asset-score-history", {
     page,
     per_page,
     order_type,
     order_by,
+    ...(asset_ids?.length ? { asset_ids } : {}),
+    ...(assets?.length ? { assets } : {}),
+    ...(tag ? { tag } : {}),
   });
 }

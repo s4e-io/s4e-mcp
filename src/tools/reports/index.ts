@@ -13,9 +13,6 @@ import {
   ExportReportResponse,
   ReportHistoryParams,
   ReportHistoryResponse,
-  FindingStatusNamesResponse,
-  UpdateFindingStatusParams,
-  UpdateFindingStatusResponse,
   SEVERITY_LABELS,
   REPORT_STATUS_LABELS,
   Severity,
@@ -55,17 +52,6 @@ export async function getVulnerabilities(
     order_type,
     page,
     per_page,
-  });
-}
-
-/** Full finding detail for one scan output slug. */
-export async function getFindingOutput(
-  client: S4EClient,
-  params: { scan_output_slug: string; lang?: "en" | "tr" }
-): Promise<S4EApiResponse<Record<string, unknown>>> {
-  return client.request<Record<string, unknown>>("/report/single-scan-result", {
-    scan_output_slug: params.scan_output_slug,
-    ...(params.lang ? { lang: params.lang } : {}),
   });
 }
 
@@ -109,34 +95,6 @@ export async function exportReport(
   });
 }
 
-export async function exportReportBinary(
-  client: S4EClient,
-  params: ExportReportParams
-): Promise<
-  | { kind: "binary"; contentType: string; bytes: Uint8Array; filename?: string }
-  | { kind: "json"; response: S4EApiResponse<unknown> }
-> {
-  const {
-    asset,
-    asset_id,
-    severity,
-    report_status,
-    output_type,
-    template = "short",
-    delimiter = ",",
-  } = params;
-
-  return client.requestBinary("/report/export", {
-    ...(asset && { asset }),
-    ...(asset_id && { asset_id }),
-    ...(severity && { severity }),
-    ...(report_status && { report_status }),
-    output_type,
-    template,
-    delimiter,
-  });
-}
-
 /**
  * Get report history for a single scan / asset.
  * Surfaces the timeline of finished reports — when a scan was run, its severity
@@ -159,23 +117,6 @@ export async function getReportHistory(
     ...(params.order_type && { order_type: params.order_type }),
     page: params.page ?? 1,
     per_page: params.per_page ?? 20,
-  });
-}
-
-export async function listFindingStatuses(
-  client: S4EClient
-): Promise<S4EApiResponse<FindingStatusNamesResponse>> {
-  return client.request<FindingStatusNamesResponse>("/report/status-names", {});
-}
-
-export async function updateFindingStatus(
-  client: S4EClient,
-  params: UpdateFindingStatusParams
-): Promise<S4EApiResponse<UpdateFindingStatusResponse>> {
-  return client.request<UpdateFindingStatusResponse>("/report/update-status", {
-    scan_output_slugs: params.scan_output_slugs,
-    report_status: params.report_status,
-    ...(params.description ? { description: params.description } : {}),
   });
 }
 

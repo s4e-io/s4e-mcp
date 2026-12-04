@@ -12,11 +12,6 @@ import {
   UpdateCrawlerHeaderParams,
   CrawlerUrlResponse,
   CrawlerHeaderResponse,
-  ListCrawledUrlsParams,
-  ListCrawledUrlsResponse,
-  ExtensionSurfaceStats,
-  MonthlyUrlStat,
-  MonthlyUniqueRequestStat,
 } from "./types.js";
 
 export * from "./types.js";
@@ -141,112 +136,6 @@ export async function updateCrawlerHeader(
   return client.request<CrawlerHeaderResponse>("/crawler/update-header", {
     asset_id,
     headers,
-  });
-}
-
-/**
- * List crawled URLs (web surface).
- */
-export async function listCrawledUrls(
-  client: S4EClient,
-  params: ListCrawledUrlsParams = {}
-): Promise<S4EApiResponse<ListCrawledUrlsResponse>> {
-  return client.request<ListCrawledUrlsResponse>("/crawler/list-alls", {
-    ...(params.asset ? { asset: params.asset } : {}),
-    ...(params.asset_ids ? { asset_ids: params.asset_ids } : {}),
-    ...(params.tag_ids ? { tag_ids: params.tag_ids } : {}),
-    ...(params.port ? { port: params.port } : {}),
-    ...(params.endpoint ? { endpoint: params.endpoint } : {}),
-    ...(params.method ? { method: params.method } : {}),
-    ...(params.status_code ? { status_code: params.status_code } : {}),
-    ...(params.crawler_slug ? { crawler_slug: params.crawler_slug } : {}),
-    ...(params.until_date !== undefined ? { until_date: params.until_date } : {}),
-    page: params.page ?? 1,
-    per_page: params.per_page ?? 20,
-    ...(params.order_by ? { order_by: params.order_by } : {}),
-    ...(params.order_type ? { order_type: params.order_type } : {}),
-  });
-}
-
-export async function getExtensionSurfaceStats(
-  client: S4EClient,
-  params: { asset_id?: number; asset?: string } = {}
-): Promise<S4EApiResponse<ExtensionSurfaceStats>> {
-  return client.request<ExtensionSurfaceStats>("/crawler/extension-surface-stats", {
-    ...(params.asset_id !== undefined ? { asset_id: params.asset_id } : {}),
-    ...(params.asset ? { asset: params.asset } : {}),
-  });
-}
-
-export async function getMonthlyTotalUrl(
-  client: S4EClient,
-  params: { asset_id?: number; month?: number; until_date?: number } = {}
-): Promise<S4EApiResponse<MonthlyUrlStat[]>> {
-  return client.request<MonthlyUrlStat[]>("/dashboard/get-monthly-total-url", {
-    ...(params.asset_id !== undefined ? { asset_id: params.asset_id } : {}),
-    ...(params.month !== undefined ? { month: params.month } : {}),
-    ...(params.until_date !== undefined ? { until_date: params.until_date } : {}),
-  });
-}
-
-export async function getMonthlyUniqueRequest(
-  client: S4EClient,
-  params: { asset_id?: number; month?: number; until_date?: number } = {}
-): Promise<S4EApiResponse<MonthlyUniqueRequestStat[]>> {
-  return client.request<MonthlyUniqueRequestStat[]>("/dashboard/get-monthly-unique-request", {
-    ...(params.asset_id !== undefined ? { asset_id: params.asset_id } : {}),
-    ...(params.month !== undefined ? { month: params.month } : {}),
-    ...(params.until_date !== undefined ? { until_date: params.until_date } : {}),
-  });
-}
-
-export async function removeExcludedUrls(
-  client: S4EClient,
-  params: AddExcludedUrlsParams
-): Promise<S4EApiResponse<CrawlerUrlResponse>> {
-  return client.request<CrawlerUrlResponse>("/crawler/remove-excluded-urls", {
-    asset_id: params.asset_id,
-    urls: params.urls,
-  });
-}
-
-export async function removeIncludedUrls(
-  client: S4EClient,
-  params: AddIncludedUrlsParams
-): Promise<S4EApiResponse<CrawlerUrlResponse>> {
-  return client.request<CrawlerUrlResponse>("/crawler/remove-included-urls", {
-    asset_id: params.asset_id,
-    urls: params.urls,
-  });
-}
-
-export async function updateEnrichmentSetting(
-  client: S4EClient,
-  params: { asset_id: number; if_enrichment: boolean }
-): Promise<S4EApiResponse<unknown>> {
-  return client.request("/crawler/update-enrichment-setting", {
-    asset_id: params.asset_id,
-    if_enrichment: params.if_enrichment,
-  });
-}
-
-export interface AuthSessionMeta {
-  asset_id?: number;
-  mode?: string | null;
-  source?: string | null;
-  status?: string | null;
-  expires_at?: number | null;
-  last_verified_at?: number | null;
-  updated_at?: number | null;
-}
-
-export async function getAuthSession(
-  client: S4EClient,
-  params: { asset_id?: number; asset?: string }
-): Promise<S4EApiResponse<{ data: AuthSessionMeta | null }>> {
-  return client.request("/crawler/auth-session/get", {
-    ...(params.asset_id !== undefined ? { asset_id: params.asset_id } : {}),
-    ...(params.asset ? { asset: params.asset } : {}),
   });
 }
 

@@ -28,18 +28,6 @@ export {
   listScans,
   formatScanList,
   getScanActivityLogs,
-  listSchedules,
-  addSchedule,
-  updateSchedule,
-  disableSchedule,
-  cancelGroupScan,
-  getSlowMode,
-  setSlowMode,
-  getEmergencyStop,
-  setEmergencyStop,
-  cancelEmergencyStop,
-  readableCronExpression,
-  coerceUntilDate,
   SCAN_CATEGORY_SLUGS,
   SCAN_TOPICS,
 } from "./scans/index.js";
@@ -54,17 +42,7 @@ export type {
   ListScansResponse,
   ScanItem,
   ScanActivityLogEntry,
-  ScheduleRow,
-  ScheduleListResponse,
-  SlowModeValue,
-  EmergencyStopValue,
-  EmergencyStopAsset,
 } from "./scans/index.js";
-
-export { sendFindingEmail, createShareableLink } from "./mail/index.js";
-export type { ShareableLinkResult } from "./mail/index.js";
-export { sendIntegrationMessage } from "./integrate/index.js";
-export type { IntegrationChannel } from "./integrate/index.js";
 
 // Asset tools
 export {
@@ -74,14 +52,9 @@ export {
   checkAssetOwnership,
   checkAssetType,
   getTagsWithAssetIds,
-  assignAssetTag,
-  unassignAssetTag,
   updateAssetScanCategories,
   updateAssetDescription,
-  changePremiumStatus,
-  deleteAssets,
   formatAssetList,
-  QUERY_FIELD_HINT,
   ASSET_TOPICS,
   ASSET_DESCRIPTION_MIN_LENGTH,
   ASSET_DESCRIPTION_MAX_LENGTH,
@@ -100,17 +73,9 @@ export type {
   CheckAssetTypeParams,
   CheckAssetTypeResponse,
   AssetTagItem,
-  ListAssetTagsParams,
-  AssignAssetTagParams,
-  UnassignAssetTagParams,
-  AssetTagMutationResponse,
   ScanCategoryStatus,
   UpdateScanCategoriesParams,
   UpdateAssetDescriptionParams,
-  ChangePremiumStatusParams,
-  ChangePremiumStatusResponse,
-  DeleteAssetsParams,
-  DeleteAssetsResponse,
 } from "./assets/index.js";
 
 // Crawler tools
@@ -118,32 +83,10 @@ export {
   getCrawlerSettings,
   addExcludedUrls,
   addIncludedUrls,
-  removeExcludedUrls,
-  removeIncludedUrls,
-  updateEnrichmentSetting,
-  getAuthSession,
   updateCrawlerHeader,
-  listCrawledUrls,
-  getExtensionSurfaceStats,
-  getMonthlyTotalUrl,
-  getMonthlyUniqueRequest,
   formatCrawlerSettings,
   CRAWLER_TOPICS,
 } from "./crawler/index.js";
-export { HTTP_METHODS } from "./crawler/types.js";
-export type { HttpMethod, ListCrawledUrlsParams, CrawledUrlRow } from "./crawler/types.js";
-
-// Threat intelligence
-export {
-  listThreatIntelligence,
-  compactThreatRows,
-  THREAT_INTELLIGENCE_SLUGS,
-  THREAT_INTELLIGENCE_STATUS,
-} from "./threatintelligence/index.js";
-export type {
-  ListThreatIntelligenceParams,
-  ThreatIntelligenceRow,
-} from "./threatintelligence/index.js";
 export type {
   CrawlerSettings,
   GetCrawlerSettingsParams,
@@ -158,13 +101,9 @@ export type {
 // Report tools
 export {
   getVulnerabilities,
-  getFindingOutput,
   getSeveritySummary,
   exportReport,
-  exportReportBinary,
   getReportHistory,
-  listFindingStatuses,
-  updateFindingStatus,
   formatVulnerabilityList,
   formatSeveritySummary,
   REPORT_TOPICS,
@@ -186,25 +125,21 @@ export type {
   ReportHistoryParams,
   ReportHistoryResponse,
   ReportHistoryEntry,
-  FindingStatusName,
-  FindingStatusNamesResponse,
-  UpdateFindingStatusParams,
-  UpdateFindingStatusResponse,
-  UpdateFindingStatusItem,
 } from "./reports/index.js";
 
 // Risk tools
 export {
   getAssetRiskScoreV2,
-  listRiskyAssets,
+  getAssetScoreHistory,
 } from "./risk/index.js";
 export type {
   AssetRiskItem,
   AssetRiskParameters,
   AssetRiskScoreV2Response,
   GetAssetRiskScoreV2Params,
-  RiskyAssetsResponse,
-  ListRiskyAssetsParams,
+  AssetScoreHistoryItem,
+  AssetScoreHistoryResponse,
+  GetAssetScoreHistoryParams,
 } from "./risk/index.js";
 
 // Action tools
@@ -220,12 +155,6 @@ export {
   formatActionCatalog,
   formatMyActions,
   formatActionRuns,
-  normalizeSuggestedCustomParameters,
-  validateActionCustomParameters,
-  maskCustomParametersForPreview,
-  matchActions,
-  requireExactCatalogAction,
-  requireExactAssignedOrCatalogAction,
   ACTION_TOPICS,
   ACTION_STATUS_LABELS,
   ACTION_OUTPUT_STATUS_LABELS,
@@ -257,13 +186,6 @@ export {
   getCrawlerHistory,
   getOpenPorts,
   getMonthlyStats,
-  getMonthlyTotalStats,
-  getScanTerminal,
-  getTimelineList,
-  getActiveTimeline,
-  isPortChangeEvent,
-  resolveTimelineWindow,
-  TIMELINE_MAX_SPAN_MS,
   getCombinedScanHistory,
   getUserRiskScore,
   formatScanHistory,
@@ -313,18 +235,3 @@ export type {
   SetServiceScanEnabledParams,
   SetServiceScanEnabledResponse,
 } from "./services/index.js";
-
-// Technology tools
-export {
-  getTechnologies,
-  getTechnologyAssets,
-  getTechnologyCves,
-  getTechnologyTags,
-} from "./technology/index.js";
-export type {
-  TechnologyListParams,
-  TechnologyRow,
-  TechnologyListResponse,
-  CveRow,
-  CveListResponse,
-} from "./technology/types.js";

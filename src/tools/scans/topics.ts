@@ -102,20 +102,6 @@ Usage:
 "discover links for [domain]"
 "crawl [domain]"
 "run crawler for [domain]"`,
-
-  schedules: `Scan schedules are skip windows, not scan triggers.
-
-While a schedule's cron window is active, the listed assets (or every asset) are not scanned.
-They do not start scans; start_full_scan / start_light_scan / start_crawler_scan do that.
-
-Cron examples (minute must be 0; the scheduler checks once per hour):
-- 0 0-6 * * *     skip midnight to 06:00 every day
-- 0 9-18 * * 1-5  skip 09:00 to 18:00 on weekdays
-- 0 22 * * *      skip at 22:00 every day
-
-until_date is the expiry of the skip window (epoch milliseconds). null means no expiry.
-Use list_schedules to see active windows, add_schedule / update_schedule to change them,
-and disable_schedule to turn one off.`,
 } as const;
 
 export type ScanTopicKey = keyof typeof SCAN_TOPICS;

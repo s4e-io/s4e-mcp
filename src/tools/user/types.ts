@@ -10,10 +10,6 @@ export interface S4EUserInfo {
   position?: string;
   industry?: string;
   privileges: string[];
-  scope?: "all" | "assets" | "restricted_empty";
-  asset_ids?: number[];
-  expires_at?: number | null;
-  permissions?: { read: boolean; write: boolean };
   two_factor_auth: boolean;
   extension_usage: boolean;
   scheme: string;
