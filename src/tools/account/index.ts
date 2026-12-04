@@ -56,6 +56,20 @@ export async function createAiGeneratedScan(
   return client.request<Record<string, unknown>>("/scan/ai-generated/create", params);
 }
 
+export async function listAwareness(
+  client: S4EClient,
+  params: Record<string, unknown>
+): Promise<S4EApiResponse<Record<string, unknown>>> {
+  return client.request<Record<string, unknown>>("/awareness/list", params);
+}
+
+export async function getAwarenessBulletinDetail(
+  client: S4EClient,
+  params: { slug: string }
+): Promise<S4EApiResponse<Record<string, unknown>>> {
+  return client.request<Record<string, unknown>>("/awareness/bulletins/detail", params);
+}
+
 export async function getCrawlDiff(
   client: S4EClient,
   params: {

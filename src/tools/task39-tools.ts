@@ -10,7 +10,11 @@ import { requireExactAsset } from "./asset-gate.js";
 import { toToolError } from "./errors.js";
 import { APPROVAL_LINE, isConfirmed, needsApproval } from "./approval.js";
 import { listScans, startScanWithRequest } from "./scans/index.js";
-import { createAiGeneratedScan } from "./account/index.js";
+import {
+  createAiGeneratedScan,
+  getAwarenessBulletinDetail,
+  listAwareness,
+} from "./account/index.js";
 import { levenshtein } from "../core/resolve.js";
 
 type ToolDefinition = {
@@ -535,6 +539,142 @@ Example: "generate an AI scan that flags backup.zip on my sites"`,
         info: {
           page_url: `${APP_ORIGIN}/scan-manager/create-with-ai`,
         },
+      });
+    },
+  },
+  {
+    name: "get_awareness_content",
+    description: `Use when: they want security bulletins or awareness quizzes to read.
+Do not use when: they want account findings or scan results.
+Example: "list recent security bulletins about phishing"`,
+    schema: z
+      .object({
+        kind: z.enum(["bulletins", "quizzes"]).optional(),
+        query: z.string().min(3).max(300).optional(),
+        category: z.union([z.string().max(100), z.number().int()]).optional(),
+        tag: z.string().min(1).max(100).optional(),
+        difficulty: z.union([z.string().max(50), z.number().int()]).optional(),
+        page: z.number().int().min(1).max(100).optional().default(1),
+        per_page: z.number().int().min(1).max(100).optional().default(20),
+        slug: z.string().min(3).max(400).optional().describe("Bulletin detail slug"),
+      })
+      .superRefine((value, ctx) => {
+        if (value.slug) return;
+        if (!value.kind) {
+          ctx.addIssue({
+            code: "custom",
+            message: "kind is required unless slug is given",
+            path: ["kind"],
+          });
+        }
+        if (typeof value.per_page === "number" && value.per_page > 50) {
+          ctx.addIssue({
+            code: "custom",
+            message: "per_page max is 50 for awareness content",
+            path: ["per_page"],
+          });
+        }
+      }),
+    handler: async (client, params) => {
+      const slug = typeof params.slug === "string" ? params.slug.trim() : "";
+      if (slug) {
+        const result = await getAwarenessBulletinDetail(client, { slug });
+        if (!result.success) return toToolError(result);
+        const row = (result.data || {}) as Record<string, unknown>;
+        const text = String(row.security_bulletin ?? row.text ?? row.body ?? "");
+        const truncated = text.length > 4000;
+        const body = truncated ? `${text.slice(0, 4000)}…` : text;
+        return createToolResult({
+          success: true,
+          message: String(row.title ?? slug),
+          formatted: [
+            `title: ${row.title ?? slug}`,
+            `date: ${row.date ?? row.published_at ?? ""}`,
+            `category: ${row.category ?? ""}`,
+            truncated ? "text: truncated" : "text:",
+            body,
+          ].join("\n"),
+          data: {
+            ...row,
+            security_bulletin: body,
+            ...(truncated ? { truncated: true } : {}),
+          },
+        });
+      }
+
+      const kind = params.kind === "quizzes" ? "quizzes" : "bulletins";
+      const page = (params.page as number) || 1;
+      const perPage = Math.min((params.per_page as number) || 20, 50);
+      const result = await listAwareness(client, {
+        kind,
+        page,
+        per_page: perPage,
+        ...(kind === "bulletins"
+          ? {
+              ...(typeof params.query === "string" ? { query: params.query } : {}),
+              ...(params.category !== undefined ? { category: params.category } : {}),
+            }
+          : {
+              ...(typeof params.tag === "string" ? { tag: params.tag } : {}),
+              ...(params.difficulty !== undefined ? { difficulty: params.difficulty } : {}),
+            }),
+      });
+      if (!result.success) return toToolError(result);
+      const rows = Array.isArray(result.data?.data)
+        ? (result.data!.data as Array<Record<string, unknown>>)
+        : Array.isArray(result.data?.items)
+          ? (result.data!.items as Array<Record<string, unknown>>)
+          : [];
+
+      if (kind === "bulletins") {
+        const formatted = rows.length
+          ? rows
+              .map((row) => {
+                const title = String(row.title ?? "?");
+                const category = String(row.category ?? "");
+                const date = String(row.date ?? row.published_at ?? "");
+                const score = row.score ?? "";
+                const rowSlug = String(row.slug ?? "");
+                return `- ${title} (${category}, ${date}, ${score}) ${rowSlug}`;
+              })
+              .join("\n")
+          : "No bulletins.";
+        return createToolResult({
+          success: true,
+          message: `${rows.length} bulletin(s)`,
+          formatted,
+          data: rows,
+        });
+      }
+
+      const formatted = rows.length
+        ? rows
+            .map((row) => {
+              const question = String(row.question ?? row.title ?? "?");
+              const options = Array.isArray(row.options) ? row.options : [];
+              const letters = "abcdefghijklmnopqrstuvwxyz";
+              const optionLines = options
+                .map((opt, index) => {
+                  const text =
+                    typeof opt === "string"
+                      ? opt
+                      : String((opt as { text?: unknown; label?: unknown }).text ?? (opt as { label?: unknown }).label ?? opt);
+                  return `  ${letters[index] || "-"}. ${text}`;
+                })
+                .join("\n");
+              return `- ${question}\n${optionLines}`;
+            })
+            .join("\n")
+        : "No quizzes.";
+      const sanitized = rows.map((row) => {
+        const { answer: _a, correct: _c, correct_answer: _ca, ...rest } = row;
+        return rest;
+      });
+      return createToolResult({
+        success: true,
+        message: `${rows.length} quiz(zes)`,
+        formatted,
+        data: sanitized,
       });
     },
   },
