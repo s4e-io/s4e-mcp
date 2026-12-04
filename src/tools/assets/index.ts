@@ -17,15 +17,27 @@ import {
   CheckAssetTypeParams,
   CheckAssetTypeResponse,
   AssetTagItem,
+  AssetTagListResponse,
+  ListAssetTagsParams,
+  AssignAssetTagParams,
+  UnassignAssetTagParams,
+  AssetTagMutationResponse,
   UpdateScanCategoriesParams,
   UpdateScanCategoriesResponse,
   UpdateAssetDescriptionParams,
+  ChangePremiumStatusParams,
+  ChangePremiumStatusResponse,
+  DeleteAssetsParams,
+  DeleteAssetsResponse,
   ASSET_DESCRIPTION_MIN_LENGTH,
   ASSET_DESCRIPTION_MAX_LENGTH,
 } from "./types.js";
 
 export * from "./types.js";
 export { ASSET_TOPICS } from "./topics.js";
+
+export const QUERY_FIELD_HINT =
+  "Fields: asset, description, ip, tag, type, source, verified, premium, private, srs, created, premium_changed. Ops: =, !=, ~, !~, startsWith, endsWith, IN, NOT IN, >, >=, <, <=, AND, OR. Date shortcuts: -24h, -7d, -30d, -90d, -1w.";
 
 /**
  * Get asset list
@@ -36,6 +48,7 @@ export async function listAssets(
 ): Promise<S4EApiResponse<AssetListResponse>> {
   const {
     search_text,
+    q,
     if_verified,
     if_premium,
     asset_ids,
@@ -47,13 +60,44 @@ export async function listAssets(
 
   return client.request<AssetListResponse>("/asset/info/list", {
     ...(search_text && { search_text }),
+    ...(q && { q }),
     ...(if_verified !== undefined && { if_verified }),
     ...(if_premium !== undefined && { if_premium }),
     ...(asset_ids && { asset_ids }),
+    ...(params.tag_ids && { tag_ids: params.tag_ids }),
+    ...(params.tag && { tag: params.tag }),
     order_by,
     order_type,
     page,
     per_page,
+  });
+}
+
+/**
+ * Toggle Advanced Security (premium) on assets by id or tag.
+ */
+export async function changePremiumStatus(
+  client: S4EClient,
+  params: ChangePremiumStatusParams
+): Promise<S4EApiResponse<ChangePremiumStatusResponse>> {
+  return client.request<ChangePremiumStatusResponse>("/asset/settings/change-premium-status", {
+    if_premium: params.if_premium,
+    ...(params.asset_ids ? { asset_ids: params.asset_ids } : {}),
+    ...(params.tag ? { tag: params.tag } : {}),
+    ...(params.stop_scans !== undefined ? { stop_scans: params.stop_scans } : {}),
+  });
+}
+
+/**
+ * Delete assets by id or tag. Irreversible on the API side.
+ */
+export async function deleteAssets(
+  client: S4EClient,
+  params: DeleteAssetsParams
+): Promise<S4EApiResponse<DeleteAssetsResponse>> {
+  return client.request<DeleteAssetsResponse>("/asset/handler/delete", {
+    ...(params.asset_ids ? { asset_ids: params.asset_ids } : {}),
+    ...(params.tag ? { tag: params.tag } : {}),
   });
 }
 
@@ -176,12 +220,73 @@ export async function checkAssetType(
  * Useful when the LLM needs to filter assets by a label/tag.
  */
 export async function getTagsWithAssetIds(
-  client: S4EClient
-): Promise<S4EApiResponse<AssetTagItem[]>> {
-  return client.request<AssetTagItem[]>(
-    "/asset/tags/list-with-asset-ids",
-    {}
+  client: S4EClient,
+  params: ListAssetTagsParams = {}
+): Promise<S4EApiResponse<AssetTagListResponse>> {
+  const { search, page = 1, per_page = 100 } = params;
+  return client.request<AssetTagListResponse>(
+    "/asset/tags/list",
+    {
+      page,
+      per_page,
+      ...(search && { search }),
+      order_by: "name",
+      order_type: "asc",
+    }
   );
+}
+
+export async function assignAssetTag(
+  client: S4EClient,
+  params: AssignAssetTagParams,
+): Promise<S4EApiResponse<AssetTagMutationResponse>> {
+  return client.request<AssetTagMutationResponse>("/asset/tags/assign", { ...params });
+}
+
+export async function unassignAssetTag(
+  client: S4EClient,
+  params: UnassignAssetTagParams,
+): Promise<S4EApiResponse<AssetTagMutationResponse>> {
+  return client.request<AssetTagMutationResponse>("/asset/tags/unassign", { ...params });
+}
+
+export async function deleteAssetTag(
+  client: S4EClient,
+  tag: string
+): Promise<S4EApiResponse<unknown>> {
+  return client.request("/asset/tags/delete", { tag });
+}
+
+export async function renameAssetTag(
+  client: S4EClient,
+  params: { tag: string; new_name: string }
+): Promise<S4EApiResponse<unknown>> {
+  return client.request("/asset/tags/rename", {
+    tag: params.tag,
+    new_name: params.new_name,
+  });
+}
+
+export async function updateScanFrequency(
+  client: S4EClient,
+  params: { asset_id?: number; asset?: string; first_scan: boolean }
+): Promise<S4EApiResponse<unknown>> {
+  return client.request("/asset/settings/update-scan-frequency", {
+    first_scan: params.first_scan,
+    ...(params.asset_id !== undefined ? { asset_id: params.asset_id } : {}),
+    ...(params.asset ? { asset: params.asset } : {}),
+  });
+}
+
+export async function setSecurityTxtReporting(
+  client: S4EClient,
+  params: { asset_id?: number; asset?: string; enabled: boolean }
+): Promise<S4EApiResponse<unknown>> {
+  return client.request("/asset/settings/security-txt", {
+    enabled: params.enabled,
+    ...(params.asset_id !== undefined ? { asset_id: params.asset_id } : {}),
+    ...(params.asset ? { asset: params.asset } : {}),
+  });
 }
 
 /**

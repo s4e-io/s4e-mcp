@@ -172,6 +172,31 @@ Returned Information:
 When to Use:
 - Before adding an asset
 - Before bulk adding multiple assets for filtering`,
+
+  query_language: `Asset Manager query language (query_assets)
+
+Fields:
+- asset (aliases: name, host): text
+- description (alias: desc): text
+- ip (alias: inet): IP, CIDR, or list
+- tag (alias: tags): tag name
+- type (alias: asset_type): domain, subdomain, ipv4, ipv6, url, email, request
+- source: manual, subdomain_finder, iprange_extender, digitalocean, cloudflare, wordpress
+- verified / premium / private / srs: true or false
+- created / premium_changed: YYYY-MM-DD or relative shortcuts
+
+Operators: =, !=, ~ (contains), !~, startsWith, endsWith, IN, NOT IN, >, >=, <, <=
+Combine with AND, OR, and parentheses.
+Date shortcuts: -24h, -7d, -30d, -90d, -1w
+
+Examples:
+1. type = ipv4
+2. tag = prod AND verified = false
+3. asset endsWith ".example.test" OR description ~ "lab"
+4. created >= -7d AND premium = false
+5. ip IN (192.0.2.0/24) AND tag = prod
+
+Use query_assets with the query string. Do not invent fields outside this list.`,
 } as const;
 
 export type AssetTopicKey = keyof typeof ASSET_TOPICS;
