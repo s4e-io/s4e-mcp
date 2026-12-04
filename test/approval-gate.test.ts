@@ -19,6 +19,7 @@ function unwrap(result: unknown): Record<string, unknown> {
 const WRITE_ENDPOINTS = new Set([
   "/scan/start-group-scan",
   "/scan/start-single-scan",
+  "/scan/start-with-request",
   "/asset/handler/bulk-asset-add",
   "/crawler/add-excluded-urls",
   "/crawler/add-included-urls",
@@ -73,6 +74,12 @@ function writeArgsByTool(): Record<string, Record<string, unknown>> {
     start_light_scan: { asset },
     start_crawler_scan: { asset },
     start_single_scan: { asset, slug: "xss" },
+    scan_http_request: {
+      scan_slug: "xss",
+      url: `https://${asset}/login`,
+      method: "GET",
+      headers: { Accept: "text/html" },
+    },
     add_assets: { assets: ["delta.example.test"] },
     add_excluded_urls: { asset, urls: ["/logout"] },
     add_included_urls: { asset, urls: ["https://alpha.example.test/admin"] },

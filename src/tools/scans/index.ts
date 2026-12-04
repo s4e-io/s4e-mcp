@@ -11,6 +11,7 @@ export {
 } from "./group-scan.js";
 export {
   startSingleScan,
+  startScanWithRequest,
   listScans,
   formatScanList,
   getScanActivityLogs,

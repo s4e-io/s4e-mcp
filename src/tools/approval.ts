@@ -6,6 +6,7 @@ export const WRITE_TOOL_NAMES = [
   "start_light_scan",
   "start_crawler_scan",
   "start_single_scan",
+  "scan_http_request",
   "add_assets",
   "add_excluded_urls",
   "add_included_urls",

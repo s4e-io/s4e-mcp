@@ -61,7 +61,7 @@ S4E MCP Server starting...
   Mode:    api
   API URL: https://api.s4e.io/api
   Listen:  http://0.0.0.0:8000
-Registered 118 tools
+Registered 119 tools
 MCP endpoint: http://0.0.0.0:8000/mcp
 ```
 
@@ -71,7 +71,7 @@ Quick health check:
 
 ```bash
 curl http://localhost:8787/health
-# → {"status":"ok","env":"local","mode":"api","apiUrl":"...","tools":118}
+# → {"status":"ok","env":"local","mode":"api","apiUrl":"...","tools":119}
 ```
 
 ### Platform Notes
@@ -241,7 +241,7 @@ After adding the client, try simple prompts:
 - "Show my asset list"
 - "Start a full scan for example.com"
 
-If the first request doesn't return `/health` 200 + `tools: 118`, see **Troubleshooting** below.
+If the first request doesn't return `/health` 200 + `tools: 119`, see **Troubleshooting** below.
 
 ---
 
@@ -326,7 +326,7 @@ src/
 │   └── index.ts
 │
 ├── tools/                 # Domain modules
-│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (118 tools)
+│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (119 tools)
 │   ├── user/              # Token verify, user info
 │   ├── scans/             # Full / light / crawler scan
 │   ├── assets/            # Domain, IP, CIDR asset management
