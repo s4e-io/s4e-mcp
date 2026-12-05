@@ -1,9 +1,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
+import { z } from "zod";
+
 import {
   createPending,
   FIXTURE_APPROVAL_TOKEN_HASH,
   getApprovalTtlMs,
+  takePending,
 } from "./approval-store.js";
 
 export const APPROVAL_LINE =
@@ -109,4 +112,60 @@ export function needsApproval(
     confirm_with: { approval_id: approvalId },
     expires_in_seconds: Math.floor(getApprovalTtlMs() / 1000),
   };
+}
+
+/** Optional approval_id field added to write-tool MCP schemas at registration time. */
+export const approvalIdField = z.string().uuid().optional();
+
+export function withApprovalIdShape(shape: z.ZodRawShape): z.ZodRawShape {
+  return {
+    ...shape,
+    approval_id: approvalIdField,
+  };
+}
+
+export type ResolveApprovalResult =
+  | { kind: "pass"; params: Record<string, unknown> }
+  | {
+      kind: "error";
+      code: "invalid_input" | "approval_expired";
+      message: string;
+      hint?: string;
+    };
+
+/**
+ * Resolve a write-tool call that may carry approval_id. Legacy confirm:true with full
+ * args (no approval_id) passes through unchanged.
+ */
+export function resolveWriteApprovalParams(
+  tool: string,
+  tokenHash: string,
+  params: Record<string, unknown>
+): ResolveApprovalResult {
+  if (typeof params.approval_id !== "string") {
+    return { kind: "pass", params };
+  }
+
+  for (const [key, value] of Object.entries(params)) {
+    if (key === "approval_id" || key === "confirm") continue;
+    if (value !== undefined) {
+      return {
+        kind: "error",
+        code: "invalid_input",
+        message: "send approval_id alone",
+      };
+    }
+  }
+
+  const taken = takePending(params.approval_id, tool, tokenHash);
+  if ("error" in taken) {
+    return {
+      kind: "error",
+      code: "approval_expired",
+      message: "approval_expired",
+      hint: "repeat the request to get a new preview",
+    };
+  }
+
+  return { kind: "pass", params: { ...taken.params, confirm: true } };
 }

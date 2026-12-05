@@ -23,7 +23,18 @@ import { checkRequest } from "./core/policy.js";
 import { boundToolResult } from "./core/tool-output.js";
 import { logToolCall, tokenLogId } from "./core/tool-log.js";
 import { FixtureClient } from "./fixture/index.js";
+import {
+  FIXTURE_APPROVAL_TOKEN_HASH,
+} from "./tools/approval-store.js";
+import {
+  WRITE_TOOL_NAMES,
+  resolveWriteApprovalParams,
+  runWithApprovalContext,
+  withApprovalIdShape,
+} from "./tools/approval.js";
 import { TOOL_DEFINITIONS } from "./tools/registry.js";
+
+const WRITE_TOOL_SET = new Set<string>(WRITE_TOOL_NAMES);
 
 const DEFAULT_PORT = 8000;
 
@@ -186,8 +197,12 @@ function buildServer(
       ? (new FixtureClient("owner") as unknown as S4EClientLike)
       : new S4EClient({ apiUrl: apiConfig.apiUrl, token }));
 
+  const tokenHash = mode === "fixture" ? FIXTURE_APPROVAL_TOKEN_HASH : tokenLogId(token);
+
   for (const tool of TOOL_DEFINITIONS) {
-    const schemaShape = tool.schema.shape || {};
+    const baseShape = tool.schema.shape || {};
+    const isWrite = WRITE_TOOL_SET.has(tool.name);
+    const schemaShape = isWrite ? withApprovalIdShape(baseShape) : baseShape;
 
     server.tool(
       tool.name,
@@ -195,28 +210,53 @@ function buildServer(
       schemaShape,
       async (params: Record<string, unknown>) => {
         const startedAt = Date.now();
-        let result: unknown;
-        try {
-          result = await tool.handler(client as S4EClient, params);
-        } catch (error) {
+        return runWithApprovalContext({ tool: tool.name, tokenHash }, async () => {
+          let handlerParams = params;
+          if (isWrite) {
+            const resolved = resolveWriteApprovalParams(tool.name, tokenHash, params);
+            if (resolved.kind === "error") {
+              const errorBody = {
+                ok: false as const,
+                code: resolved.code,
+                message: resolved.message,
+                ...(resolved.hint ? { hint: resolved.hint } : {}),
+              };
+              const bounded = boundToolResult(errorBody);
+              logToolCall({
+                tool: tool.name,
+                token,
+                params,
+                result: bounded.body,
+                ms: Date.now() - startedAt,
+              });
+              return bounded.toolResult;
+            }
+            handlerParams = resolved.params;
+          }
+
+          let result: unknown;
+          try {
+            result = await tool.handler(client as S4EClient, handlerParams);
+          } catch (error) {
+            logToolCall({
+              tool: tool.name,
+              token,
+              params: handlerParams,
+              result: { ok: false, code: "upstream" },
+              ms: Date.now() - startedAt,
+            });
+            throw error;
+          }
+          const bounded = boundToolResult(result);
           logToolCall({
             tool: tool.name,
             token,
-            params,
-            result: { ok: false, code: "upstream" },
+            params: handlerParams,
+            result: bounded.body,
             ms: Date.now() - startedAt,
           });
-          throw error;
-        }
-        const bounded = boundToolResult(result);
-        logToolCall({
-          tool: tool.name,
-          token,
-          params,
-          result: bounded.body,
-          ms: Date.now() - startedAt,
+          return bounded.toolResult;
         });
-        return bounded.toolResult;
       }
     );
   }
