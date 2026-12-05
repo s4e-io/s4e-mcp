@@ -373,6 +373,7 @@ All tool definitions live in a single `TOOL_DEFINITIONS` array in `src/tools/reg
 | `MCP_PORT` | HTTP server port (`npm run dev` / `node`) | No | `8000` |
 | `MCP_DEBUG` | `/mcp` request logging (`1` to enable) | No | off |
 | `MCP_FIXTURE` | Start HTTP server in fixture mode (`1`) | No | off |
+| `MCP_POLICY_RATE_LIMIT` | `/policy` requests per minute per token (`0` disables; fixture default is off) | No | `60` |
 
 `S4E_API_URL` is required in normal API mode. In fixture mode (`MCP_FIXTURE=1`) it is optional.
 

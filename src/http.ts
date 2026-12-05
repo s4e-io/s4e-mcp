@@ -62,10 +62,20 @@ function resolveListenPort(raw: string | undefined, fallback: number): number {
 const DEFAULT_HOST = process.env.MCP_HOST?.trim() || "0.0.0.0";
 const DEFAULT_RESOLVED_PORT = resolveListenPort(process.env.MCP_PORT, DEFAULT_PORT);
 const POLICY_SENTENCE_MAX = 4096;
-const POLICY_RATE_LIMIT = 60;
+const POLICY_RATE_LIMIT_DEFAULT = 60;
 const POLICY_RATE_WINDOW_MS = 60_000;
 
 type ServerMode = "api" | "fixture";
+
+/** Requests per minute for POST /policy. `0` disables. Fixture mode defaults to disabled. */
+export function resolvePolicyRateLimit(mode: ServerMode): number {
+  const raw = process.env.MCP_POLICY_RATE_LIMIT?.trim();
+  if (raw !== undefined && raw !== "") {
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isInteger(parsed) && parsed >= 0) return parsed;
+  }
+  return mode === "fixture" ? 0 : POLICY_RATE_LIMIT_DEFAULT;
+}
 
 /** Gelen /mcp isteklerini ve transport hatalarını görmek için: MCP_DEBUG=1 */
 function isMcpDebugEnabled(): boolean {
@@ -151,8 +161,11 @@ interface TokenRateState {
 function consumeTokenRateLimit(
   store: Map<string, TokenRateState>,
   tokenHash: string,
-  nowMs: number
+  nowMs: number,
+  limit: number
 ): { allowed: true } | { allowed: false; retryAfterSec: number } {
+  if (limit <= 0) return { allowed: true };
+
   const current = store.get(tokenHash);
   if (!current || nowMs >= current.windowResetAt) {
     store.set(tokenHash, {
@@ -162,7 +175,7 @@ function consumeTokenRateLimit(
     return { allowed: true };
   }
 
-  if (current.count >= POLICY_RATE_LIMIT) {
+  if (current.count >= limit) {
     return {
       allowed: false,
       retryAfterSec: Math.max(1, Math.ceil((current.windowResetAt - nowMs) / 1000)),
@@ -319,6 +332,7 @@ function resolveRuntimeConfig(deps: HttpAppDependencies): {
 
 export function createHttpApp(deps: HttpAppDependencies = {}) {
   const { apiConfig, mode } = resolveRuntimeConfig(deps);
+  const policyRateLimit = resolvePolicyRateLimit(mode);
   const sessions = new Map<string, Session>();
   const policyRateStore = new Map<string, TokenRateState>();
   const app = new Hono<{ Bindings: HttpBindings }>();
@@ -354,7 +368,12 @@ export function createHttpApp(deps: HttpAppDependencies = {}) {
         401
       );
     }
-    const limited = consumeTokenRateLimit(policyRateStore, tokenLogId(token), Date.now());
+    const limited = consumeTokenRateLimit(
+      policyRateStore,
+      tokenLogId(token),
+      Date.now(),
+      policyRateLimit
+    );
     if (!limited.allowed) {
       c.header("Retry-After", String(limited.retryAfterSec));
       return c.json(
