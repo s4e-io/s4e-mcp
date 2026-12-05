@@ -125,7 +125,12 @@ export const approvalIdField = z.string().uuid().optional();
 export function withApprovalIdShape(shape: z.ZodRawShape): z.ZodRawShape {
   const relaxed: Record<string, z.ZodTypeAny> = {};
   for (const [key, field] of Object.entries(shape)) {
-    relaxed[key] = (field as z.ZodTypeAny).optional();
+    const typed = field as z.ZodTypeAny;
+    const base =
+      typed instanceof z.ZodDefault
+        ? (typed.removeDefault() as z.ZodTypeAny)
+        : typed;
+    relaxed[key] = base.optional();
   }
   return {
     ...relaxed,
