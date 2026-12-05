@@ -76,6 +76,35 @@ describe("scan_http_request", () => {
 });
 
 describe("create_ai_scan", () => {
+  it("preview target is name only (title or first 60 of description)", async () => {
+    const tool = getToolByName("create_ai_scan")!;
+    const longDescription =
+      "Detect exposed backup.zip files on web roots and report missing security headers carefully";
+    const preview = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({ description: longDescription })
+      )
+    );
+    expect(preview).toMatchObject({ ok: false, code: "needs_approval" });
+    const target = (preview.preview as { target: Record<string, unknown> }).target;
+    expect(target).toEqual({ name: longDescription.slice(0, 60) });
+    expect(target).not.toHaveProperty("id");
+
+    const withTitle = unwrapToolResult(
+      await tool.handler(
+        asClient(new FixtureClient()),
+        tool.schema.parse({
+          description: longDescription,
+          title: "Backup zip finder",
+        })
+      )
+    );
+    expect((withTitle.preview as { target: { name: string } }).target).toEqual({
+      name: "Backup zip finder",
+    });
+  });
+
   it("refuses team_review with runtime fields", () => {
     const tool = getToolByName("create_ai_scan")!;
     const parsed = tool.schema.safeParse({

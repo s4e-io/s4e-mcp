@@ -461,10 +461,14 @@ Example: "generate an AI scan that flags backup.zip on my sites"`,
       };
 
       if (!isConfirmed(params)) {
+        const previewName =
+          typeof params.title === "string" && params.title.trim()
+            ? params.title.trim()
+            : description.slice(0, 60);
         return needsApproval(
           {
             action: "create_ai_scan",
-            target: { id: title, name: title },
+            target: { name: previewName },
             params: previewParams,
             effect,
           },

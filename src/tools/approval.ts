@@ -82,7 +82,7 @@ export type WriteToolName = (typeof WRITE_TOOL_NAMES)[number];
 
 export interface ApprovalPreview {
   action: string;
-  target: { id: number | string; name: string };
+  target: { id?: number | string; name: string };
   params: Record<string, unknown>;
   effect: string;
 }
