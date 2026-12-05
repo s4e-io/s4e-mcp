@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
-import { formatToolCallLog, tokenLogId } from "../src/core/tool-log.js";
+import { describe, expect, it, vi } from "vitest";
+import { formatToolCallLog, logToolCall, tokenLogId } from "../src/core/tool-log.js";
 
 const TOKEN = "TESTTOKEN-argument-free-9876543210";
 
@@ -51,5 +51,36 @@ describe("tool call log line", () => {
     expect(parsed).not.toHaveProperty("asset_id");
     expect(line).not.toContain("a secret upstream message");
     expect(line).not.toContain(TOKEN);
+  });
+
+  it("never writes header values, cookies, or bodies from scan_http_request params", () => {
+    const secret = "Bearer super-secret-log-token";
+    const bodyText = "password=should-not-appear";
+    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      logToolCall({
+        tool: "scan_http_request",
+        token: TOKEN,
+        params: {
+          scan_slug: "xss",
+          url: "https://alpha.example.test/login",
+          method: "POST",
+          headers: { Authorization: secret, Cookie: "sess=abc" },
+          body: bodyText,
+          confirm: true,
+        },
+        result: { success: true, message: "ok" },
+        ms: 4,
+      });
+      const lines = spy.mock.calls.map((args) => String(args[0] ?? ""));
+      const blob = lines.join("\n");
+      expect(blob).not.toContain(secret);
+      expect(blob).not.toContain("sess=abc");
+      expect(blob).not.toContain(bodyText);
+      expect(blob).not.toContain("password=");
+      expect(blob).toContain('"tool":"scan_http_request"');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

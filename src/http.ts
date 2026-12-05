@@ -268,6 +268,10 @@ function buildServer(
               }
               handlerParams = parsed.data as Record<string, unknown>;
             }
+          } else if ("approval_id" in handlerParams) {
+            // Read tools ignore approval_id; never forward it to the handler.
+            const { approval_id: _ignored, ...rest } = handlerParams;
+            handlerParams = rest;
           }
 
           let result: unknown;

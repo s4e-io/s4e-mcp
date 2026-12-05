@@ -8,6 +8,8 @@ import { tokenLogId } from "../core/tool-log.js";
 
 export const DEFAULT_APPROVAL_TTL_MS = 600_000;
 export const MAX_PENDING_PER_TOKEN = 20;
+/** Hard ceiling across all tokens; oldest entries dropped when exceeded. */
+export const DEFAULT_APPROVAL_GLOBAL_CAP = 5000;
 
 /** Fixed hash used in fixture mode and when no session token is available (unit tests). */
 export const FIXTURE_APPROVAL_TOKEN_HASH = tokenLogId("fixture");
@@ -66,6 +68,21 @@ function dropOldestForToken(tokenHash: string): void {
   }
 }
 
+function dropOldestGlobal(): void {
+  while (store.size >= DEFAULT_APPROVAL_GLOBAL_CAP) {
+    let oldestId: string | undefined;
+    let oldestAt = Number.POSITIVE_INFINITY;
+    for (const [id, entry] of store) {
+      if (entry.createdAt < oldestAt) {
+        oldestAt = entry.createdAt;
+        oldestId = id;
+      }
+    }
+    if (!oldestId) break;
+    store.delete(oldestId);
+  }
+}
+
 export function createPending(
   tool: string,
   tokenHash: string,
@@ -74,6 +91,7 @@ export function createPending(
   const now = nowFn();
   sweepExpired(now);
   dropOldestForToken(tokenHash);
+  dropOldestGlobal();
   const approvalId = randomUUID();
   store.set(approvalId, {
     tool,
@@ -102,15 +120,21 @@ export function takePending(
     return { error: "expired" };
   }
 
-  store.delete(approvalId);
-
+  // Mismatch: leave the entry in place. Deleting would let a leaked id be
+  // invalidated by a different token/tool (DoS). Successful take still
+  // consumes (single-use). Same opaque error as unknown/expired at the HTTP layer.
   if (entry.tool !== tool || entry.tokenHash !== tokenHash) {
     return { error: "mismatch" };
   }
 
+  store.delete(approvalId);
   return { params: entry.params };
 }
 
 export function pendingCountForToken(tokenHash: string): number {
   return [...store.values()].filter((entry) => entry.tokenHash === tokenHash).length;
+}
+
+export function pendingCountGlobal(): number {
+  return store.size;
 }

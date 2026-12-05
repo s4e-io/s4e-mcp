@@ -291,6 +291,80 @@ describe("approval-flow", () => {
       await close();
     }
   });
+
+  it("read-tool handler never receives approval_id in params", async () => {
+    const tool = getToolByName("find_assets")!;
+    const original = tool.handler;
+    let seen: Record<string, unknown> | undefined;
+    tool.handler = async (client, params) => {
+      seen = { ...params };
+      return original(client, params);
+    };
+    const { client, close } = await startFixtureMcpClient();
+    try {
+      await callToolJson(client, "find_assets", {
+        query: asset,
+        approval_id: "00000000-0000-4000-8000-000000000099",
+      });
+      expect(seen).toBeDefined();
+      expect(seen).not.toHaveProperty("approval_id");
+      expect(seen?.query).toBe(asset);
+    } finally {
+      tool.handler = original;
+      await close();
+    }
+  });
+
+  it("unknown, expired, and mismatch approval errors are byte-identical", async () => {
+    process.env.MCP_APPROVAL_TTL_MS = "1000";
+    let now = 8_000_000;
+    setApprovalNow(() => now);
+
+    const tool = getToolByName("add_assets")!;
+    const preview = unwrapToolResult(
+      await runWithApprovalContext(
+        { tool: "add_assets", tokenHash: FIXTURE_APPROVAL_TOKEN_HASH },
+        () =>
+          tool.handler(
+            asClient(new FixtureClient()),
+            tool.schema.parse({ assets: [asset] })
+          )
+      )
+    );
+    const approvalId = (preview as { confirm_with: { approval_id: string } }).confirm_with
+      .approval_id;
+
+    const unknown = resolveWriteApprovalParams("add_assets", FIXTURE_APPROVAL_TOKEN_HASH, {
+      approval_id: "00000000-0000-4000-8000-0000000000ff",
+    });
+    now += 1001;
+    const expired = resolveWriteApprovalParams("add_assets", FIXTURE_APPROVAL_TOKEN_HASH, {
+      approval_id: approvalId,
+    });
+    const preview2 = unwrapToolResult(
+      await runWithApprovalContext(
+        { tool: "add_assets", tokenHash: FIXTURE_APPROVAL_TOKEN_HASH },
+        () =>
+          tool.handler(
+            asClient(new FixtureClient()),
+            tool.schema.parse({ assets: [asset] })
+          )
+      )
+    );
+    const id2 = (preview2 as { confirm_with: { approval_id: string } }).confirm_with.approval_id;
+    const mismatch = resolveWriteApprovalParams("delete_assets", FIXTURE_APPROVAL_TOKEN_HASH, {
+      approval_id: id2,
+    });
+
+    expect(JSON.stringify(unknown)).toBe(JSON.stringify(expired));
+    expect(JSON.stringify(unknown)).toBe(JSON.stringify(mismatch));
+    expect(unknown).toMatchObject({
+      kind: "error",
+      code: "approval_expired",
+      message: "approval_expired",
+      hint: "repeat the request to get a new preview",
+    });
+  });
 });
 
 describe("approval-flow HTTP", () => {

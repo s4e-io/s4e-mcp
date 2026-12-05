@@ -461,8 +461,9 @@ Schedules are skip windows (they pause scanning; they do not start scans). Help 
 Every write tool above returns `needs_approval` with `confirm_with: { approval_id }` after
 the first call; resend that object alone (or with `confirm`) to execute. Write tools accept
 `approval_id` alone; when it is absent the tool's full argument schema applies. The server
-stores the original arguments for ten minutes (at most 20 pending per token). Legacy form:
-call again with the full arguments plus `confirm: true`.
+stores the original arguments for ten minutes (at most 20 pending per token, 5000 global).
+The `approval_id` flow is the recommended form; legacy `confirm: true` with full arguments
+still works for compatibility (and skips the store).
 
 ## Insights, notifications, crawler extras, branding
 
