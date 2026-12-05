@@ -28,7 +28,6 @@ import {
 } from "./tools/approval-store.js";
 import {
   WRITE_TOOL_NAMES,
-  formatZodIssue,
   resolveWriteApprovalParams,
   runWithApprovalContext,
   withApprovalIdShape,
@@ -260,10 +259,17 @@ function buildServer(
             } else {
               const parsed = tool.schema.safeParse(resolved.params);
               if (!parsed.success) {
+                const issue = parsed.error.issues[0];
+                const path = issue?.path?.length ? issue.path.join(".") : "";
+                const message = issue
+                  ? path
+                    ? `${path}: ${issue.message}`
+                    : issue.message
+                  : "invalid_input";
                 return returnDispatchError({
                   ok: false,
                   code: "invalid_input",
-                  message: formatZodIssue(parsed.error),
+                  message,
                 });
               }
               handlerParams = parsed.data as Record<string, unknown>;
