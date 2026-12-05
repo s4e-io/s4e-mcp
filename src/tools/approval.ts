@@ -1,5 +1,25 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
+import {
+  createPending,
+  FIXTURE_APPROVAL_TOKEN_HASH,
+  getApprovalTtlMs,
+} from "./approval-store.js";
+
 export const APPROVAL_LINE =
   "Use when: a write tool has a known target input; preview first, then call with confirm: true.";
+
+export type ApprovalContext = {
+  tool: string;
+  tokenHash: string;
+};
+
+/** Set by the HTTP dispatch around each tool handler; unit tests fall back to the fixture hash. */
+export const approvalContext = new AsyncLocalStorage<ApprovalContext>();
+
+export function runWithApprovalContext<T>(ctx: ApprovalContext, fn: () => T): T {
+  return approvalContext.run(ctx, fn);
+}
 
 export const WRITE_TOOL_NAMES = [
   "start_full_scan",
@@ -75,12 +95,18 @@ export function needsApproval(
   ok: false;
   code: "needs_approval";
   preview: ApprovalPreview;
-  confirm_with: Record<string, unknown>;
+  confirm_with: { approval_id: string };
+  expires_in_seconds: number;
 } {
+  const ctx = approvalContext.getStore();
+  const tool = ctx?.tool ?? preview.action;
+  const tokenHash = ctx?.tokenHash ?? FIXTURE_APPROVAL_TOKEN_HASH;
+  const approvalId = createPending(tool, tokenHash, params);
   return {
     ok: false,
     code: "needs_approval",
     preview,
-    confirm_with: { ...params, confirm: true },
+    confirm_with: { approval_id: approvalId },
+    expires_in_seconds: Math.floor(getApprovalTtlMs() / 1000),
   };
 }
