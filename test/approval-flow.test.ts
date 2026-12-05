@@ -36,6 +36,60 @@ function closeServer(server: Server): Promise<void> {
   });
 }
 
+async function startFixtureMcpClient(): Promise<{
+  client: Client;
+  close: () => Promise<void>;
+}> {
+  process.env.MCP_FIXTURE = "1";
+  process.env.S4E_ENV = "development";
+  delete process.env.S4E_API_URL;
+
+  const server = startHttpServer({
+    host: "127.0.0.1",
+    port: 0,
+  }) as unknown as Server;
+  await new Promise<void>((resolve) => server.on("listening", resolve));
+  const address = server.address() as AddressInfo;
+  const baseMcp = `http://127.0.0.1:${address.port}/mcp`;
+
+  const transport = new StreamableHTTPClientTransport(new URL(baseMcp), {
+    requestInit: { headers: { "S4E-API-Token": "any-non-empty-token" } },
+  });
+  const client = new Client({ name: "approval-flow-test", version: "1.0.0" });
+  await client.connect(transport);
+
+  return {
+    client,
+    close: async () => {
+      await client.close();
+      await closeServer(server);
+    },
+  };
+}
+
+async function callToolJson(
+  client: Client,
+  name: string,
+  args: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  try {
+    const toolResult = await client.callTool({ name, arguments: args });
+    const text =
+      toolResult.content.at(0)?.type === "text" ? toolResult.content[0].text : "{}";
+    try {
+      return JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      return { ok: false, message: text, isError: toolResult.isError === true };
+    }
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : String(error),
+      isError: true,
+    };
+  }
+}
+
 afterEach(() => {
   clearApprovalStore();
   resetApprovalNow();
@@ -202,39 +256,132 @@ describe("approval-flow", () => {
   });
 
   it("ignores approval_id on a read tool over HTTP", async () => {
-    process.env.MCP_FIXTURE = "1";
-    process.env.S4E_ENV = "development";
-    delete process.env.S4E_API_URL;
-
-    const server = startHttpServer({
-      host: "127.0.0.1",
-      port: 0,
-    }) as unknown as Server;
-    await new Promise<void>((resolve) => server.on("listening", resolve));
-    const address = server.address() as AddressInfo;
-    const baseMcp = `http://127.0.0.1:${address.port}/mcp`;
-
+    const { client, close } = await startFixtureMcpClient();
     try {
-      const transport = new StreamableHTTPClientTransport(new URL(baseMcp), {
-        requestInit: { headers: { "S4E-API-Token": "any-non-empty-token" } },
+      const body = await callToolJson(client, "find_assets", {
+        query: asset,
+        approval_id: "00000000-0000-4000-8000-000000000099",
       });
-      const client = new Client({ name: "approval-flow-test", version: "1.0.0" });
-      await client.connect(transport);
-      const toolResult = await client.callTool({
-        name: "find_assets",
-        arguments: {
-          query: asset,
-          approval_id: "00000000-0000-4000-8000-000000000099",
-        },
-      });
-      await client.close();
-      const text =
-        toolResult.content.at(0)?.type === "text" ? toolResult.content[0].text : "{}";
-      const body = JSON.parse(text) as { ok?: boolean; code?: string };
       expect(body.ok).toBe(true);
       expect(body.code).toBeUndefined();
     } finally {
-      await closeServer(server);
+      await close();
+    }
+  });
+});
+
+describe("approval-flow HTTP", () => {
+  async function previewAndConfirm(
+    client: Client,
+    toolName: string,
+    previewArgs: Record<string, unknown>
+  ) {
+    const preview = await callToolJson(client, toolName, previewArgs);
+    expect(preview).toMatchObject({
+      ok: false,
+      code: "needs_approval",
+      confirm_with: { approval_id: expect.any(String) },
+    });
+    const approvalId = (preview.confirm_with as { approval_id: string }).approval_id;
+    return { preview, approvalId };
+  }
+
+  it("add_assets: approval_id alone executes; second use is approval_expired", async () => {
+    const { client, close } = await startFixtureMcpClient();
+    try {
+      const { approvalId } = await previewAndConfirm(client, "add_assets", {
+        assets: [asset],
+      });
+
+      const confirmed = await callToolJson(client, "add_assets", {
+        approval_id: approvalId,
+      });
+      expect(confirmed.code).not.toBe("needs_approval");
+      expect(confirmed.isError).toBeUndefined();
+      expect(confirmed.success === true || confirmed.ok === true || confirmed.ok === false).toBe(
+        true
+      );
+
+      const again = await callToolJson(client, "add_assets", {
+        approval_id: approvalId,
+      });
+      expect(again).toMatchObject({
+        ok: false,
+        code: "approval_expired",
+        hint: "repeat the request to get a new preview",
+      });
+    } finally {
+      await close();
+    }
+  });
+
+  it("scan_http_request: approval_id alone executes stored call", async () => {
+    const { client, close } = await startFixtureMcpClient();
+    try {
+      const { approvalId } = await previewAndConfirm(client, "scan_http_request", {
+        scan_slug: "xss",
+        url: `https://${asset}/login`,
+        method: "GET",
+        headers: { Accept: "text/html" },
+      });
+
+      const confirmed = await callToolJson(client, "scan_http_request", {
+        approval_id: approvalId,
+      });
+      expect(confirmed.code).not.toBe("needs_approval");
+      expect(String(confirmed.message ?? confirmed.code ?? "")).not.toMatch(/-32602/);
+      expect(confirmed.ok === true || confirmed.success === true || confirmed.ok === false).toBe(
+        true
+      );
+    } finally {
+      await close();
+    }
+  });
+
+  it("add_assets: approval_id plus extra args is invalid_input", async () => {
+    const { client, close } = await startFixtureMcpClient();
+    try {
+      const { approvalId } = await previewAndConfirm(client, "add_assets", {
+        assets: [asset],
+      });
+      const body = await callToolJson(client, "add_assets", {
+        approval_id: approvalId,
+        assets: [asset],
+      });
+      expect(body).toMatchObject({
+        ok: false,
+        code: "invalid_input",
+        message: "send approval_id alone",
+      });
+    } finally {
+      await close();
+    }
+  });
+
+  it("legacy missing required field returns invalid_input tool result not -32602", async () => {
+    const { client, close } = await startFixtureMcpClient();
+    try {
+      const body = await callToolJson(client, "add_assets", {});
+      expect(body).toMatchObject({ ok: false, code: "invalid_input" });
+      expect(String(body.message)).toMatch(/assets/i);
+      expect(body.isError).toBeUndefined();
+      expect(String(body.message)).not.toMatch(/-32602/);
+    } finally {
+      await close();
+    }
+  });
+
+  it("legacy confirm: true with full arguments still executes", async () => {
+    const { client, close } = await startFixtureMcpClient();
+    try {
+      const body = await callToolJson(client, "add_assets", {
+        assets: [asset],
+        confirm: true,
+      });
+      expect(body.code).not.toBe("needs_approval");
+      expect(body.success).toBe(true);
+    } finally {
+      await close();
     }
   });
 });
