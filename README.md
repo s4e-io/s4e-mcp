@@ -457,7 +457,10 @@ Schedules are skip windows (they pause scanning; they do not start scans). Help 
 - `create_shareable_link` — `/mail-queue/shareable-email/add`
 - `send_integration_message` — `/integrate/send` (`slack` or `discord`; `send-email` out of scope)
 
-Every write tool above requires `confirm: true` after the approval preview.
+Every write tool above returns `needs_approval` with `confirm_with: { approval_id }` after
+the first call; resend that object alone (or with `confirm`) to execute. The server stores
+the original arguments for ten minutes (at most 20 pending per token). Legacy form: call
+again with the full arguments plus `confirm: true`.
 
 ## Insights, notifications, crawler extras, branding
 
