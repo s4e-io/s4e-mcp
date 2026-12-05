@@ -1,6 +1,7 @@
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { startHttpServer } from "../src/http.js";
@@ -12,8 +13,10 @@ import {
   setApprovalNow,
 } from "../src/tools/approval-store.js";
 import {
+  WRITE_TOOL_NAMES,
   resolveWriteApprovalParams,
   runWithApprovalContext,
+  withApprovalIdShape,
 } from "../src/tools/approval.js";
 import { getToolByName } from "../src/tools/registry.js";
 import { unwrapToolResult } from "./eval/outcome.js";
@@ -103,6 +106,26 @@ afterEach(() => {
 });
 
 describe("approval-flow", () => {
+  it("relaxed shape parse of approval_id alone adds no extra defined keys", () => {
+    const approvalId = "00000000-0000-4000-8000-0000000000aa";
+    expect(WRITE_TOOL_NAMES).toHaveLength(51);
+    for (const name of WRITE_TOOL_NAMES) {
+      const tool = getToolByName(name);
+      expect(tool, name).toBeDefined();
+      const parsed = z.object(withApprovalIdShape(tool!.schema.shape)).parse({
+        approval_id: approvalId,
+      }) as Record<string, unknown>;
+      const extra = Object.keys(parsed).filter(
+        (key) =>
+          key !== "approval_id" &&
+          key !== "confirm" &&
+          parsed[key] !== undefined
+      );
+      expect(extra, name).toEqual([]);
+      expect(parsed.approval_id).toBe(approvalId);
+    }
+  });
+
   it("confirm_with carries only approval_id and never the literal secret", async () => {
     const tool = getToolByName("scan_http_request")!;
     const bodyText = `password=${SECRET}`;
@@ -329,10 +352,42 @@ describe("approval-flow HTTP", () => {
         approval_id: approvalId,
       });
       expect(confirmed.code).not.toBe("needs_approval");
-      expect(String(confirmed.message ?? confirmed.code ?? "")).not.toMatch(/-32602/);
-      expect(confirmed.ok === true || confirmed.success === true || confirmed.ok === false).toBe(
-        true
-      );
+      expect(confirmed.code).not.toBe("invalid_input");
+      expect(confirmed.code).not.toBe("approval_expired");
+
+      const again = await callToolJson(client, "scan_http_request", {
+        approval_id: approvalId,
+      });
+      expect(again).toMatchObject({
+        ok: false,
+        code: "approval_expired",
+      });
+    } finally {
+      await close();
+    }
+  });
+
+  it("create_ai_scan: approval_id alone executes stored call", async () => {
+    const { client, close } = await startFixtureMcpClient();
+    try {
+      const { approvalId } = await previewAndConfirm(client, "create_ai_scan", {
+        description: "Detect exposed backup.zip files on web roots",
+      });
+
+      const confirmed = await callToolJson(client, "create_ai_scan", {
+        approval_id: approvalId,
+      });
+      expect(confirmed.code).not.toBe("needs_approval");
+      expect(confirmed.code).not.toBe("invalid_input");
+      expect(confirmed.code).not.toBe("approval_expired");
+
+      const again = await callToolJson(client, "create_ai_scan", {
+        approval_id: approvalId,
+      });
+      expect(again).toMatchObject({
+        ok: false,
+        code: "approval_expired",
+      });
     } finally {
       await close();
     }
