@@ -117,11 +117,28 @@ export function needsApproval(
 /** Optional approval_id field added to write-tool MCP schemas at registration time. */
 export const approvalIdField = z.string().uuid().optional();
 
+/**
+ * MCP-registered shape for write tools: every tool field optional so `{ approval_id }`
+ * alone passes SDK validation; the real schema is enforced in the dispatch (legacy path)
+ * or already was at preview time (approval_id path).
+ */
 export function withApprovalIdShape(shape: z.ZodRawShape): z.ZodRawShape {
+  const relaxed: Record<string, z.ZodTypeAny> = {};
+  for (const [key, field] of Object.entries(shape)) {
+    relaxed[key] = (field as z.ZodTypeAny).optional();
+  }
   return {
-    ...shape,
+    ...relaxed,
     approval_id: approvalIdField,
   };
+}
+
+/** Format the first Zod issue as `path: message` (or just message when path is empty). */
+export function formatZodIssue(error: z.ZodError): string {
+  const issue = error.issues[0];
+  if (!issue) return "invalid_input";
+  const path = issue.path.length > 0 ? issue.path.join(".") : "";
+  return path ? `${path}: ${issue.message}` : issue.message;
 }
 
 export type ResolveApprovalResult =

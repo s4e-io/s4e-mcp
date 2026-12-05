@@ -28,6 +28,7 @@ import {
 } from "./tools/approval-store.js";
 import {
   WRITE_TOOL_NAMES,
+  formatZodIssue,
   resolveWriteApprovalParams,
   runWithApprovalContext,
   withApprovalIdShape,
@@ -211,27 +212,49 @@ function buildServer(
       async (params: Record<string, unknown>) => {
         const startedAt = Date.now();
         return runWithApprovalContext({ tool: tool.name, tokenHash }, async () => {
+          const returnDispatchError = (errorBody: {
+            ok: false;
+            code: string;
+            message: string;
+            hint?: string;
+          }) => {
+            const bounded = boundToolResult(errorBody);
+            logToolCall({
+              tool: tool.name,
+              token,
+              params,
+              result: bounded.body,
+              ms: Date.now() - startedAt,
+            });
+            return bounded.toolResult;
+          };
+
           let handlerParams = params;
           if (isWrite) {
+            const hadApprovalId = typeof params.approval_id === "string";
             const resolved = resolveWriteApprovalParams(tool.name, tokenHash, params);
             if (resolved.kind === "error") {
-              const errorBody = {
-                ok: false as const,
+              return returnDispatchError({
+                ok: false,
                 code: resolved.code,
                 message: resolved.message,
                 ...(resolved.hint ? { hint: resolved.hint } : {}),
-              };
-              const bounded = boundToolResult(errorBody);
-              logToolCall({
-                tool: tool.name,
-                token,
-                params,
-                result: bounded.body,
-                ms: Date.now() - startedAt,
               });
-              return bounded.toolResult;
             }
-            handlerParams = resolved.params;
+            if (hadApprovalId) {
+              // Stored params were already schema-parsed at preview time.
+              handlerParams = resolved.params;
+            } else {
+              const parsed = tool.schema.safeParse(resolved.params);
+              if (!parsed.success) {
+                return returnDispatchError({
+                  ok: false,
+                  code: "invalid_input",
+                  message: formatZodIssue(parsed.error),
+                });
+              }
+              handlerParams = parsed.data as Record<string, unknown>;
+            }
           }
 
           let result: unknown;
