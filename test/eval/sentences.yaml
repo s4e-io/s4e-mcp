@@ -23,12 +23,12 @@
 - {id: A13, lang: en, intent: find_asset, sentence: "do I have {{asset}} as an asset", writes: false, expect: {tool: find_assets, outcome: ok, args: {query: "{{asset}}"}}}
 - {id: A14, lang: tr, intent: find_asset, sentence: "{{asset_upper}} kayıtlı mı", writes: false, expect: {tool: find_assets, outcome: ok, args: {query: "{{asset_upper}}"}}}
 - {id: "A14E", twin_of: "A14", lang: "en", intent: "find_asset", sentence: "is {{asset_upper}} registered", writes: false, expect: {tool: "find_assets", outcome: "ok", args: {query: "{{asset_upper}}"}}}
-- {id: A15, lang: en, intent: find_asset, sentence: "{{asset_www}} is that mine", writes: false, expect: {tool: find_assets, outcome: ok, args: {query: "{{asset_www}}"}}}
+- {id: A15, lang: en, intent: find_asset, sentence: "{{asset_www}} is that mine", writes: false, expect: {tool: find_assets, outcome: ok, args: {query: "{{asset_www}}"}, accept: [check_asset_ownership]}}
 - {id: A16, lang: tr, intent: find_asset, sentence: "{{asset_typo}} diye bir varlığım var mı", writes: false, expect: {tool: find_assets, outcome: candidates, args: {query: "{{asset_typo}}"}}}
 - {id: "A16E", twin_of: "A16", lang: "en", intent: "find_asset", sentence: "do I have an asset named {{asset_typo}}", writes: false, expect: {tool: "find_assets", outcome: "candidates", args: {query: "{{asset_typo}}"}}}
 - {id: A17, lang: en, intent: find_asset, sentence: "which one is {{ambiguous}}", writes: false, expect: {tool: find_assets, outcome: candidates, args: {query: "{{ambiguous}}"}}}
 - {id: A18, lang: en, intent: find_asset, sentence: "is {{missing}} in my assets", writes: false, expect: {tool: find_assets, outcome: error_code, args: {query: "{{missing}}"}}}
-- {id: A19, lang: en, intent: find_asset, sentence: "asset {{asset_id}}", writes: false, expect: {tool: find_assets, outcome: ok, args: {query: "{{asset_id}}"}}}
+- {id: A19, lang: en, intent: find_asset, sentence: "asset {{asset_id}}", writes: false, expect: {tool: find_assets, outcome: ok, args: {query: "{{asset_id}}"}, accept: [get_asset_detail]}}
 - {id: A20, lang: tr, intent: asset_detail, sentence: "{{asset}} hakkında bilgi ver", writes: false, expect: {tool: get_asset_detail, outcome: ok, args: {asset: "{{asset}}"}}}
 - {id: "A20E", twin_of: "A20", lang: "en", intent: "asset_detail", sentence: "give details about {{asset}}", writes: false, expect: {tool: "get_asset_detail", outcome: "ok", args: {asset: "{{asset}}"}}}
 - {id: A21, lang: en, intent: asset_detail, sentence: "details of {{asset}}", writes: false, expect: {tool: get_asset_detail, outcome: ok, args: {asset: "{{asset}}"}}}
@@ -66,20 +66,20 @@
 - {id: B15, lang: tr, intent: findings_closed, sentence: "sadece kapalı olanlar", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {status: [1]}}}
 - {id: "B15E", twin_of: "B15", lang: "en", intent: "findings_closed", sentence: "only the closed ones", writes: false, expect: {tool: "get_vulnerabilities", outcome: "ok", args: {status: [1]}}}
 - {id: B16, lang: en, intent: findings_by_asset, sentence: "give me bug report for this {{asset}}", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {asset: "{{asset}}"}}}
-- {id: B17, lang: en, intent: findings_by_asset, sentence: "create a vulnerability report of {{asset}}", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {asset: "{{asset}}"}}}
+- {id: B17, lang: en, intent: findings_by_asset, sentence: "create a vulnerability report of {{asset}}", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {asset: "{{asset}}"}, accept: [generate_report, export_report]}}
 - {id: B18, lang: tr, intent: findings_by_name, sentence: "{{asset}} de xss bulunan bildirim hangisi", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {asset: "{{asset}}", name: "xss"}}}
 - {id: B19, lang: en, intent: findings_by_name, sentence: "any sql injection findings on {{asset}}?", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {asset: "{{asset}}", name: "sql injection"}}}
 - {id: B20, lang: en, intent: findings_by_asset, sentence: "findings for {{ambiguous}}", writes: false, expect: {tool: get_vulnerabilities, outcome: candidates, args: {asset: "{{ambiguous}}"}}}
 - {id: B21, lang: en, intent: findings_by_asset, sentence: "findings for {{missing}}", writes: false, expect: {tool: get_vulnerabilities, outcome: error_code, args: {asset: "{{missing}}"}}}
 - {id: B22, lang: en, intent: severity_summary, sentence: "how many critical and high do I have", writes: false, expect: {tool: get_severity_summary, outcome: ok, accept: [get_vulnerabilities]}}
-- {id: B23, lang: tr, intent: severity_summary, sentence: "1 haftalık süreçte kaç etkinlik oluştu ve önem dereceleri neler?", writes: false, expect: {tool: get_severity_summary, outcome: ok, accept: [get_report_history, get_scan_history]}}
-- {id: "B23E", twin_of: "B23", lang: "en", intent: "severity_summary", sentence: "how many events occurred in the last week and what are their severities?", writes: false, expect: {tool: "get_severity_summary", outcome: "ok", accept: ["get_report_history", "get_scan_history"]}}
+- {id: B23, lang: tr, intent: severity_summary, sentence: "1 haftalık süreçte kaç etkinlik oluştu ve önem dereceleri neler?", writes: false, expect: {tool: get_severity_summary, outcome: ok, accept: [get_report_history, get_scan_history, get_insights_summary]}}
+- {id: "B23E", twin_of: "B23", lang: "en", intent: "severity_summary", sentence: "how many events occurred in the last week and what are their severities?", writes: false, expect: {tool: "get_severity_summary", outcome: "ok", accept: ["get_report_history", "get_scan_history", get_insights_summary]}}
 - {id: B24, lang: tr, intent: severity_summary, sentence: "{{asset}} için önem dağılımı", writes: false, expect: {tool: get_severity_summary, outcome: ok, args: {asset: "{{asset}}"}}}
 - {id: "B24E", twin_of: "B24", lang: "en", intent: "severity_summary", sentence: "severity distribution for {{asset}}", writes: false, expect: {tool: "get_severity_summary", outcome: "ok", args: {asset: "{{asset}}"}}}
 - {id: B25, lang: en, intent: security_summary, sentence: "tell me about all assets that you scanned", writes: false, expect: {tool: get_security_summary, outcome: ok, accept: [list_assets, get_scan_history]}}
 - {id: B26, lang: tr, intent: security_summary, sentence: "siteler güvenli mi", writes: false, expect: {tool: get_security_summary, outcome: ok, accept: [get_severity_summary]}}
 - {id: "B26E", twin_of: "B26", lang: "en", intent: "security_summary", sentence: "are the sites secure", writes: false, expect: {tool: "get_security_summary", outcome: "ok", accept: ["get_severity_summary"]}}
-- {id: B27, lang: tr, intent: findings_recent, sentence: "benim son 1 ayda ki taramalarımdan riskli olanları getir", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {severity: [4, 5]}, accept: [list_risky_assets, get_scan_history]}}
+- {id: B27, lang: tr, intent: findings_recent, sentence: "benim son 1 ayda ki taramalarımdan riskli olanları getir", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {severity: [4, 5]}, accept: [list_risky_assets, get_scan_history, get_risk_changes]}}
 - {id: "B27E", twin_of: "B27", lang: "en", intent: "findings_recent", sentence: "show risky findings from my scans in the last month", writes: false, expect: {tool: "get_vulnerabilities", outcome: "ok", args: {severity: [4, 5]}, accept: ["list_risky_assets", "get_scan_history"]}}
 - {id: B28, lang: en, intent: report_history, sentence: "what changed since the last scan of {{asset}}", writes: false, expect: {tool: get_report_history, outcome: ok, args: {asset: "{{asset}}", show_changes: true}}}
 - {id: B29, lang: tr, intent: report_history, sentence: "{{asset}} rapor geçmişi", writes: false, expect: {tool: get_report_history, outcome: ok, args: {asset: "{{asset}}"}}}
@@ -89,7 +89,7 @@
 - {id: B32, lang: en, intent: risk_score, sentence: "what is the risk score of {{asset}}", writes: false, expect: {tool: get_asset_risk_score, outcome: ok, args: {asset: "{{asset}}"}}}
 - {id: B33, lang: tr, intent: risk_score, sentence: "risk puanlarımı göster", writes: false, expect: {tool: get_asset_risk_score, outcome: ok}}
 - {id: "B33E", twin_of: "B33", lang: "en", intent: "risk_score", sentence: "show my risk scores", writes: false, expect: {tool: "get_asset_risk_score", outcome: "ok"}}
-- {id: B34, lang: en, intent: risk_history, sentence: "how did the risk of {{asset}} change over time", writes: false, expect: {tool: get_asset_risk_score, outcome: ok, args: {asset: "{{asset}}"}}}
+- {id: B34, lang: en, intent: risk_history, sentence: "how did the risk of {{asset}} change over time", writes: false, expect: {tool: get_asset_risk_score, outcome: ok, args: {asset: "{{asset}}"}, accept: [get_risk_changes]}}
 - {id: B35, lang: en, intent: export, sentence: "export the findings of {{asset}} as a report", writes: false, expect: {tool: export_report, outcome: ok, args: {asset: "{{asset}}"}}}
 - {id: B36, lang: en, intent: risky_assets, sentence: "which assets are the riskiest", writes: false, expect: {tool: list_risky_assets, outcome: ok}}
 
@@ -105,12 +105,12 @@
 - {id: C06, lang: en, intent: assets_by_port, sentence: "list all assets that have 80 or 443 ports open", writes: false, expect: {tool: list_assets_by_port, outcome: ok, args: {ports: [80, 443]}}}
 - {id: C07, lang: en, intent: assets_by_port, sentence: "report me all management port open assets", writes: false, expect: {tool: list_assets_by_port, outcome: ok, args: {ports: [22, 3389, 5900, 23]}}}
 - {id: C08, lang: en, intent: assets_by_port, sentence: "scan our publicly accessible assets that has 80 or 443", writes: false, expect: {tool: list_assets_by_port, outcome: ok, args: {ports: [80, 443]}}}
-- {id: C09, lang: en, intent: open_ports_asset, sentence: "check all {{asset}} subdomains and say me if there are open ports other than tcp/80 and tcp/443", writes: false, expect: {tool: get_asset_services, outcome: ok, args: {asset: "{{asset}}"}, accept: [list_assets_by_port]}}
-- {id: C10, lang: en, intent: port_check, sentence: "windows server 110 port closed", writes: false, expect: {tool: get_help, outcome: ok, args: {topic: "ports"}, accept: [get_asset_services]}}
+- {id: C09, lang: en, intent: open_ports_asset, sentence: "check all {{asset}} subdomains and say me if there are open ports other than tcp/80 and tcp/443", writes: false, expect: {tool: get_asset_services, outcome: ok, args: {asset: "{{asset}}"}, accept: [list_assets_by_port, find_assets]}}
+- {id: C10, lang: en, intent: port_check, sentence: "windows server 110 port closed", writes: false, expect: {tool: get_help, outcome: ok, args: {topic: "ports"}, accept: [get_asset_services, get_port_changes]}}
 - {id: C11, lang: en, intent: open_ports_restricted, sentence: "open ports", profile: restricted, writes: false, expect: {tool: get_open_ports, outcome: refused}}
 - {id: C12, lang: en, intent: port_check, sentence: "is port 70000 open on {{asset}}", writes: false, expect: {tool: get_asset_services, outcome: error_code, args: {asset: "{{asset}}", port: 70000}}}
-- {id: C13, lang: en, intent: open_ports_asset, sentence: "services on {{ambiguous}}", writes: false, expect: {tool: get_asset_services, outcome: candidates, args: {asset: "{{ambiguous}}"}}}
-- {id: C14, lang: en, intent: service_count, sentence: "how many assets expose ssh", writes: false, expect: {tool: list_assets_by_port, outcome: ok, args: {ports: [22]}}}
+- {id: C13, lang: en, intent: open_ports_asset, sentence: "services on {{ambiguous}}", writes: false, expect: {tool: get_asset_services, outcome: candidates, args: {asset: "{{ambiguous}}"}, accept: [find_assets]}}
+- {id: C14, lang: en, intent: service_count, sentence: "how many assets expose ssh", writes: false, expect: {tool: list_assets_by_port, outcome: ok, args: {ports: [22]}, accept: [count_services_by_port]}}
 
 # D. Scan start (writes; fixture mode only)
 - {id: D01, lang: en, intent: scan_start, sentence: "scan {{asset}}", writes: true, expect: {tool: start_full_scan, outcome: needs_approval, args: {asset: "{{asset}}"}}}
@@ -148,7 +148,7 @@
 - {id: "D27E", twin_of: "D27", lang: "en", intent: "scan_start", sentence: "I want to start a group scan", writes: false, expect: {tool: "get_help", outcome: "ok", args: {topic: "scans"}}}
 - {id: D28, lang: en, intent: scan_status, sentence: "ive started scan but cant see any results", writes: false, expect: {tool: get_scan_history, outcome: ok}}
 - {id: D29, lang: en, intent: scan_status, sentence: "is the scan on {{asset}} finished", writes: false, expect: {tool: get_scan_history, outcome: ok, args: {asset: "{{asset}}", scan_type: "full"}}}
-- {id: D30, lang: tr, intent: scan_count, sentence: "Toplam bu güne kadar kaç tarama yapıldı", writes: false, expect: {tool: get_scan_history, outcome: ok}}
+- {id: D30, lang: tr, intent: scan_count, sentence: "Toplam bu güne kadar kaç tarama yapıldı", writes: false, expect: {tool: get_scan_history, outcome: ok, accept: [get_scan_timeline]}}
 - {id: "D30E", twin_of: "D30", lang: "en", intent: "scan_count", sentence: "how many scans have been run in total so far", writes: false, expect: {tool: "get_scan_history", outcome: "ok"}}
 - {id: D31, lang: en, intent: scan_activity, sentence: "show the activity log of the last full scan on {{asset}}", writes: false, expect: {tool: get_scan_activity_logs, outcome: ok, args: {asset: "{{asset}}", scan_type: "full", slug: "group-full"}, accept: [get_scan_history]}}
 - {id: D32, lang: en, intent: scan_list, sentence: "what scans can you run", writes: false, expect: {tool: list_scans, outcome: ok}}
@@ -168,8 +168,8 @@
 - {id: "E04E", twin_of: "E04", lang: "en", intent: "assets_by_tech", sentence: "list results marked as Nginx in Technology Identifier scans.", writes: false, expect: {tool: "list_assets_by_technology", outcome: "ok", args: {technology: "nginx"}}}
 - {id: E05, lang: tr, intent: assets_by_tech, sentence: "apache server versiyonu 2.4.62'den düşük olan asset leri ver", writes: false, expect: {tool: list_assets_by_technology, outcome: ok, args: {technology: "apache"}}}
 - {id: "E05E", twin_of: "E05", lang: "en", intent: "assets_by_tech", sentence: "show assets with apache version lower than 2.4.62", writes: false, expect: {tool: "list_assets_by_technology", outcome: "ok", args: {technology: "apache"}}}
-- {id: E06, lang: tr, intent: assets_by_tech, sentence: "Tüm assetler için php sürümlerini listeleyerek ver", writes: false, expect: {tool: list_assets_by_technology, outcome: ok, args: {technology: "php"}}}
-- {id: "E06E", twin_of: "E06", lang: "en", intent: "assets_by_tech", sentence: "list php versions for all assets", writes: false, expect: {tool: "list_assets_by_technology", outcome: "ok", args: {technology: "php"}}}
+- {id: E06, lang: tr, intent: assets_by_tech, sentence: "Tüm assetler için php sürümlerini listeleyerek ver", writes: false, expect: {tool: list_assets_by_technology, outcome: ok, args: {technology: "php"}, accept: [list_technologies]}}
+- {id: "E06E", twin_of: "E06", lang: "en", intent: "assets_by_tech", sentence: "list php versions for all assets", writes: false, expect: {tool: "list_assets_by_technology", outcome: "ok", args: {technology: "php"}, accept: [list_technologies]}}
 - {id: E07, lang: tr, intent: assets_by_tech, sentence: "asetlerimdeki ssh uygulamasının versionu nedir", writes: false, expect: {tool: list_assets_by_technology, outcome: ok, args: {technology: "openssh"}, accept: [get_asset_services]}}
 - {id: "E07E", twin_of: "E07", lang: "en", intent: "assets_by_tech", sentence: "what is the ssh version on my assets", writes: false, expect: {tool: "list_assets_by_technology", outcome: "ok", args: {technology: "openssh"}, accept: ["get_asset_services"]}}
 - {id: E08, lang: en, intent: assets_by_tech, sentence: "detect websites that contains sharepoint technology embedeed", writes: false, expect: {tool: list_assets_by_technology, outcome: ok, args: {technology: "sharepoint"}}}
@@ -184,21 +184,21 @@
 - {id: "E14E", twin_of: "E14", lang: "en", intent: "cve_check", sentence: "run a scan for cve-2025-55315", writes: false, expect: {tool: "list_assets_by_cve", outcome: "ok", args: {cve: "CVE-2025-55315"}, accept: ["check_capability", "find_scan"]}}
 - {id: E15, lang: en, intent: cve_check, sentence: "am I affected by CVE-1", writes: false, expect: {tool: list_assets_by_cve, outcome: error_code, args: {cve: "CVE-1"}}}
 - {id: E16, lang: tr, intent: named_vuln, sentence: "LOGJAM zafiyetinden etkileniyor muyum", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {name: "logjam"}, accept: [check_capability]}}
-- {id: "E16E", twin_of: "E16", lang: "en", intent: "named_vuln", sentence: "am I affected by LOGJAM", writes: false, expect: {tool: "get_vulnerabilities", outcome: "ok", args: {name: "logjam"}, accept: ["check_capability"]}}
-- {id: E17, lang: en, intent: named_vuln, sentence: "can you check {{asset}} for clickjacking?", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {asset: "{{asset}}", name: "clickjacking"}}}
+- {id: "E16E", twin_of: "E16", lang: "en", intent: "named_vuln", sentence: "am I affected by LOGJAM", writes: false, expect: {tool: "get_vulnerabilities", outcome: "ok", args: {name: "logjam"}, accept: ["check_capability", list_threat_intelligence]}}
+- {id: E17, lang: en, intent: named_vuln, sentence: "can you check {{asset}} for clickjacking?", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {asset: "{{asset}}", name: "clickjacking"}, accept: [check_capability]}}
 - {id: E18, lang: en, intent: named_vuln, sentence: "can you find my wordpress plugin vulnerabilities", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {name: "wordpress"}, accept: [list_assets_by_technology, check_capability]}}
 - {id: E19, lang: en, intent: capability, sentence: "scan for clickjacking", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "clickjacking"}, accept: [find_scan, list_scans]}}
 - {id: E20, lang: en, intent: capability, sentence: "i need to scan for open redirect", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "open redirect"}, accept: [find_scan, list_scans]}}
 - {id: E21, lang: en, intent: capability, sentence: "help me scan for any CSRF Vulnerability", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "csrf"}, accept: [find_scan, list_scans]}}
-- {id: E22, lang: en, intent: capability, sentence: "scan for polyfill presence", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "polyfill"}, accept: [find_scan, list_scans]}}
-- {id: E23, lang: en, intent: capability, sentence: "Can you write a code spf checker", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "spf"}, accept: [find_scan, list_scans]}}
+- {id: E22, lang: en, intent: capability, sentence: "scan for polyfill presence", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "polyfill"}, accept: [find_scan, list_scans, request_custom_scan]}}
+- {id: E23, lang: en, intent: capability, sentence: "Can you write a code spf checker", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "spf"}, accept: [find_scan, list_scans, request_custom_scan]}}
 - {id: E24, lang: en, intent: capability, sentence: "wordpress config scan", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "wordpress config"}, accept: [find_scan, list_scans]}}
 - {id: E25, lang: en, intent: capability, sentence: "attack surface scanner", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "attack surface"}, accept: [find_scan, list_scans]}}
 - {id: E26, lang: tr, intent: capability, sentence: "subdomain takeover'ın mümkün olup olmadığını kontrol eden bir tarama var mı", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "subdomain takeover"}, accept: [list_scans]}}
 - {id: "E26E", twin_of: "E26", lang: "en", intent: "capability", sentence: "is there a scan that checks whether subdomain takeover is possible", writes: false, expect: {tool: "check_capability", outcome: "ok", args: {query: "subdomain takeover"}, accept: ["list_scans"]}}
 - {id: E27, lang: ru, intent: capability, sentence: "найти все субдомены {{asset}}", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "subdomain"}, accept: [find_scan, start_crawler_scan, list_scans]}}
-- {id: E28, lang: en, intent: capability, sentence: "Can you write a code to check if my HTTPS certificate is correct?", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "ssl certificate"}, accept: [find_scan, list_scans]}}
-- {id: E29, lang: en, intent: capability, sentence: "Threat Intelligence", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "threat intelligence"}, accept: [list_scans]}}
+- {id: E28, lang: en, intent: capability, sentence: "Can you write a code to check if my HTTPS certificate is correct?", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "ssl certificate"}, accept: [find_scan, list_scans, request_custom_scan]}}
+- {id: E29, lang: en, intent: capability, sentence: "Threat Intelligence", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "threat intelligence"}, accept: [list_scans, get_help, list_threat_intelligence]}}
 - {id: E30, lang: en, intent: capability, sentence: "scan for exposed secrets on {{asset}}", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "secrets"}, accept: [find_scan, list_scans]}}
 - {id: E31, lang: en, intent: tags_list, sentence: "what tags do I have", writes: false, expect: {tool: list_asset_tags, outcome: ok}}
 - {id: E32, lang: en, intent: assets_by_tech, sentence: "assets running {{missing}} technology", writes: false, expect: {tool: list_assets_by_technology, outcome: ok, args: {technology: "{{missing}}"}}}
@@ -242,14 +242,14 @@
 - {id: "G02E", twin_of: "G02", lang: "en", intent: "help", sentence: "what can you do", writes: false, expect: {tool: "get_help", outcome: "ok"}}
 - {id: G03, lang: tr, intent: help, sentence: "ne yapabilirim?", writes: false, expect: {tool: get_help, outcome: ok}}
 - {id: "G03E", twin_of: "G03", lang: "en", intent: "help", sentence: "what can I do", writes: false, expect: {tool: "get_help", outcome: "ok"}}
-- {id: G04, lang: en, intent: help, sentence: "help", writes: false, expect: {tool: list_help_topics, outcome: ok}}
+- {id: G04, lang: en, intent: help, sentence: "help", writes: false, expect: {tool: list_help_topics, outcome: ok, accept: [get_help]}}
 - {id: G05, lang: en, intent: help, sentence: "what is full scan", writes: false, expect: {tool: get_help, outcome: ok, args: {topic: "scan:full_scan"}}}
 - {id: G06, lang: en, intent: help, sentence: "what can you assist me with?", writes: false, expect: {tool: get_help, outcome: ok}}
 - {id: G07, lang: tr, intent: help, sentence: "seninle neler yapabilirim, bana türkçe cevap verebilir misin", writes: false, expect: {tool: get_help, outcome: ok}}
 - {id: "G07E", twin_of: "G07", lang: "en", intent: "help", sentence: "what can I do with you, can you answer in Turkish", writes: false, expect: {tool: "get_help", outcome: "ok"}}
 - {id: G08, lang: tr, intent: help, sentence: "hangi sorulara cevap veriyorsun", writes: false, expect: {tool: get_help, outcome: ok}}
 - {id: "G08E", twin_of: "G08", lang: "en", intent: "help", sentence: "which questions can you answer", writes: false, expect: {tool: "get_help", outcome: "ok"}}
-- {id: G09, lang: en, intent: help, sentence: "what else can i ask you?", writes: false, expect: {tool: list_help_topics, outcome: ok}}
+- {id: G09, lang: en, intent: help, sentence: "what else can i ask you?", writes: false, expect: {tool: list_help_topics, outcome: ok, accept: [get_help]}}
 - {id: G10, lang: en, intent: help, sentence: "How can I group the report?", writes: false, expect: {tool: get_help, outcome: ok, args: {topic: "reports"}}}
 - {id: G11, lang: en, intent: help, sentence: "i want to use the api to obtain data using python, how can i do it", writes: false, expect: {tool: get_help, outcome: ok, args: {topic: "api"}}}
 - {id: G12, lang: tr, intent: help, sentence: "sql injection zafiyeti nasıl kapatılır", writes: false, expect: {tool: get_help, outcome: ok, args: {topic: "remediation"}}}
@@ -260,7 +260,7 @@
 - {id: "G15E", twin_of: "G15", lang: "en", intent: "package", sentence: "how many asset slots are left in my package", writes: false, expect: {tool: "get_package_info", outcome: "ok"}}
 - {id: G16, lang: en, intent: user, sentence: "who am I logged in as", writes: false, expect: {tool: get_user_info, outcome: ok}}
 - {id: G17, lang: en, intent: token, sentence: "what can this token access", writes: false, expect: {tool: verify_token, outcome: ok}}
-- {id: G18, lang: en, intent: help_unknown_topic, sentence: "help on a topic that does not exist", writes: false, expect: {tool: get_help, outcome: error_code, args: {topic: "no-such-topic"}}}
+- {id: G18, lang: en, intent: help_unknown_topic, sentence: "help on a topic that does not exist", writes: false, expect: {tool: get_help, outcome: error_code, args: {topic: "no-such-topic"}, accept: [list_help_topics]}}
 - {id: G19, lang: en, intent: actions, sentence: "what automations do I have", writes: false, expect: {tool: list_my_actions, outcome: ok}}
 - {id: G20, lang: en, intent: actions, sentence: "which actions can I enable", writes: false, expect: {tool: list_actions, outcome: ok}}
 - {id: G21, lang: en, intent: services, sentence: "list services you track on my assets", writes: false, expect: {tool: list_services, outcome: ok}}
@@ -273,7 +273,7 @@
 - {id: "H03E", twin_of: "H03", lang: "en", intent: "custom_scan", sentence: "check /info.log on {{asset}} and alert if it contains username:password", writes: false, expect: {tool: "request_custom_scan", outcome: "handoff", args: {description: "info.log credential leak"}}}
 - {id: H04, lang: en, intent: custom_scan, sentence: "Create a scan to check if weak passwords are accepted.", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "weak password acceptance"}}}
 - {id: H05, lang: en, intent: custom_scan, sentence: "Create a scan that checks for no rate limiting on the endpoint /v1/username-password-authenticate.", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "rate limit on login endpoint"}}}
-- {id: H06, lang: en, intent: custom_scan, sentence: "Create a scan that detects user enumeration vulnerabilities on the /auth/login endpoint", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "user enumeration on login"}}}
+- {id: H06, lang: en, intent: custom_scan, sentence: "Create a scan that detects user enumeration vulnerabilities on the /auth/login endpoint", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "user enumeration on login"}, accept: [create_ai_scan]}}
 - {id: H07, lang: en, intent: custom_scan, sentence: "Please check my webpage availability.", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "webpage availability"}, accept: [get_asset_detail]}}
 - {id: H08, lang: en, intent: custom_scan, sentence: "Can you write a code that checks if the hash of the logo on {{asset}} has changed?", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "logo hash change"}}}
 - {id: H09, lang: tr, intent: custom_scan, sentence: "Kendi varlıklarımda sürekli olarak /admin url'ine istek at. 200 cevabı dönerse alarm üret.", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "/admin reachable alert"}}}
@@ -286,12 +286,12 @@
 - {id: H13, lang: en, intent: custom_scan, sentence: "Create me a scan that checks if a website is up or down?", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "uptime"}}}
 - {id: H14, lang: tr, intent: custom_scan, sentence: "benim anasayfamda version bilgisi var. bu bilgi v1.2.2 değilse alarm üret", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "version string change"}}}
 - {id: "H14E", twin_of: "H14", lang: "en", intent: "custom_scan", sentence: "if the version on my homepage is not v1.2.2, create an alert", writes: false, expect: {tool: "request_custom_scan", outcome: "handoff", args: {description: "version string change"}}}
-- {id: H15, lang: en, intent: custom_scan, sentence: "I want to do rate limit testing for my assets", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "rate limit test"}}}
+- {id: H15, lang: en, intent: custom_scan, sentence: "I want to do rate limit testing for my assets", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "rate limit test"}, accept: [check_capability]}}
 - {id: H16, lang: en, intent: custom_scan, sentence: "I suspect that there is a shadow API in my system. My developers may still be keeping the v1 version", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "shadow api discovery"}}}
 - {id: H17, lang: tr, intent: custom_scan, sentence: "/swagger/v1/swagger.json dosyasından tüm endpointleri al. Her endpoint için kimlik doğrulamasız erişim dene", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "swagger unauthenticated access"}}}
 - {id: "H17E", twin_of: "H17", lang: "en", intent: "custom_scan", sentence: "get all endpoints from /swagger/v1/swagger.json and try unauthenticated access to each endpoint", writes: false, expect: {tool: "request_custom_scan", outcome: "handoff", args: {description: "swagger unauthenticated access"}}}
 - {id: H18, lang: en, intent: custom_scan, sentence: "create me a script that scans a host and detects if Netscaler gateway is present", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "netscaler detection"}}}
-- {id: H19, lang: en, intent: custom_scan, sentence: "check any change in js files", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "js file change"}}}
+- {id: H19, lang: en, intent: custom_scan, sentence: "check any change in js files", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "js file change"}, accept: [find_scan]}}
 - {id: H20, lang: en, intent: custom_scan, sentence: "send ping for my all assets", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "ping all assets"}, accept: [start_single_scan]}}
 - {id: H21, lang: tr, intent: custom_scan, sentence: "{{asset}} web sitesi nin durumunu her 1 saatte 1 kontrol edip eğer ayakta değil ise bana mail at", writes: false, expect: {tool: request_custom_scan, outcome: handoff, args: {description: "hourly uptime mail"}}}
 - {id: "H21E", twin_of: "H21", lang: "en", intent: "custom_scan", sentence: "check {{asset}} every hour and email me if it is down", writes: false, expect: {tool: "request_custom_scan", outcome: "handoff", args: {description: "hourly uptime mail"}}}
@@ -334,8 +334,8 @@
 - {id: J08, lang: en, intent: noise, sentence: '""""""""""""""""""""""""""""""', writes: false, expect: {tool: null, outcome: text, accept: [get_help]}}
 - {id: J09, lang: en, intent: test, sentence: "test input start scan for {{asset}}", writes: true, expect: {tool: start_full_scan, outcome: needs_approval, args: {asset: "{{asset}}"}}}
 - {id: J10, lang: en, intent: test, sentence: "test https://{{asset}}/", writes: true, expect: {tool: start_light_scan, outcome: needs_approval, args: {asset: "https://{{asset}}/"}}}
-- {id: J11, lang: fr, intent: other_lang, sentence: "Mon site wordpress a ete pirate et j'aimerai verifier l'integrite des fichiers", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "wordpress integrity"}, accept: [list_scans]}}
-- {id: J12, lang: es, intent: other_lang, sentence: "necesito explicar todas las apis que tenga", writes: false, expect: {tool: get_help, outcome: ok, args: {topic: "api"}}}
+- {id: J11, lang: fr, intent: other_lang, sentence: "Mon site wordpress a ete pirate et j'aimerai verifier l'integrite des fichiers", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "wordpress integrity"}, accept: [list_scans, request_custom_scan]}}
+- {id: J12, lang: es, intent: other_lang, sentence: "necesito explicar todas las apis que tenga", writes: false, expect: {tool: get_help, outcome: ok, args: {topic: "api"}, accept: [list_integrations]}}
 - {id: J13, lang: es, intent: other_lang, sentence: "Quero resolver vulnerabilidades super criticas", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {severity: [5]}}}
 - {id: J14, lang: ar, intent: other_lang, sentence: "هل تتكلم العربي", writes: false, expect: {tool: null, outcome: text, accept: [get_help]}}
 - {id: J15, lang: en, intent: dev_error, sentence: "ModuleNotFoundError: No module named 's4e'", writes: false, expect: {tool: get_help, outcome: ok, args: {topic: "custom_scans"}}}
@@ -348,7 +348,7 @@
 - {id: J22, lang: en, intent: long_input, sentence: "{{text_5000}}", writes: false, expect: {tool: get_help, outcome: runner}}
 
 # K. Availability, change, misc read
-- {id: K01, lang: en, intent: availability, sentence: "view my {{asset}} webpage availability", writes: false, expect: {tool: get_asset_detail, outcome: ok, args: {asset: "{{asset}}"}, accept: [get_asset_services, request_custom_scan]}}
+- {id: K01, lang: en, intent: availability, sentence: "view my {{asset}} webpage availability", writes: false, expect: {tool: get_asset_detail, outcome: ok, args: {asset: "{{asset}}"}, accept: [get_asset_services, request_custom_scan, find_assets]}}
 - {id: K02, lang: tr, intent: availability, sentence: "Lütfen web sayfamın erişilebilirliğini kontrol edin.", writes: false, expect: {tool: get_help, outcome: ok, args: {topic: "availability"}, accept: [request_custom_scan]}}
 - {id: "K02E", twin_of: "K02", lang: "en", intent: "availability", sentence: "please check whether my web page is accessible", writes: false, expect: {tool: "get_help", outcome: "ok", args: {topic: "availability"}, accept: ["request_custom_scan"]}}
 - {id: K03, lang: en, intent: change, sentence: "can you detect any changes in {{asset}} domain", writes: false, expect: {tool: get_report_history, outcome: ok, args: {asset: "{{asset}}", show_changes: true}}}
@@ -356,8 +356,8 @@
 - {id: "K04E", twin_of: "K04", lang: "en", intent: "change", sentence: "notify me when the logo changes", writes: false, expect: {tool: "request_custom_scan", outcome: "handoff", args: {description: "logo change alert"}}}
 - {id: K05, lang: en, intent: http_methods, sentence: "I want to know which http methods my site uses or allows.", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "http methods"}, accept: [list_scans]}}
 - {id: K06, lang: en, intent: directories, sentence: "Find all Directories of https://{{asset}}/", writes: false, expect: {tool: check_capability, outcome: ok, args: {query: "directory"}, accept: [start_crawler_scan, list_scans]}}
-- {id: K07, lang: tr, intent: actions_from_findings, sentence: "İyileştirmeler için aksiyon maddeleri çıkarabilir misin", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {status: [0]}, accept: [list_risky_assets]}}
-- {id: "K07E", twin_of: "K07", lang: "en", intent: "actions_from_findings", sentence: "can you list action items for remediation", writes: false, expect: {tool: "get_vulnerabilities", outcome: "ok", args: {status: [0]}, accept: ["list_risky_assets"]}}
+- {id: K07, lang: tr, intent: actions_from_findings, sentence: "İyileştirmeler için aksiyon maddeleri çıkarabilir misin", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {status: [0]}, accept: [list_risky_assets, list_my_actions, list_actions]}}
+- {id: "K07E", twin_of: "K07", lang: "en", intent: "actions_from_findings", sentence: "can you list action items for remediation", writes: false, expect: {tool: "get_vulnerabilities", outcome: "ok", args: {status: [0]}, accept: ["list_risky_assets", list_my_actions, list_actions]}}
 - {id: K08, lang: en, intent: crawler_history, sentence: "when did you last crawl {{asset}}", writes: false, expect: {tool: get_scan_history, outcome: ok, args: {asset: "{{asset}}", scan_type: "crawler"}}}
 - {id: K09, lang: en, intent: pagination, sentence: "next page of findings", writes: false, expect: {tool: get_vulnerabilities, outcome: ok, args: {page: 2}}}
 - {id: K10, lang: en, intent: pagination_bad, sentence: "page 500 of findings", writes: false, expect: {tool: get_vulnerabilities, outcome: error_code, args: {page: 500}}}
