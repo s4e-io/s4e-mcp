@@ -494,7 +494,7 @@ Example: "how do I start a scan?"`,
   },
   {
     name: "list_help_topics",
-    description: `Use when: the user wants the list of available help topics.
+    description: `Use when: the user wants the list of help topics or what else they can ask (one topic: get_help).
 Do not use when: they already named a topic; use get_help instead.
 Example: "what help topics are there?"`,
     schema: z.object({}),
@@ -646,7 +646,7 @@ Example: "crawl example.com"`,
   },
   {
     name: "check_capability",
-    description: `Use when: user asks if S4E can check or scan a named issue (clickjacking, csrf, spf) without running scans.
+    description: `Use when: asks if S4E can scan for a named issue (clickjacking, spf, https cert) without scanning.
 Do not use when: it is a product question; this only searches the scan catalog.
 Example: "can S4E scan for SQL injection?"`,
     schema: z.object({
@@ -953,7 +953,7 @@ Example: "alert me if backup.zip appears on my site"`,
   // ==================== ASSET TOOLS ====================
   {
     name: "find_assets",
-    description: `Use when: an asset name or id is loose, mistyped, or has www or https.
+    description: `Use when: one asset name or id (loose, mistyped, www, https): does it exist, is it registered or mine.
 Do not use when: a similar result must be picked; return candidates and ask.
 Example: "do I have an asset like example.com?"`,
     schema: z.object({
@@ -1360,7 +1360,7 @@ Example: "delete example.com from the inventory"`,
   },
   {
     name: "list_technologies",
-    description: `Use when: the user asks what technologies appear across their assets.
+    description: `Use when: technologies or versions across all assets, or which are outdated (not one technology).
 Do not use when: they ask assets for one technology; use list_assets_by_technology.
 Example: "which technologies do my assets use?" outdated_only filters client side with cve_count > 0.`,
     schema: z.object({
@@ -1409,7 +1409,7 @@ Example: "which technologies do my assets use?" outdated_only filters client sid
   },
   {
     name: "list_assets_by_technology",
-    description: `Use when: the user asks which assets run one technology.
+    description: `Use when: assets running one named technology or version (wordpress, nginx, apache, php).
 Do not use when: they ask for all technologies; use list_technologies.
 Example: "assets running wordpress"`,
     schema: z.object({
@@ -1463,7 +1463,7 @@ Example: "assets running wordpress"`,
   },
   {
     name: "list_assets_by_cve",
-    description: `Use when: the user asks which assets are affected by one CVE.
+    description: `Use when: which of the user's assets are affected by a named CVE (not the findings list).
 Do not use when: the CVE code format is unknown; confirm a valid CVE first.
 Example: "assets affected by CVE-2024-3094"`,
     schema: z.object({
@@ -1526,7 +1526,7 @@ Example: "assets affected by CVE-2024-3094"`,
   },
   {
     name: "get_asset_detail",
-    description: `Use when: the user wants the detail of one exact asset.
+    description: `Use when: detail of one exact, resolved asset (loose or ambiguous name: find_assets first).
 Do not use when: the name is ambiguous; resolve the candidates first.
 Example: "show details for example.com"`,
     schema: z.object({
@@ -1572,7 +1572,7 @@ Example: "show details for example.com"`,
   },
   {
     name: "get_asset_risk_score",
-    description: `Use when: the user asks current risk scores for the account or named assets.
+    description: `Use when: current risk score of one named asset or all (riskiest: list_risky_assets).
 Do not use when: they want the finding rows; use get_vulnerabilities.
 Example: "what is the risk score of example.com?"`,
     schema: z.object({
@@ -1640,7 +1640,7 @@ Example: "what is the risk score of example.com?"`,
   },
   {
     name: "list_risky_assets",
-    description: `Use when: the user asks which assets are currently the riskiest.
+    description: `Use when: which assets are currently the riskiest (one asset score: get_asset_risk_score).
 Do not use when: they need one asset score detail; use get_asset_risk_score.
 Example: "which assets are the riskiest?"`,
     schema: z.object({
@@ -1908,7 +1908,7 @@ Example: "add example.com to my assets"`,
   },
   {
     name: "check_asset_ownership",
-    description: `Use when: the user asks whether names can be added or who owns them.
+    description: `Use when: whether a name can be added or who owns it (already in my assets: find_assets).
 Do not use when: they want the names added; use add_assets after approval.
 Example: "can I add example.com?"`,
     schema: z.object({
@@ -2158,7 +2158,7 @@ Example: "set the crawler header X-Test on example.com"`,
   // ==================== REPORT TOOLS ====================
   {
     name: "get_vulnerabilities",
-    description: `Use when: findings list, or one finding's full output via finding/finding_id (other filters ignored).
+    description: `Use when: show or list findings in chat by status, severity or asset (a file is export_report).
 Do not use when: the asset is ambiguous or only severity counts are wanted.
 Example: "any critical findings on example.com?"`,
     schema: z.object({
@@ -2463,7 +2463,7 @@ Example: "mark these findings as false positive"`,
   },
   {
     name: "export_report",
-    description: `Use when: the user asks to export findings in PDF, CSV, JSON, or HTML.
+    description: `Use when: findings wanted as a PDF, CSV, JSON or HTML file (rows in chat: get_vulnerabilities).
 Do not use when: they only want rows in chat; use get_vulnerabilities.
 Example: "export critical findings as csv"`,
     schema: z.object({
@@ -2589,7 +2589,7 @@ Example: "give me my security summary"`,
   },
   {
     name: "get_scan_history",
-    description: `Use when: the user asks about recent scans and their status.
+    description: `Use when: recent scans, how many scans ran and their status (reports of one asset: get_report_history).
 Do not use when: they want findings or report history for one asset.
 Example: "show my recent scans"`,
     schema: z.object({
@@ -3114,7 +3114,7 @@ Example: "show activity logs for this full scan"`,
   // ==================== REPORT EXTRAS ====================
   {
     name: "get_report_history",
-    description: `Use when: the user asks about past reports for one scan or one asset.
+    description: `Use when: past reports, or what changed since the last scan, for one asset (current: get_vulnerabilities).
 Do not use when: they want current findings; use get_vulnerabilities.
 Example: "when was example.com last reported on?"`,
     schema: z.object({
@@ -3653,7 +3653,7 @@ Example: "delete this action assignment"`,
   // ==================== SERVICE MANAGER TOOLS ====================
   {
     name: "get_asset_services",
-    description: `Use when: the user asks which ports are open on one exact asset.
+    description: `Use when: which ports or services are open on one named asset.
 Do not use when: the asset name is ambiguous; return candidates first.
 Example: "is port 443 open on example.com?"`,
     schema: z.object({
@@ -3711,7 +3711,7 @@ Example: "is port 443 open on example.com?"`,
   },
   {
     name: "list_assets_by_port",
-    description: `Use when: the user asks which assets expose one or more ports.
+    description: `Use when: which or how many assets expose a port or service (one asset's ports: get_asset_services).
 Do not use when: they ask services for one asset; use get_asset_services.
 Example: "assets with 22, 80, or 443 open"`,
     schema: z.object({
@@ -3807,7 +3807,7 @@ Example: "list active services on port 443"`,
   },
   {
     name: "count_services_by_port",
-    description: `Use when: the user wants how many assets have each open port.
+    description: `Use when: counts of assets per open port (listing the assets: list_assets_by_port).
 Do not use when: they want service rows; use list_services instead.
 Example: "which ports are most common?"`,
     schema: z.object({

@@ -138,7 +138,7 @@ Example: "category trends for 30 days"`,
   },
   {
     name: "get_risk_changes",
-    description: `Use when: which assets changed risk score in a period.
+    description: `Use when: which assets changed risk score, or how an asset's risk moved over a period.
 Do not use when: they want one asset's current score; use get_asset_risk.
 Example: "assets whose risk worsened in 30 days"`,
     schema: z.object({
