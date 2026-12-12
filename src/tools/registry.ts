@@ -469,14 +469,17 @@ Example: "which account is this?"`,
   // ==================== HELP TOOLS ====================
   {
     name: "get_help",
-    description: `Use when: the user asks what S4E or the operator can do, or how a feature works.
+    description: `Use when: the user asks what S4E can do, how a feature works, or which help topics exist.
 Do not use when: they want live account data, findings, or a scan.
-Example: "how do I start a scan?"`,
+Example: "how do I start a scan?" (topic "list" lists topics)`,
     schema: z.object({
       topic: z.string().max(2048).optional().default("overview").describe("Help topic"),
     }),
     handler: async (_client, params) => {
       const topic = (params.topic as string) || "overview";
+      if (topic === "list") {
+        return createToolResult({ success: true, topics: listTopics() });
+      }
       if (!(topic in ALL_TOPICS)) {
         return {
           ok: false,
@@ -489,20 +492,6 @@ Example: "how do I start a scan?"`,
         success: true,
         topic,
         text: helpText,
-      });
-    },
-  },
-  {
-    name: "list_help_topics",
-    description: `Use when: the user wants the list of help topics or what else they can ask (one topic: get_help).
-Do not use when: they already named a topic; use get_help instead.
-Example: "what help topics are there?"`,
-    schema: z.object({}),
-    handler: async () => {
-      const topicList = listTopics();
-      return createToolResult({
-        success: true,
-        topics: topicList,
       });
     },
   },
@@ -1360,16 +1349,61 @@ Example: "delete example.com from the inventory"`,
   },
   {
     name: "list_technologies",
-    description: `Use when: technologies or versions across all assets, or which are outdated (not one technology).
-Do not use when: they ask assets for one technology; use list_assets_by_technology.
-Example: "which technologies do my assets use?" outdated_only filters client side with cve_count > 0.`,
+    description: `Use when: technologies or versions in use, or which assets run one named technology (wordpress, nginx).
+Do not use when: the user wants findings or CVEs; use get_vulnerabilities.
+Example: "assets running wordpress"`,
     schema: z.object({
+      technology: z.string().min(1).max(2048).optional().describe("One technology name; returns the assets that run it. Omit to list all technologies."),
       search: z.string().max(2048).optional(),
-      outdated_only: z.boolean().optional(),
+      outdated_only: z.boolean().optional().describe("Only technologies with known CVEs (filtered client side with cve_count > 0)"),
       page: z.number().int().min(1).max(100).optional().default(1),
       per_page: z.number().int().min(1).max(100).optional().default(20),
     }),
     handler: async (client, params) => {
+      if (typeof params.technology === "string" && params.technology.length > 0) {
+const technology = String(params.technology);
+        const page = (params.page as number) || 1;
+        const per_page = (params.per_page as number) || 20;
+        const result = await getTechnologyAssets(client, { search: technology, page, per_page });
+        if (!result.success || !result.data) return toToolError(result);
+        const rows = (result.data.data || []) as Array<Record<string, unknown>>;
+        const compact = rows.map((row) => ({
+          asset: (row.asset as string | undefined) ?? null,
+          asset_id: (row.asset_id as number | undefined) ?? null,
+          vendor: (row.vendor as string | undefined) ?? null,
+          product: (row.product as string | undefined) ?? null,
+          version: (row.version as string | undefined) ?? null,
+        }));
+        const paging = buildPaging({
+          total: result.data.count ?? rows.length,
+          page,
+          perPage: per_page,
+          shown: compact.length,
+        });
+        return createToolResult({
+          success: true,
+          message:
+            compact.length > 0
+              ? `${compact.length} asset(s) matched technology "${technology}"`
+              : `No assets matched technology "${technology}"`,
+          formatted:
+            `${paging.line}\n` +
+            (compact.length === 0
+              ? "No assets found."
+              : compact
+                  .map(
+                    (row) =>
+                      `- ${row.asset ?? "unknown"} (#${row.asset_id ?? "?"}) ${row.vendor ?? ""} ${row.product ?? ""} ${row.version ?? ""}`.trim()
+                  )
+                  .join("\n")),
+          data: compact,
+          total: paging.total,
+          page: paging.page,
+          per_page: paging.per_page,
+          info: { total_count: paging.total },
+        });
+
+      }
       const search = params.search as string | undefined;
       const outdatedOnly = Boolean(params.outdated_only);
       const page = (params.page as number) || 1;
@@ -1404,60 +1438,6 @@ Example: "which technologies do my assets use?" outdated_only filters client sid
           total_count: paging.total,
           ...(outdatedOnly ? { note: "outdated_only is filtered client side using cve_count > 0" } : {}),
         },
-      });
-    },
-  },
-  {
-    name: "list_assets_by_technology",
-    description: `Use when: assets running one named technology or version (wordpress, nginx, apache, php).
-Do not use when: they ask for all technologies; use list_technologies.
-Example: "assets running wordpress"`,
-    schema: z.object({
-      technology: z.string().min(1).max(2048),
-      page: z.number().int().min(1).max(100).optional().default(1),
-      per_page: z.number().int().min(1).max(100).optional().default(20),
-    }),
-    handler: async (client, params) => {
-      const technology = String(params.technology);
-      const page = (params.page as number) || 1;
-      const per_page = (params.per_page as number) || 20;
-      const result = await getTechnologyAssets(client, { search: technology, page, per_page });
-      if (!result.success || !result.data) return toToolError(result);
-      const rows = (result.data.data || []) as Array<Record<string, unknown>>;
-      const compact = rows.map((row) => ({
-        asset: (row.asset as string | undefined) ?? null,
-        asset_id: (row.asset_id as number | undefined) ?? null,
-        vendor: (row.vendor as string | undefined) ?? null,
-        product: (row.product as string | undefined) ?? null,
-        version: (row.version as string | undefined) ?? null,
-      }));
-      const paging = buildPaging({
-        total: result.data.count ?? rows.length,
-        page,
-        perPage: per_page,
-        shown: compact.length,
-      });
-      return createToolResult({
-        success: true,
-        message:
-          compact.length > 0
-            ? `${compact.length} asset(s) matched technology "${technology}"`
-            : `No assets matched technology "${technology}"`,
-        formatted:
-          `${paging.line}\n` +
-          (compact.length === 0
-            ? "No assets found."
-            : compact
-                .map(
-                  (row) =>
-                    `- ${row.asset ?? "unknown"} (#${row.asset_id ?? "?"}) ${row.vendor ?? ""} ${row.product ?? ""} ${row.version ?? ""}`.trim()
-                )
-                .join("\n")),
-        data: compact,
-        total: paging.total,
-        page: paging.page,
-        per_page: paging.per_page,
-        info: { total_count: paging.total },
       });
     },
   },

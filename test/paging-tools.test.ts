@@ -10,7 +10,7 @@ describe("paged list tools", () => {
     { name: "get_scan_history", args: { page: 1, per_page: 10 } },
     { name: "get_report_history", args: { page: 1, per_page: 20 } },
     { name: "list_technologies", args: { page: 1, per_page: 20 } },
-    { name: "list_assets_by_technology", args: { technology: "nginx", page: 1, per_page: 20 } },
+    { name: "list_technologies", args: { technology: "nginx", page: 1, per_page: 20 } },
     { name: "list_assets_by_cve", args: { cve: "CVE-2024-3094", page: 1, per_page: 20 } },
     { name: "list_assets_by_tag", args: { tag: "prod", page: 1, per_page: 20 } },
     { name: "list_assets_by_port", args: { ports: [443], page: 1, per_page: 20 } },

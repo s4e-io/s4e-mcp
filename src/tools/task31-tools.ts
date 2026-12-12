@@ -690,7 +690,7 @@ Example: "set report company name to Acme"`,
   {
     name: "list_technology_tags",
     description: `Use when: technology tags with risk or technology counts.
-Do not use when: they want assets for one technology; use list_assets_by_technology.
+Do not use when: they want assets for one technology; use list_technologies with technology.
 Example: "list technology tags"`,
     schema: z.object({}),
     handler: async (client) => {

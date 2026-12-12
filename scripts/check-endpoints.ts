@@ -25,7 +25,7 @@ const MINIMAL_ARGS: Record<string, Record<string, unknown>> = {
   query_assets: { query: "type = domain", per_page: 5 },
   get_asset_detail: { asset: FIXTURE_EVAL_ENV.asset },
   list_assets_by_tag: { tag: FIXTURE_EVAL_ENV.tag },
-  list_assets_by_technology: { search: "nginx" },
+  list_technologies: { technology: "nginx" },
   list_assets_by_cve: { cve: "CVE-2024-0001" },
   list_assets_by_port: { port: 443 },
   list_technologies: {},
