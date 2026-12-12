@@ -204,7 +204,7 @@ const scanHttpRequestSchema = z
 export const TASK39_TOOL_DEFINITIONS: ToolDefinition[] = [
   {
     name: "scan_http_request",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to replay one custom HTTP request against a URL (write, needs approval).
 Do not use when: a normal single scan without a custom HTTP request is enough.
 Example: "replay this POST to https://alpha.example.test/login with xss"`,
     schema: scanHttpRequestSchema,
@@ -351,7 +351,7 @@ Example: "replay this POST to https://alpha.example.test/login with xss"`,
   },
   {
     name: "create_ai_scan",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to generate an AI scan from a description (write, needs approval).
 Do not use when: they only need the custom-scan builder link; use request_custom_scan.
 Example: "generate an AI scan that flags backup.zip on my sites"`,
     schema: z

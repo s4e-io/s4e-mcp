@@ -365,7 +365,7 @@ Example: "list my latest notifications"`,
   },
   {
     name: "update_enrichment_setting",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to change crawler enrichment settings for an asset (write, needs approval).
 Do not use when: they want include/exclude URL rules; use add/remove URL tools.
 Example: "disable crawler enrichment on example.com"`,
     schema: z.object({
@@ -409,7 +409,7 @@ Example: "disable crawler enrichment on example.com"`,
   },
   {
     name: "remove_excluded_urls",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to stop excluding URLs from crawling an asset (write, needs approval).
 Do not use when: URLs must stay excluded; use add_excluded_urls to add more.
 Example: "stop excluding /logout from example.com crawls"`,
     schema: z.object({
@@ -446,7 +446,7 @@ Example: "stop excluding /logout from example.com crawls"`,
   },
   {
     name: "remove_included_urls",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to remove URLs from the crawler include list (write, needs approval).
 Do not use when: URLs must stay included; use add_included_urls to add more.
 Example: "remove /admin from the crawler include list on example.com"`,
     schema: z.object({
@@ -589,7 +589,7 @@ Example: "scan category counts"`,
   },
   {
     name: "start_verification",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to start ownership verification of an asset (write, needs approval).
 Do not use when: the asset is already verified; check get_asset_detail first.
 Example: "start ownership verification for example.com"`,
     schema: z.object({
@@ -647,7 +647,7 @@ Example: "what is my report branding?"`,
   },
   {
     name: "set_branding",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to set the company name used in reports (write, needs approval).
 Do not use when: they want to upload a logo file; only company_name is supported here.
 Example: "set report company name to Acme"`,
     schema: z.object({

@@ -260,7 +260,7 @@ async function resolveStatusList(
 export const TASK33_TOOL_DEFINITIONS: ToolDefinition[] = [
   {
     name: "generate_report",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to create a report document (executive or technical PDF) (write, needs approval).
 Do not use when: they only want finding rows in chat; use get_vulnerabilities.
 Example: "generate the executive risk PDF for my assets"`,
     schema: z.object({
@@ -505,7 +505,7 @@ Example: "list security.txt reports"`,
   },
   {
     name: "delete_tag",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to delete a tag (write, needs approval).
 Do not use when: they only want to rename a tag; use rename_tag.
 Example: "delete the prod tag"`,
     schema: z.object({
@@ -549,7 +549,7 @@ Example: "delete the prod tag"`,
   },
   {
     name: "rename_tag",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to rename a tag (write, needs approval).
 Do not use when: they want to delete the tag; use delete_tag.
 Example: "rename tag prod to production"`,
     schema: z.object({
@@ -585,7 +585,7 @@ Example: "rename tag prod to production"`,
   },
   {
     name: "update_scan_frequency",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to change scan frequency or first-scan flag of an asset (write, needs approval).
 Do not use when: they want category cadence; that is package driven, not interval_days.
 Example: "mark example.com as first scan done"`,
     schema: z.object({
@@ -637,7 +637,7 @@ Example: "mark example.com as first scan done"`,
   },
   {
     name: "set_security_txt_reporting",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to turn security.txt reporting on or off for an asset (write, needs approval).
 Do not use when: they want the collected rows; use list_security_txt_reports.
 Example: "turn on security.txt reporting for example.com"`,
     schema: z.object({
@@ -731,7 +731,7 @@ Example: "what scan region is example.com on"`,
   },
   {
     name: "set_scan_region",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to set the scan region of an asset (write, needs approval).
 Do not use when: they only want to read the region; use get_scan_region.
 Example: "set scan region eu-frankfurt for example.com"`,
     schema: z.object({
@@ -1049,7 +1049,7 @@ Example: "list team members with Start Scan"`,
   },
   {
     name: "invite_team_member",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to invite a new member to the team (write, needs approval).
 Do not use when: they want to change an existing member; use update_team_member.
 Example: "invite member@example.com with Start Scan"`,
     schema: z.object({
@@ -1123,7 +1123,7 @@ Example: "invite member@example.com with Start Scan"`,
   },
   {
     name: "update_team_member",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to change the privileges of a team member (write, needs approval).
 Do not use when: they want to remove the member; use remove_team_member.
 Example: "give create_token to member@example.com"`,
     schema: z.object({
@@ -1194,7 +1194,7 @@ Example: "give create_token to member@example.com"`,
   },
   {
     name: "remove_team_member",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to remove a member from the team (write, needs approval).
 Do not use when: they want to change privileges; use update_team_member.
 Example: "remove member@example.com from the team"`,
     schema: z.object({
@@ -1264,7 +1264,7 @@ Example: "list threat intelligence integrations"`,
   },
   {
     name: "configure_integration",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to enable, disable or configure an integration (write, needs approval).
 Do not use when: they only want the catalog; use list_integrations.
 Example: "disable slack alerts"`,
     schema: z.object({
@@ -1345,7 +1345,7 @@ Example: "disable slack alerts"`,
   },
   {
     name: "update_user_settings",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to change user settings such as theme (write, needs approval).
 Do not use when: they want password, email or MFA changes; those are rejected here.
 Example: "switch theme to dark"`,
     schema: z.object({
@@ -1475,7 +1475,7 @@ Example: "list active API tokens"`,
   },
   {
     name: "create_api_token",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to create an API token (write, needs approval).
 Do not use when: they want to revoke a token; use revoke_api_token.
 Example: "create an API token named operator for all assets"`,
     schema: z.object({
@@ -1577,7 +1577,7 @@ Example: "create an API token named operator for all assets"`,
   },
   {
     name: "revoke_api_token",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to revoke an API token (write, needs approval).
 Do not use when: they want to create a token; use create_api_token.
 Example: "revoke the operator API token"`,
     schema: z.object({
@@ -1632,7 +1632,7 @@ Example: "revoke the operator API token"`,
   },
   {
     name: "create_support_ticket",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to open a support ticket (write, needs approval).
 Do not use when: they only want finding details; use get_vulnerabilities.
 Example: "open a support ticket about finding sqli-1"`,
     schema: z.object({

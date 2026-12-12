@@ -362,7 +362,7 @@ Example: "list skip schedules for example.com"`,
   },
   {
     name: "add_schedule",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to add a skip window that pauses scans on assets (write, needs approval).
 Do not use when: they want to start a scan now; a schedule is a skip window, not a trigger.
 Example: "skip scans on example.com from midnight to 6am until next month"`,
     schema: z
@@ -447,7 +447,7 @@ Example: "skip scans on example.com from midnight to 6am until next month"`,
   },
   {
     name: "update_schedule",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to change an existing skip schedule (write, needs approval).
 Do not use when: they only want to turn a schedule off; use disable_schedule.
 Example: "change schedule 12 to skip 8am-8pm"`,
     schema: z.object({
@@ -572,7 +572,7 @@ Example: "change schedule 12 to skip 8am-8pm"`,
   },
   {
     name: "disable_schedule",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to turn a skip schedule off (write, needs approval).
 Do not use when: they want to change the cron window; use update_schedule.
 Example: "disable skip schedule 12"`,
     schema: z.object({
@@ -662,7 +662,7 @@ Example: "disable skip schedule 12"`,
   },
   {
     name: "cancel_scan",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to cancel a running group scan (write, needs approval).
 Do not use when: the slug is a single check; only group scans (full/light/crawler) can be cancelled.
 Example: "cancel the running full scan group-full"`,
     schema: z.object({
@@ -732,7 +732,7 @@ Example: "is slow mode on?"`,
   },
   {
     name: "set_slow_mode",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to limit how many automatic scans run at once (write, needs approval).
 Do not use when: they only want to read the current setting; use get_slow_mode.
 Example: "limit automatic scans to 4 at a time"`,
     schema: z.object({
@@ -804,7 +804,7 @@ Example: "is emergency stop on?"`,
   },
   {
     name: "set_emergency_stop",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to emergency stop all scans for an asset or the account (write, needs approval).
 Do not use when: they only want Advanced Security off; use set_advanced_security.
 Example: "emergency stop scans for example.com"`,
     schema: z.object({
@@ -908,7 +908,7 @@ Example: "emergency stop scans for example.com"`,
   },
   {
     name: "cancel_emergency_stop",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to lift an emergency stop (write, needs approval).
 Do not use when: they want to start a new stop; use set_emergency_stop.
 Example: "cancel the account emergency stop"`,
     schema: z.object({
@@ -963,7 +963,7 @@ Example: "cancel the account emergency stop"`,
   },
   {
     name: "send_finding_email",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to e-mail a finding to someone (write, needs approval).
 Do not use when: they want a shareable link only; use create_shareable_link.
 Example: "email finding sqli-1 to security@example.com"`,
     schema: z.object({
@@ -1046,7 +1046,7 @@ Example: "email finding sqli-1 to security@example.com"`,
   },
   {
     name: "create_shareable_link",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to create a shareable link for a finding (write, needs approval).
 Do not use when: they want to e-mail the finding body; use send_finding_email.
 Example: "create a shareable link for finding sqli-1"`,
     schema: z.object({
@@ -1108,7 +1108,7 @@ Example: "create a shareable link for finding sqli-1"`,
   },
   {
     name: "send_integration_message",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to send a message through an integration (Slack, Teams) (write, needs approval).
 Do not use when: they want e-mail; use send_finding_email. send-email integration is out of scope.
 Example: "send a Slack message: scan finished"`,
     schema: z.object({

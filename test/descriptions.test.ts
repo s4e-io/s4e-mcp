@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TOOL_DEFINITIONS } from "../src/tools/registry.js";
-import { APPROVAL_LINE, WRITE_TOOL_NAMES } from "../src/tools/approval.js";
+import { WRITE_TOOL_NAMES } from "../src/tools/approval.js";
 
 describe("tool descriptions", () => {
   it("every description has three short lines: use, do not use, example", () => {
@@ -10,7 +10,7 @@ describe("tool descriptions", () => {
       expect(lines, tool.name).toHaveLength(3);
       expect(lines[0], tool.name).toMatch(/^Use when: /);
       if (writeTools.has(tool.name)) {
-        expect(lines[0], tool.name).toBe(APPROVAL_LINE);
+        expect(lines[0], tool.name).toMatch(/\(write, needs approval\)\.$/);
       }
       expect(lines[1], tool.name).toMatch(/^Do not use when: /);
       expect(lines[2], tool.name).toMatch(/^Example: "/);
@@ -23,6 +23,15 @@ describe("tool descriptions", () => {
       const firstLine = tool.description.split("\n")[0] ?? "";
       expect(firstLine, tool.name).toMatch(/^Use when: /);
       expect(firstLine.length, tool.name).toBeLessThan(120);
+    }
+  });
+
+  it("no two tools share the same first line", () => {
+    const seen = new Map<string, string>();
+    for (const tool of TOOL_DEFINITIONS) {
+      const firstLine = tool.description.split("\n")[0] ?? "";
+      expect(seen.get(firstLine), `${tool.name} repeats the first line of ${seen.get(firstLine)}`).toBeUndefined();
+      seen.set(firstLine, tool.name);
     }
   });
 

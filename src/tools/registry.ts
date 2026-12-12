@@ -510,7 +510,7 @@ Example: "what help topics are there?"`,
   // ==================== SCAN TOOLS ====================
   {
     name: "start_full_scan",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to start a full scan on an asset (write, needs approval).
 Do not use when: the name is ambiguous, or the user did not approve.
 Example: "start a full scan on example.com"`,
     schema: z.object({
@@ -555,7 +555,7 @@ Example: "start a full scan on example.com"`,
   },
   {
     name: "start_light_scan",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to start a light scan on an asset (write, needs approval).
 Do not use when: the name is ambiguous, or the user did not approve.
 Example: "run a light scan on example.com"`,
     schema: z.object({
@@ -600,7 +600,7 @@ Example: "run a light scan on example.com"`,
   },
   {
     name: "start_crawler_scan",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to crawl an asset to map its URLs (write, needs approval).
 Do not use when: they want security tests; a crawler only maps URLs.
 Example: "crawl example.com"`,
     schema: z.object({
@@ -830,7 +830,7 @@ Example: "list the DNS scans"`,
   },
   {
     name: "start_single_scan",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to run one named scan (e.g. txt-record-lookup) on an asset (write, needs approval).
 Do not use when: they want a full, light, or crawler scan.
 Example: "run txt-record-lookup on example.com"`,
     schema: z.object({
@@ -1124,7 +1124,7 @@ Example: "tag = prod AND verified = false"`,
   },
   {
     name: "set_advanced_security",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to turn Advanced Security on or off for an asset (write, needs approval).
 Do not use when: they only want a temporary stop; use emergency stop guidance instead.
 Example: "enable advanced security on example.com"`,
     schema: z
@@ -1262,7 +1262,7 @@ Example: "enable advanced security on example.com"`,
   },
   {
     name: "delete_assets",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to delete assets from the inventory (write, needs approval).
 Do not use when: the name is ambiguous; resolve it first with find_assets.
 Example: "delete example.com from the inventory"`,
     schema: z
@@ -1703,7 +1703,7 @@ Example: "which assets are the riskiest?"`,
   },
   {
     name: "add_assets",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to add new assets to the account (write, needs approval).
 Do not use when: ownership is unclear; check ownership first, then ask.
 Example: "add example.com to my assets"`,
     schema: z.object({
@@ -1997,7 +1997,7 @@ Example: "show crawler settings for example.com"`,
   },
   {
     name: "add_excluded_urls",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to exclude URLs or paths from crawling an asset (write, needs approval).
 Do not use when: URLs must be visited; use add_included_urls instead.
 Example: "exclude /admin from crawling example.com"`,
     schema: z.object({
@@ -2048,7 +2048,7 @@ Example: "exclude /admin from crawling example.com"`,
   },
   {
     name: "add_included_urls",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to always include extra URLs when crawling an asset (write, needs approval).
 Do not use when: URLs must be skipped; use add_excluded_urls instead.
 Example: "always crawl https://example.com/eval"`,
     schema: z.object({
@@ -2099,7 +2099,7 @@ Example: "always crawl https://example.com/eval"`,
   },
   {
     name: "update_crawler_header",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to set a custom header for the crawler of an asset (write, needs approval).
 Do not use when: they only want to view crawler settings.
 Example: "set the crawler header X-Test on example.com"`,
     schema: z.object({
@@ -2396,7 +2396,7 @@ Example: "which statuses can a finding have?"`,
   },
   {
     name: "set_finding_status",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to change the status of findings (fixed, false positive, ...) (write, needs approval).
 Do not use when: status is unknown; call list_finding_statuses first.
 Example: "mark these findings as false positive"`,
     schema: z.object({
@@ -2832,7 +2832,7 @@ Example: "assets tagged prod"`,
   },
   {
     name: "assign_asset_tag",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to add a tag to an asset (write, needs approval).
 Do not use when: the asset is ambiguous or the tag is unknown.
 Example: "add the prod tag to example.com"`,
     schema: z.object({
@@ -2873,7 +2873,7 @@ Example: "add the prod tag to example.com"`,
   },
   {
     name: "unassign_asset_tag",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to remove a tag from an asset (write, needs approval).
 Do not use when: the asset is ambiguous or the tag is unknown.
 Example: "remove the test tag from example.com"`,
     schema: z.object({
@@ -2909,7 +2909,7 @@ Example: "remove the test tag from example.com"`,
   },
   {
     name: "update_asset_description",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to change the description text of an asset (write, needs approval).
 Do not use when: the name is similar but not exact.
 Example: "set the description of example.com to eval note"`,
     schema: z.object({
@@ -2963,7 +2963,7 @@ Example: "set the description of example.com to eval note"`,
   },
   {
     name: "update_asset_scan_categories",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to enable or disable scan categories for an asset (write, needs approval).
 Do not use when: they want to start a scan now. Works with Advanced Security off too (stored, K17).
 Example: "enable dns-controls for example.com"`,
     schema: z.object({
@@ -3269,7 +3269,7 @@ Example: "show my actions"`,
   },
   {
     name: "assign_action",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to assign an action from the catalog (write, needs approval).
 Do not use when: the action uuid, name, or slug is unknown.
 Example: "assign this action to me"`,
     schema: z.object({
@@ -3346,7 +3346,7 @@ Example: "assign this action to me"`,
   },
   {
     name: "update_action",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to change the schedule or settings of an assigned action (write, needs approval).
 Do not use when: only the status should change.
 Example: "run this action every 60 minutes"`,
     schema: z.object({
@@ -3519,7 +3519,7 @@ Example: "how many runs of this action failed?"`,
   },
   {
     name: "trigger_action",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to run an assigned action now (write, needs approval).
 Do not use when: the assignment is pending or disabled.
 Example: "run this action now"`,
     schema: z.object({
@@ -3608,7 +3608,7 @@ Example: "run this action now"`,
   },
   {
     name: "delete_action",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to delete an action assignment (write, needs approval).
 Do not use when: the user only wants to pause an action temporarily.
 Example: "delete this action assignment"`,
     schema: z.object({
@@ -3872,7 +3872,7 @@ Example: "how many HTTPS services do I have?"`,
   },
   {
     name: "set_service_scan_enabled",
-    description: `${APPROVAL_LINE}
+    description: `Use when: the user wants to enable or disable scanning of services by port (write, needs approval).
 Do not use when: no filter is given; at least one is required.
 Example: "enable scanning for port 443 services"`,
     schema: z.object({
