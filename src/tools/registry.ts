@@ -220,9 +220,9 @@ function tokenScopeLines(data: unknown): string[] {
 }
 
 function normalizeCveCode(raw: string): string | null {
-  const code = raw.trim().toUpperCase();
-  if (!/^CVE-\d{4}-\d{4,}$/.test(code)) return null;
-  return code;
+  // Accept the usual spoken or typed variants: "cve 2024 3094", "2024-3094", "CVE_2024_3094".
+  const match = /^(?:CVE)?[\s_-]*(\d{4})[\s_-]+(\d{4,})$/.exec(raw.trim().toUpperCase());
+  return match ? `CVE-${match[1]}-${match[2]}` : null;
 }
 
 function tagCandidates(tags: Array<{ id?: number; name?: string }>, query: string) {

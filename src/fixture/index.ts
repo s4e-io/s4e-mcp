@@ -453,6 +453,13 @@ export interface RecordedCall {
   body: Record<string, unknown>;
 }
 
+// Each started scan gets its own id, like the real API, so answers never repeat one placeholder.
+let fixtureScanCounter = 7000;
+function nextFixtureScanId(): number {
+  fixtureScanCounter += 1;
+  return fixtureScanCounter;
+}
+
 export class FixtureClient {
   readonly calls: RecordedCall[] = [];
 
@@ -779,7 +786,7 @@ export class FixtureClient {
       if (body.slug === "no-such-check") {
         return { success: false, message: "Scan not found", error: "Scan not found" };
       }
-      return { scan_id: "eval-scan" };
+      return { scan_id: nextFixtureScanId() };
     }
     if (endpoint === "/report/report-history") {
       return { report: [{ name: "SQL injection", asset: ASSETS[0].asset }], total_count: 1 };
@@ -1984,7 +1991,7 @@ export class FixtureClient {
       return { ok: true, ticket_id: "T-100", title: body.title };
     }
     if (endpoint.startsWith("/scan/start-") || endpoint.startsWith("/asset/settings/") || endpoint.startsWith("/crawler/")) {
-      return { scan_id: "eval-scan" };
+      return { scan_id: nextFixtureScanId() };
     }
     if (
       endpoint.startsWith("/asset/handler/") ||
