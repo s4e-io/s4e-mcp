@@ -219,6 +219,14 @@ function tokenScopeLines(data: unknown): string[] {
   return lines;
 }
 
+// The core API answers a started scan with {slug}: the scan_output / scan_group_output slug.
+// Older fixtures used scan_id, so both are read.
+function startedScanSlug(data: { slug?: unknown; scan_id?: unknown } | undefined): string | undefined {
+  const value = data?.slug ?? data?.scan_id;
+  if (value === undefined || value === null || value === "None") return undefined;
+  return String(value);
+}
+
 function normalizeCveCode(raw: string): string | null {
   // Accept the usual spoken or typed variants: "cve 2024 3094", "2024-3094", "CVE_2024_3094".
   const match = /^(?:CVE)?[\s_-]*(\d{4})[\s_-]+(\d{4,})$/.exec(raw.trim().toUpperCase());
@@ -526,11 +534,11 @@ Example: "start a full scan on example.com"`,
       const result = await startFullScan(client, { assetId: resolved.asset.id });
       if ("ok" in result) return result;
       if (result.success && result.data) {
-        const scanId = result.data.scan_id;
+        const scanId = startedScanSlug(result.data);
         return createToolResult({
           success: true,
-          message: `Full scan started: ${resolved.asset.name}${scanId ? `. Scan ID: ${scanId}` : ""}`,
-          data: { ...result.data, asset: resolved.asset.name, scan_type: "full" },
+          message: `Full scan started: ${resolved.asset.name}${scanId ? `. Scan slug: ${scanId}` : ""}`,
+          data: { ...result.data, ...(scanId ? { slug: scanId } : {}), asset: resolved.asset.name, scan_type: "full" },
           info: {
             scan_type: "Full Scan",
             description: "Comprehensive security scan with 10,000+ vulnerability checks",
@@ -571,11 +579,11 @@ Example: "run a light scan on example.com"`,
       const result = await startLightScan(client, { assetId: resolved.asset.id });
       if ("ok" in result) return result;
       if (result.success && result.data) {
-        const scanId = result.data.scan_id;
+        const scanId = startedScanSlug(result.data);
         return createToolResult({
           success: true,
-          message: `Light scan started: ${resolved.asset.name}${scanId ? `. Scan ID: ${scanId}` : ""}`,
-          data: { ...result.data, asset: resolved.asset.name, scan_type: "light" },
+          message: `Light scan started: ${resolved.asset.name}${scanId ? `. Scan slug: ${scanId}` : ""}`,
+          data: { ...result.data, ...(scanId ? { slug: scanId } : {}), asset: resolved.asset.name, scan_type: "light" },
           info: {
             scan_type: "Light Scan",
             description: "Quick scan with basic security checks",
@@ -616,11 +624,11 @@ Example: "crawl example.com"`,
       const result = await startCrawlerScan(client, { assetId: resolved.asset.id });
       if ("ok" in result) return result;
       if (result.success && result.data) {
-        const scanId = result.data.scan_id;
+        const scanId = startedScanSlug(result.data);
         return createToolResult({
           success: true,
-          message: `Crawler scan started: ${resolved.asset.name}${scanId ? `. Scan ID: ${scanId}` : ""}`,
-          data: { ...result.data, asset: resolved.asset.name, scan_type: "crawler" },
+          message: `Crawler scan started: ${resolved.asset.name}${scanId ? `. Scan slug: ${scanId}` : ""}`,
+          data: { ...result.data, ...(scanId ? { slug: scanId } : {}), asset: resolved.asset.name, scan_type: "crawler" },
           info: {
             scan_type: "Crawler Scan",
             description: "URL discovery scan that maps site structure",
@@ -868,11 +876,11 @@ Example: "run txt-record-lookup on example.com"`,
       });
 
       if (result.success && result.data) {
-        const scanId = result.data.scan_id;
+        const scanId = startedScanSlug(result.data);
         return createToolResult({
           success: true,
-          message: `Single scan started: ${slug} -> ${asset}${scanId ? `. Scan ID: ${scanId}, slug: ${slug}` : ""}`,
-          data: { ...result.data, slug, asset, ...(port ? { port } : {}) },
+          message: `Single scan started: ${slug} -> ${asset}${scanId ? `. Scan slug: ${scanId} (scan: ${slug})` : ""}`,
+          data: { ...result.data, ...(scanId ? { slug: scanId } : {}), scan: slug, asset, ...(port ? { port } : {}) },
           info: {
             scan_type: "Single Scan",
             scan_slug: slug,

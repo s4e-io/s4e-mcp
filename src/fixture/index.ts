@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { S4EClient } from "../core/client.js";
 import { evaluateAssetQuery, type FixtureAssetRow } from "./asset-query.js";
 import { FIXTURE_ACTION_CATALOG } from "./action-catalog.js";
@@ -453,11 +454,9 @@ export interface RecordedCall {
   body: Record<string, unknown>;
 }
 
-// Each started scan gets its own id, like the real API, so answers never repeat one placeholder.
-let fixtureScanCounter = 7000;
-function nextFixtureScanId(): number {
-  fixtureScanCounter += 1;
-  return fixtureScanCounter;
+// Each started scan answers with its own scan_output slug (a uuid), like the real API.
+function nextFixtureScanSlug(): string {
+  return randomUUID();
 }
 
 export class FixtureClient {
@@ -786,7 +785,7 @@ export class FixtureClient {
       if (body.slug === "no-such-check") {
         return { success: false, message: "Scan not found", error: "Scan not found" };
       }
-      return { scan_id: nextFixtureScanId() };
+      return { slug: nextFixtureScanSlug() };
     }
     if (endpoint === "/report/report-history") {
       return { report: [{ name: "SQL injection", asset: ASSETS[0].asset }], total_count: 1 };
@@ -1991,7 +1990,7 @@ export class FixtureClient {
       return { ok: true, ticket_id: "T-100", title: body.title };
     }
     if (endpoint.startsWith("/scan/start-") || endpoint.startsWith("/asset/settings/") || endpoint.startsWith("/crawler/")) {
-      return { scan_id: nextFixtureScanId() };
+      return { slug: nextFixtureScanSlug() };
     }
     if (
       endpoint.startsWith("/asset/handler/") ||
