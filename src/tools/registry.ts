@@ -529,8 +529,8 @@ Example: "start a full scan on example.com"`,
         const scanId = result.data.scan_id;
         return createToolResult({
           success: true,
-          message: `Full scan started: ${resolved.asset.name}`,
-          data: result.data,
+          message: `Full scan started: ${resolved.asset.name}${scanId ? `. Scan ID: ${scanId}` : ""}`,
+          data: { ...result.data, asset: resolved.asset.name, scan_type: "full" },
           info: {
             scan_type: "Full Scan",
             description: "Comprehensive security scan with 10,000+ vulnerability checks",
@@ -574,8 +574,8 @@ Example: "run a light scan on example.com"`,
         const scanId = result.data.scan_id;
         return createToolResult({
           success: true,
-          message: `Light scan started: ${resolved.asset.name}`,
-          data: result.data,
+          message: `Light scan started: ${resolved.asset.name}${scanId ? `. Scan ID: ${scanId}` : ""}`,
+          data: { ...result.data, asset: resolved.asset.name, scan_type: "light" },
           info: {
             scan_type: "Light Scan",
             description: "Quick scan with basic security checks",
@@ -619,8 +619,8 @@ Example: "crawl example.com"`,
         const scanId = result.data.scan_id;
         return createToolResult({
           success: true,
-          message: `Crawler scan started: ${resolved.asset.name}`,
-          data: result.data,
+          message: `Crawler scan started: ${resolved.asset.name}${scanId ? `. Scan ID: ${scanId}` : ""}`,
+          data: { ...result.data, asset: resolved.asset.name, scan_type: "crawler" },
           info: {
             scan_type: "Crawler Scan",
             description: "URL discovery scan that maps site structure",
@@ -871,8 +871,8 @@ Example: "run txt-record-lookup on example.com"`,
         const scanId = result.data.scan_id;
         return createToolResult({
           success: true,
-          message: `Single scan started: ${slug} -> ${asset}`,
-          data: result.data,
+          message: `Single scan started: ${slug} -> ${asset}${scanId ? `. Scan ID: ${scanId}, slug: ${slug}` : ""}`,
+          data: { ...result.data, slug, asset, ...(port ? { port } : {}) },
           info: {
             scan_type: "Single Scan",
             scan_slug: slug,
