@@ -41,12 +41,19 @@ Filter Options:
 - Severity: Critical, High, Medium, Low, Information
 - Status: Open, Fixed, False Positive, etc.
 - Category: Web, Network, DNS, SSL, etc.
+- Date: findings detected in the last N days (days)
+
+Finding Detail:
+Pass the slug of a list row to get that finding's evidence
+(library, version, URL), description and solution.
 
 Example Usage:
 - "List all vulnerabilities"
 - "Show critical and high vulnerabilities"
 - "Get open vulnerabilities for example.com"
 - "Find vulnerabilities in the DNS category"
+- "Show new findings from the last 7 days"
+- "Show the evidence for this finding"
 
 View on Dashboard:
 1. Go to ${APP_ORIGIN}
