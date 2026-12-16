@@ -53,3 +53,36 @@ export interface CrawlerHeaderResponse {
   message?: string;
   headers?: Record<string, string>;
 }
+
+// List crawled URLs params (/crawler/list-alls)
+export interface ListCrawledUrlsParams {
+  asset?: string;
+  endpoint?: string;
+  method?: string[];
+  status_code?: number[];
+  port?: number[];
+  page?: number;
+  per_page?: number;
+  order_by?: "status_code" | "method" | "asset" | "total_url" | "finished_at" | "started_at";
+  order_type?: "asc" | "desc";
+}
+
+// One crawled URL row
+export interface CrawledUrl {
+  id: number;
+  endpoint?: string;
+  method?: string;
+  status_code?: number;
+  asset?: string;
+  asset_id?: number;
+  port?: number;
+  started_at?: number;
+  finished_at?: number;
+  [key: string]: unknown;
+}
+
+// List crawled URLs response
+export interface ListCrawledUrlsResponse {
+  data: CrawledUrl[];
+  count: number;
+}
