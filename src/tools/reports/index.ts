@@ -10,7 +10,6 @@ import {
   VulnerabilityReport,
   SeveritySummary,
   ExportReportParams,
-  ExportReportResponse,
   ReportHistoryParams,
   ReportHistoryResponse,
   SEVERITY_LABELS,
@@ -35,6 +34,8 @@ export async function getVulnerabilities(
     report_status,
     scan_category_slug,
     name,
+    started_at,
+    finished_at,
     order_by = "severity",
     order_type = "desc",
     page = 1,
@@ -48,10 +49,25 @@ export async function getVulnerabilities(
     ...(report_status && { report_status }),
     ...(scan_category_slug && { scan_category_slug }),
     ...(name && { name }),
+    ...(started_at !== undefined && { started_at }),
+    ...(finished_at !== undefined && { finished_at }),
     order_by,
     order_type,
     page,
     per_page,
+  });
+}
+
+/**
+ * Full detail of one finding (evidence, description, solution) by the
+ * `slug` of a /report/list row.
+ */
+export async function getFindingOutput(
+  client: S4EClient,
+  scan_output_slug: string
+): Promise<S4EApiResponse<Record<string, unknown>>> {
+  return client.request<Record<string, unknown>>("/report/single-scan-result", {
+    scan_output_slug,
   });
 }
 
@@ -68,27 +84,26 @@ export async function getSeveritySummary(
 }
 
 /**
- * Export report
+ * Export report. /report/export answers with the file itself, not JSON.
  */
-export async function exportReport(
-  client: S4EClient,
-  params: ExportReportParams
-): Promise<S4EApiResponse<ExportReportResponse>> {
+export async function exportReport(client: S4EClient, params: ExportReportParams) {
   const {
     asset,
     asset_id,
     severity,
     report_status,
+    started_at,
     output_type,
     template = "short",
     delimiter = ",",
   } = params;
 
-  return client.request<ExportReportResponse>("/report/export", {
+  return client.requestFile("/report/export", {
     ...(asset && { asset }),
     ...(asset_id && { asset_id }),
     ...(severity && { severity }),
     ...(report_status && { report_status }),
+    ...(started_at !== undefined && { started_at }),
     output_type,
     template,
     delimiter,
@@ -132,7 +147,7 @@ export function formatVulnerabilityList(reports: VulnerabilityReport[]): string 
     const severityLabel = SEVERITY_LABELS[r.severity as Severity] || "Unknown";
     const statusLabel = REPORT_STATUS_LABELS[r.report_status as keyof typeof REPORT_STATUS_LABELS] || "Unknown";
     const severityIcon = getSeverityIcon(r.severity as Severity);
-    return `${i + 1}. ${severityIcon} [${severityLabel}] ${r.name}\n   Asset: ${r.asset} | Status: ${statusLabel}`;
+    return `${i + 1}. ${severityIcon} [${severityLabel}] ${r.name}\n   Asset: ${r.asset} | Status: ${statusLabel} | slug: ${r.slug}`;
   });
 
   return lines.join("\n\n");

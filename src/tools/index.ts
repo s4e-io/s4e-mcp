@@ -84,6 +84,7 @@ export {
   addExcludedUrls,
   addIncludedUrls,
   updateCrawlerHeader,
+  listCrawledUrls,
   formatCrawlerSettings,
   CRAWLER_TOPICS,
 } from "./crawler/index.js";
@@ -96,6 +97,9 @@ export type {
   UpdateCrawlerHeaderParams,
   CrawlerUrlResponse,
   CrawlerHeaderResponse,
+  ListCrawledUrlsParams,
+  ListCrawledUrlsResponse,
+  CrawledUrl,
 } from "./crawler/index.js";
 
 // Report tools
@@ -103,6 +107,7 @@ export {
   getVulnerabilities,
   getSeveritySummary,
   exportReport,
+  getFindingOutput,
   getReportHistory,
   formatVulnerabilityList,
   formatSeveritySummary,
@@ -117,7 +122,6 @@ export type {
   GetVulnerabilitiesParams,
   SeveritySummary,
   ExportReportParams,
-  ExportReportResponse,
   ExportFormat,
   Severity,
   ReportStatus,
