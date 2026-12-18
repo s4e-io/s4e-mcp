@@ -11,6 +11,8 @@ interface ServiceFilterParams {
   protocol_ids?: number[];
   protocol_ids_exclude?: number[];
   presence_state?: PresenceState;
+  /** false: services that stopped answering, true: services that answer. */
+  reachable?: boolean;
   asset_ids?: number[];
   assets?: string[];
   page?: number;
@@ -29,7 +31,8 @@ export interface ListServicesParams extends ServiceFilterParams {
     | "missing_count"
     | "first_seen_at"
     | "last_seen_at"
-    | "last_updated_at";
+    | "last_updated_at"
+    | "reachable";
 }
 
 export interface ServiceItem {
@@ -49,6 +52,10 @@ export interface ServiceItem {
   first_seen_at: string | null;
   last_seen_at: string | null;
   last_updated_at: string | null;
+  /** false: stopped answering, true: answers, null: never checked. */
+  reachable?: boolean | null;
+  /** Epoch ms of the last reachability change. */
+  reachable_changed_at?: number | null;
   [key: string]: unknown;
 }
 

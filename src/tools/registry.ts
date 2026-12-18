@@ -2103,20 +2103,35 @@ Soft delete: the assignment is disabled (status=2) rather than removed, so its r
     name: "list_services",
     description: `List services detected on your assets (Service Manager): each item is an asset + port pair with
 its protocol, presence_state (active = still seen, passive = no longer seen), seen/missing counts and
-whether scans run on it (if_scan_enabled). total_count is the number of matching services.`,
+whether scans run on it (if_scan_enabled). reachable is false when the service stopped answering (scans skip it
+until it answers again), true when it answers and null when it was never checked; reachable_changed_at is the epoch ms
+of the last change. Use reachable=false for the unreachable services. total_count is the number of matching services.`,
     schema: z.object({
       ports: z.array(z.number().int()).optional().describe("Only these ports"),
       ports_exclude: z.array(z.number().int()).optional().describe("Exclude these ports"),
       protocol_ids: z.array(z.number().int()).optional().describe("Only these protocol ids"),
       protocol_ids_exclude: z.array(z.number().int()).optional().describe("Exclude these protocol ids"),
       presence_state: z.enum(["active", "passive"]).optional().describe("active or passive services"),
+      reachable: z
+        .boolean()
+        .optional()
+        .describe("false: services that stopped answering (scans skip them), true: services that answer"),
       asset_ids: z.array(z.number().int()).optional().describe("Only these asset ids"),
       assets: z.array(z.string()).optional().describe("Only these asset names (e.g. example.com)"),
       tag_ids: z.array(z.number().int()).optional().describe("Only assets with these tag ids"),
       order_by: z
-        .enum(["port", "protocol_id", "seen_count", "missing_count", "first_seen_at", "last_seen_at", "last_updated_at"])
+        .enum([
+          "port",
+          "protocol_id",
+          "seen_count",
+          "missing_count",
+          "first_seen_at",
+          "last_seen_at",
+          "last_updated_at",
+          "reachable",
+        ])
         .optional()
-        .describe("Sort field (default last_updated_at)"),
+        .describe("Sort field (default last_updated_at); reachable with asc puts the unreachable services first"),
       order_type: z.enum(["asc", "desc"]).optional().describe("Sort direction (default desc)"),
       page: z.number().int().min(1).optional().default(1).describe("Page number"),
       per_page: z.number().int().min(1).max(500).optional().default(20).describe("Results per page (max 500)"),
@@ -2149,6 +2164,10 @@ whether scans run on it (if_scan_enabled). total_count is the number of matching
 Use presence_state="active" for ports that are open now.`,
     schema: z.object({
       presence_state: z.enum(["active", "passive"]).optional().describe("active or passive services"),
+      reachable: z
+        .boolean()
+        .optional()
+        .describe("false: services that stopped answering (scans skip them), true: services that answer"),
       ports: z.array(z.number().int()).optional().describe("Only these ports"),
       ports_exclude: z.array(z.number().int()).optional().describe("Exclude these ports"),
       protocol_ids: z.array(z.number().int()).optional().describe("Only these protocol ids"),
@@ -2184,6 +2203,10 @@ Use presence_state="active" for ports that are open now.`,
 can be used as a protocol_ids filter in list_services. protocol_name null means the protocol is unknown.`,
     schema: z.object({
       presence_state: z.enum(["active", "passive"]).optional().describe("active or passive services"),
+      reachable: z
+        .boolean()
+        .optional()
+        .describe("false: services that stopped answering (scans skip them), true: services that answer"),
       ports: z.array(z.number().int()).optional().describe("Only these ports"),
       ports_exclude: z.array(z.number().int()).optional().describe("Exclude these ports"),
       protocol_ids: z.array(z.number().int()).optional().describe("Only these protocol ids"),
