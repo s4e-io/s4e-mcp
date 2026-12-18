@@ -62,13 +62,19 @@ export async function setServiceScanEnabled(
   return client.request<SetServiceScanEnabledResponse>("/asset/service-tracking/bulk-set-scan-enabled", { ...params });
 }
 
+function formatReachability(s: ServiceItem): string {
+  if (s.reachable !== false) return "";
+  const since = s.reachable_changed_at ? ` since ${new Date(s.reachable_changed_at).toISOString()}` : "";
+  return `, unreachable${since}`;
+}
+
 export function formatServiceList(items: ServiceItem[]): string {
   if (items.length === 0) return "No services found.";
   return items
     .map((s) => {
       const protocol = s.protocol_name ?? "unknown";
       const scan = s.if_scan_enabled === false ? ", scan off" : "";
-      return `- ${s.asset}:${s.port} ${protocol} (${s.presence_state}${scan})`;
+      return `- ${s.asset}:${s.port} ${protocol} (${s.presence_state}${scan}${formatReachability(s)})`;
     })
     .join("\n");
 }
