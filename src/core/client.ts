@@ -123,6 +123,57 @@ export class S4EClient {
     }
   }
 
+  /**
+   * POST that may answer with a file (e.g. /report/export). A JSON body means
+   * the API returned an error envelope instead of the file.
+   */
+  async requestFile(
+    endpoint: string,
+    body: Record<string, unknown> = {}
+  ): Promise<
+    | { kind: "file"; contentType: string; filename?: string; bytes: Uint8Array }
+    | { kind: "json"; response: S4EApiResponse<unknown> }
+  > {
+    const url = `${this.apiUrl}${endpoint}`;
+    try {
+      const dispatcher = getTlsInsecureDispatcher();
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, token: this.token }),
+        ...(dispatcher ? { dispatcher } : {}),
+      });
+
+      const contentType = response.headers.get("content-type") || "application/octet-stream";
+      const disposition = response.headers.get("content-disposition") || "";
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      // A file always comes as an attachment; anything else is the API's
+      // error envelope (sometimes sent with HTTP 200 and the code in the body).
+      if (!response.ok || !/attachment/i.test(disposition)) {
+        let message = `File request failed with HTTP ${response.status}`;
+        try {
+          const raw = JSON.parse(new TextDecoder().decode(bytes)) as S4ERawApiResponse<unknown>;
+          if (raw.message) message = raw.message;
+        } catch {
+          // not JSON: keep the HTTP status message
+        }
+        return { kind: "json", response: { success: false, data: null, message, error: message } };
+      }
+      const filename = /filename="?([^";]+)"?/i.exec(disposition)?.[1];
+      return { kind: "file", contentType, filename, bytes };
+    } catch (err) {
+      console.error(
+        "[mcp] S4E API file request threw (network):",
+        endpoint,
+        "|",
+        url,
+        "|",
+        describeFetchFailure(err)
+      );
+      throw err;
+    }
+  }
+
   async requestGet<T>(
     endpoint: string,
     params: Record<string, unknown> = {}

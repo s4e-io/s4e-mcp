@@ -47,11 +47,13 @@ import {
   addExcludedUrls,
   addIncludedUrls,
   updateCrawlerHeader,
+  listCrawledUrls,
   formatCrawlerSettings,
   // Report tools
   getVulnerabilities,
   getSeveritySummary,
   exportReport,
+  getFindingOutput,
   getReportHistory,
   formatVulnerabilityList,
   formatSeveritySummary,
@@ -129,6 +131,15 @@ function buildRiskAnalysis(riskItem?: AssetRiskItem | null) {
     parameters: params ?? null,
     note: "High score = Secure (100 is best), Low score = Risky (closer to 0 is worse)",
   };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Text exports above this size are cut so the tool answer stays readable.
+const EXPORT_TEXT_MAX_CHARS = 200_000;
+
+/** `days` → epoch ms start bound for /report/list and /report/export. */
+function startedAtFromDays(days: unknown): number | undefined {
+  return typeof days === "number" && days > 0 ? Date.now() - days * DAY_MS : undefined;
 }
 
 function buildScanCategoryStatusHelp() {
@@ -684,11 +695,32 @@ Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
       if (result.success && result.data) {
         const riskItem = riskResult.success ? riskResult.data?.asset_risk?.[0] : undefined;
         const riskAnalysis = buildRiskAnalysis(riskItem);
+        const historyResult = result.data.id
+          ? await getReportHistory(client, {
+              asset_id: result.data.id,
+              order_by: "finished_at",
+              order_type: "desc",
+              page: 1,
+              per_page: 10,
+            })
+          : null;
+        // Running scans have no finished_at yet; take the newest finished one.
+        const finishedTimes = (historyResult?.success ? historyResult.data?.report ?? [] : [])
+          .map((row) => row.finished_at)
+          .filter((t): t is number => typeof t === "number" && t > 0);
+        const lastScanAt = finishedTimes.length ? Math.max(...finishedTimes) : null;
 
         return createToolResult({
           success: true,
           message: `Asset detail: ${asset}`,
           data: result.data,
+          scan_status: {
+            continuous_scan: Boolean(result.data.if_premium && result.data.if_verified),
+            continuous_scan_note:
+              "Continuous scan runs when the asset is verified and Advanced Security (if_premium) is on.",
+            last_scan_at: lastScanAt ? new Date(lastScanAt).toISOString() : null,
+            last_scan_at_ms: lastScanAt,
+          },
           risk_analysis: riskAnalysis,
           info: {
             dashboard_url: `${APP_ORIGIN}/asset-manager`,
@@ -1078,6 +1110,66 @@ Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
     },
   },
   {
+    name: "list_crawled_urls",
+    description: "List URLs the crawler found. Filter by asset, URL text, HTTP method, status code or port; newest first",
+    schema: z.object({
+      asset: z.string().optional().describe("Filter by domain or IP"),
+      endpoint: z.string().min(3).max(500).optional().describe("URL text to search for"),
+      method: z.string().optional().describe("HTTP methods (e.g. 'GET,POST')"),
+      status_code: z.string().optional().describe("Status codes (e.g. '200,403')"),
+      port: z.string().optional().describe("Ports (e.g. '443,8080')"),
+      page: z.number().optional().default(1).describe("Page number"),
+      per_page: z.number().int().min(1).max(100).optional().default(20).describe("Results per page"),
+    }),
+    handler: async (client, params) => {
+      const toList = (v: unknown) =>
+        typeof v === "string" && v.trim() ? v.split(",").map((x) => x.trim()).filter(Boolean) : undefined;
+      const toNumbers = (v: unknown) => toList(v)?.map((x) => parseInt(x, 10));
+      const page = (params.page as number) || 1;
+      const per_page = (params.per_page as number) || 20;
+
+      const result = await listCrawledUrls(client, {
+        ...(params.asset ? { asset: params.asset as string } : {}),
+        ...(params.endpoint ? { endpoint: params.endpoint as string } : {}),
+        ...(toList(params.method) ? { method: toList(params.method)!.map((m) => m.toUpperCase()) } : {}),
+        ...(toNumbers(params.status_code) ? { status_code: toNumbers(params.status_code) } : {}),
+        ...(toNumbers(params.port) ? { port: toNumbers(params.port) } : {}),
+        page,
+        per_page,
+      });
+
+      if (result.success && result.data) {
+        const rows = result.data.data || [];
+        return createToolResult({
+          success: true,
+          message: `${rows.length} crawled URL(s)`,
+          formatted:
+            rows
+              .map((r) => `- ${r.method ?? "?"} ${r.endpoint ?? "?"} (${r.status_code ?? "?"}) on ${r.asset ?? "?"}:${r.port ?? "?"}`)
+              .join("\n") || "No crawled URLs found.",
+          data: rows.map((r) => ({
+            asset: r.asset ?? null,
+            port: r.port ?? null,
+            endpoint: r.endpoint ?? null,
+            method: r.method ?? null,
+            status_code: r.status_code ?? null,
+            last_seen: r.finished_at ? new Date(r.finished_at).toISOString() : null,
+          })),
+          info: {
+            total_count: result.data.count,
+            page,
+            per_page,
+          },
+        });
+      }
+      return createToolResult({
+        success: false,
+        message: "Failed to retrieve crawled URLs",
+        error: result.error || result.message,
+      });
+    },
+  },
+  {
     name: "add_excluded_urls",
     description: "Exclude URLs from crawler. Specified URL patterns will not be scanned",
     schema: z.object({
@@ -1207,25 +1299,50 @@ Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
   {
     name: "get_vulnerabilities",
     description: `Get vulnerability list. Lists security vulnerabilities detected during scans.
+Pass slug (from a list row) to get one finding's full detail: evidence (e.g. library, version, URL), description and solution.
+Pass days to list findings detected in the last N days.
 Severity: 1=Info, 2=Low, 3=Medium, 4=High, 5=Critical
 Status: 0=Open, 1=Fixed, 4=False Positive`,
     schema: z.object({
+      slug: z.string().optional().describe("Finding slug from a list row. Returns that finding's full detail and evidence; other filters are ignored"),
       asset: z.string().optional().describe("Filter by domain or IP"),
       severity: z.string().optional().describe("Severity filter (e.g. '4,5' for High+Critical)"),
       status: z.string().optional().describe("Status filter (e.g. '0' for Open)"),
+      days: z.number().int().min(1).max(3650).optional().describe("Only findings detected in the last N days (latest scan started within the window)"),
       page: z.number().optional().default(1).describe("Page number"),
       per_page: z.number().optional().default(20).describe("Results per page"),
     }),
     handler: async (client, params) => {
+      const slug = typeof params.slug === "string" ? params.slug.trim() : "";
+      if (slug) {
+        const detail = await getFindingOutput(client, slug);
+        if (detail.success && detail.data) {
+          return createToolResult({
+            success: true,
+            message: `Finding detail: ${slug}`,
+            data: detail.data,
+            info: { reports_url: `${APP_ORIGIN}/scan-reports` },
+          });
+        }
+        return createToolResult({
+          success: false,
+          message: "Failed to retrieve finding detail",
+          error: detail.error || detail.message,
+        });
+      }
+
       const asset = params.asset as string | undefined;
       const severity = params.severity as string | undefined;
       const status = params.status as string | undefined;
       const page = (params.page as number) || 1;
       const per_page = (params.per_page as number) || 20;
 
+      const started_at = startedAtFromDays(params.days);
+
       const result = await getVulnerabilities(client, {
         page,
         per_page,
+        ...(started_at !== undefined ? { started_at, order_by: "finished_at" as const } : {}),
         ...(asset ? { asset } : {}),
         ...(severity ? { severity: severity.split(",").map((s) => parseInt(s.trim())) as Severity[] } : {}),
         ...(status ? { report_status: status.split(",").map((s) => parseInt(s.trim())) as ReportStatus[] } : {}),
@@ -1241,6 +1358,7 @@ Status: 0=Open, 1=Fixed, 4=False Positive`,
           info: {
             total_count: result.data.total_count,
             page,
+            ...(started_at !== undefined ? { since: new Date(started_at).toISOString() } : {}),
             reports_url: `${APP_ORIGIN}/scan-reports`,
             overview_url: `${APP_ORIGIN}/scan-report-overview`,
           },
@@ -1287,43 +1405,81 @@ Status: 0=Open, 1=Fixed, 4=False Positive`,
       });
     },
   },
-  // {
-  //   name: "export_report",
-  //   description: "Export vulnerability report. Download in PDF, CSV, JSON or HTML format",
-  //   schema: z.object({
-  //     format: z.enum(["pdf", "csv", "json", "html"]).describe("Export format"),
-  //     asset: z.string().optional().describe("Filter by domain or IP"),
-  //     severity: z.string().optional().describe("Severity filter (e.g. '4,5')"),
-  //   }),
-  //   handler: async (client, params) => {
-  //     const format = params.format as "pdf" | "csv" | "json" | "html";
-  //     const asset = params.asset as string | undefined;
-  //     const severity = params.severity as string | undefined;
+  {
+    name: "export_report",
+    description: `Export vulnerability report in PDF, CSV, JSON or HTML format.
+CSV, JSON and HTML come back as text; PDF comes back as an embedded file (base64).`,
+    schema: z.object({
+      format: z.enum(["pdf", "csv", "json", "html"]).describe("Export format"),
+      asset: z.string().optional().describe("Filter by domain or IP"),
+      severity: z.string().optional().describe("Severity filter (e.g. '4,5')"),
+      status: z.string().optional().describe("Status filter (e.g. '0' for Open)"),
+      days: z.number().int().min(1).max(3650).optional().describe("Only findings detected in the last N days"),
+    }),
+    handler: async (client, params) => {
+      const format = params.format as "pdf" | "csv" | "json" | "html";
+      const asset = params.asset as string | undefined;
+      const severity = params.severity as string | undefined;
+      const status = params.status as string | undefined;
+      const started_at = startedAtFromDays(params.days);
 
-  //     const result = await exportReport(client, {
-  //       output_type: format,
-  //       ...(asset ? { asset } : {}),
-  //       ...(severity ? { severity: severity.split(",").map((s) => parseInt(s.trim())) as Severity[] } : {}),
-  //     });
+      const result = await exportReport(client, {
+        output_type: format,
+        ...(asset ? { asset } : {}),
+        ...(severity ? { severity: severity.split(",").map((s) => parseInt(s.trim())) as Severity[] } : {}),
+        ...(status ? { report_status: status.split(",").map((s) => parseInt(s.trim())) as ReportStatus[] } : {}),
+        ...(started_at !== undefined ? { started_at } : {}),
+      });
 
-  //     if (result.success && result.data) {
-  //       return createToolResult({
-  //         success: true,
-  //         message: `Report prepared in ${format.toUpperCase()} format`,
-  //         data: result.data,
-  //         info: {
-  //           format,
-  //           reports_url: `${APP_ORIGIN}/scan-reports`,
-  //         },
-  //       });
-  //     }
-  //     return createToolResult({
-  //       success: false,
-  //       message: "Failed to export report",
-  //       error: result.error || result.message,
-  //     });
-  //   },
-  // },
+      if (result.kind === "json") {
+        return createToolResult({
+          success: false,
+          message: "Failed to export report",
+          error: result.response.error || result.response.message,
+        });
+      }
+
+      const filename = result.filename || `report.${format}`;
+      const summary = {
+        success: true,
+        message: `Report exported in ${format.toUpperCase()} format`,
+        file: { filename, content_type: result.contentType, size_bytes: result.bytes.length },
+        info: { reports_url: `${APP_ORIGIN}/scan-reports` },
+      };
+
+      if (format === "pdf") {
+        return {
+          content: [
+            { type: "text" as const, text: JSON.stringify(summary, null, 2) },
+            {
+              type: "resource" as const,
+              resource: {
+                uri: `s4e://report-export/${encodeURIComponent(filename)}`,
+                mimeType: result.contentType,
+                blob: Buffer.from(result.bytes).toString("base64"),
+              },
+            },
+          ],
+        };
+      }
+
+      const text = new TextDecoder().decode(result.bytes);
+      const truncated = text.length > EXPORT_TEXT_MAX_CHARS;
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: JSON.stringify(
+              { ...summary, ...(truncated ? { truncated: true, note: "Output cut; narrow the filters or use PDF." } : {}) },
+              null,
+              2
+            ),
+          },
+          { type: "text" as const, text: truncated ? text.slice(0, EXPORT_TEXT_MAX_CHARS) : text },
+        ],
+      };
+    },
+  },
 
   // ==================== DASHBOARD TOOLS ====================
   {
@@ -1947,20 +2103,35 @@ Soft delete: the assignment is disabled (status=2) rather than removed, so its r
     name: "list_services",
     description: `List services detected on your assets (Service Manager): each item is an asset + port pair with
 its protocol, presence_state (active = still seen, passive = no longer seen), seen/missing counts and
-whether scans run on it (if_scan_enabled). total_count is the number of matching services.`,
+whether scans run on it (if_scan_enabled). reachable is false when the service stopped answering (scans skip it
+until it answers again), true when it answers and null when it was never checked; reachable_changed_at is the epoch ms
+of the last change. Use reachable=false for the unreachable services. total_count is the number of matching services.`,
     schema: z.object({
       ports: z.array(z.number().int()).optional().describe("Only these ports"),
       ports_exclude: z.array(z.number().int()).optional().describe("Exclude these ports"),
       protocol_ids: z.array(z.number().int()).optional().describe("Only these protocol ids"),
       protocol_ids_exclude: z.array(z.number().int()).optional().describe("Exclude these protocol ids"),
       presence_state: z.enum(["active", "passive"]).optional().describe("active or passive services"),
+      reachable: z
+        .boolean()
+        .optional()
+        .describe("false: services that stopped answering (scans skip them), true: services that answer"),
       asset_ids: z.array(z.number().int()).optional().describe("Only these asset ids"),
       assets: z.array(z.string()).optional().describe("Only these asset names (e.g. example.com)"),
       tag_ids: z.array(z.number().int()).optional().describe("Only assets with these tag ids"),
       order_by: z
-        .enum(["port", "protocol_id", "seen_count", "missing_count", "first_seen_at", "last_seen_at", "last_updated_at"])
+        .enum([
+          "port",
+          "protocol_id",
+          "seen_count",
+          "missing_count",
+          "first_seen_at",
+          "last_seen_at",
+          "last_updated_at",
+          "reachable",
+        ])
         .optional()
-        .describe("Sort field (default last_updated_at)"),
+        .describe("Sort field (default last_updated_at); reachable with asc puts the unreachable services first"),
       order_type: z.enum(["asc", "desc"]).optional().describe("Sort direction (default desc)"),
       page: z.number().int().min(1).optional().default(1).describe("Page number"),
       per_page: z.number().int().min(1).max(500).optional().default(20).describe("Results per page (max 500)"),
@@ -1993,6 +2164,10 @@ whether scans run on it (if_scan_enabled). total_count is the number of matching
 Use presence_state="active" for ports that are open now.`,
     schema: z.object({
       presence_state: z.enum(["active", "passive"]).optional().describe("active or passive services"),
+      reachable: z
+        .boolean()
+        .optional()
+        .describe("false: services that stopped answering (scans skip them), true: services that answer"),
       ports: z.array(z.number().int()).optional().describe("Only these ports"),
       ports_exclude: z.array(z.number().int()).optional().describe("Exclude these ports"),
       protocol_ids: z.array(z.number().int()).optional().describe("Only these protocol ids"),
@@ -2028,6 +2203,10 @@ Use presence_state="active" for ports that are open now.`,
 can be used as a protocol_ids filter in list_services. protocol_name null means the protocol is unknown.`,
     schema: z.object({
       presence_state: z.enum(["active", "passive"]).optional().describe("active or passive services"),
+      reachable: z
+        .boolean()
+        .optional()
+        .describe("false: services that stopped answering (scans skip them), true: services that answer"),
       ports: z.array(z.number().int()).optional().describe("Only these ports"),
       ports_exclude: z.array(z.number().int()).optional().describe("Exclude these ports"),
       protocol_ids: z.array(z.number().int()).optional().describe("Only these protocol ids"),

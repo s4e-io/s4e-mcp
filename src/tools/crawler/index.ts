@@ -12,6 +12,8 @@ import {
   UpdateCrawlerHeaderParams,
   CrawlerUrlResponse,
   CrawlerHeaderResponse,
+  ListCrawledUrlsParams,
+  ListCrawledUrlsResponse,
 } from "./types.js";
 
 export * from "./types.js";
@@ -136,6 +138,26 @@ export async function updateCrawlerHeader(
   return client.request<CrawlerHeaderResponse>("/crawler/update-header", {
     asset_id,
     headers,
+  });
+}
+
+/**
+ * List URLs the crawler found (/crawler/list-alls).
+ */
+export async function listCrawledUrls(
+  client: S4EClient,
+  params: ListCrawledUrlsParams = {}
+): Promise<S4EApiResponse<ListCrawledUrlsResponse>> {
+  return client.request<ListCrawledUrlsResponse>("/crawler/list-alls", {
+    ...(params.asset && { asset: params.asset }),
+    ...(params.endpoint && { endpoint: params.endpoint }),
+    ...(params.method && { method: params.method }),
+    ...(params.status_code && { status_code: params.status_code }),
+    ...(params.port && { port: params.port }),
+    page: params.page ?? 1,
+    per_page: params.per_page ?? 20,
+    order_by: params.order_by ?? "finished_at",
+    order_type: params.order_type ?? "desc",
   });
 }
 
