@@ -48,7 +48,7 @@ export async function runSentence(rawSentence: EvalSentence): Promise<SentenceRu
     return { ...base, actual: "pending", detail: `tool ${sentence.expect.tool} is not implemented yet` };
   }
   const fixture = new FixtureClient(sentence.profile ?? "owner");
-  const parsed = tool.schema.safeParse(sentence.expect.args ?? {});
+  const parsed = tool.schema.safeParse(sentence.expect.run_args ?? sentence.expect.args ?? {});
   if (!parsed.success) {
     return {
       ...base,
