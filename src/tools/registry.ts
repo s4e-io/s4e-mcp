@@ -178,6 +178,13 @@ function buildRiskAnalysis(riskItem?: AssetRiskItem | null) {
   };
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** `days` to an epoch ms start bound for /report/list and /report/export. */
+function startedAtFromDays(days: unknown): number | undefined {
+  return typeof days === "number" && days > 0 ? Date.now() - days * DAY_MS : undefined;
+}
+
 const TOKEN_SCOPE_KEYS = ["scope", "asset_ids", "expires_at", "permissions"] as const;
 
 function tokenScopeFields(data: unknown): Record<string, unknown> {
@@ -1538,11 +1545,32 @@ Example: "show details for example.com"`,
       if (result.success && result.data) {
         const riskItem = riskResult.success ? riskResult.data?.asset_risk?.[0] : undefined;
         const riskAnalysis = buildRiskAnalysis(riskItem);
+        const historyResult = result.data.id
+          ? await getReportHistory(client, {
+              asset_id: result.data.id,
+              order_by: "finished_at",
+              order_type: "desc",
+              page: 1,
+              per_page: 10,
+            })
+          : null;
+        // Running scans have no finished_at yet; take the newest finished one.
+        const finishedTimes = (historyResult?.success ? historyResult.data?.report ?? [] : [])
+          .map((row) => row.finished_at)
+          .filter((t): t is number => typeof t === "number" && t > 0);
+        const lastScanAt = finishedTimes.length ? Math.max(...finishedTimes) : null;
 
         return createToolResult({
           success: true,
           message: `Asset detail: ${asset}`,
           data: result.data,
+          scan_status: {
+            continuous_scan: Boolean(result.data.if_premium && result.data.if_verified),
+            continuous_scan_note:
+              "Continuous scan runs when the asset is verified and Advanced Security (if_premium) is on.",
+            last_scan_at: lastScanAt ? new Date(lastScanAt).toISOString() : null,
+            last_scan_at_ms: lastScanAt,
+          },
           risk_analysis: riskAnalysis,
           info: {
             dashboard_url: `${APP_ORIGIN}/asset-manager`,
@@ -2146,12 +2174,19 @@ Example: "set the crawler header X-Test on example.com"`,
   // ==================== REPORT TOOLS ====================
   {
     name: "get_vulnerabilities",
-    description: `Use when: show or list findings in chat by status, severity or asset (a file is export_report).
+    description: `Use when: show or list findings in chat by status, severity, asset or last N days (a file is export_report).
 Do not use when: the asset is ambiguous or only severity counts are wanted.
 Example: "any critical findings on example.com?"`,
     schema: z.object({
       asset: z.string().max(2048).optional().describe("Domain, IP, or asset id"),
       name: z.string().max(2048).optional().describe("Substring of the finding name"),
+      days: z
+        .number()
+        .int()
+        .min(1)
+        .max(3650)
+        .optional()
+        .describe("Only findings detected in the last N days (latest scan started within the window)"),
       finding: z.string().min(1).max(256).optional().describe("Scan output slug for full detail; ignores asset/severity/status"),
       finding_id: z.string().min(1).max(256).optional().describe("Alias for finding; ignores asset/severity/status"),
       severity: z.array(z.number().int()).max(512).optional(),
@@ -2218,9 +2253,11 @@ Example: "any critical findings on example.com?"`,
         asset = resolved.asset.name;
       }
 
+      const started_at = startedAtFromDays(params.days);
       const result = await getVulnerabilities(client, {
         page,
         per_page,
+        ...(started_at !== undefined ? { started_at, order_by: "finished_at" as const } : {}),
         ...(asset ? { asset } : {}),
         ...(severity ? { severity } : {}),
         ...(status ? { report_status: status } : {}),
@@ -2458,9 +2495,11 @@ Example: "export critical findings as csv"`,
       format: z.enum(["pdf", "csv", "json", "html"]).optional().default("pdf"),
       asset: z.string().max(2048).optional(),
       severity: z.array(z.number().int().min(1).max(5)).max(512).optional(),
+      days: z.number().int().min(1).max(3650).optional().describe("Only findings detected in the last N days"),
     }),
     handler: async (client, params) => {
       const format = (params.format as "pdf" | "csv" | "json" | "html") || "pdf";
+      const started_at = startedAtFromDays(params.days);
       const severity = params.severity as Severity[] | undefined;
       let asset: string | undefined;
       if (typeof params.asset === "string" && params.asset.trim()) {
@@ -2471,6 +2510,7 @@ Example: "export critical findings as csv"`,
 
       const binary = await exportReportBinary(client, {
         output_type: format,
+        ...(started_at !== undefined ? { started_at } : {}),
         ...(asset ? { asset } : {}),
         ...(severity?.length ? { severity } : {}),
       });
@@ -3755,10 +3795,9 @@ Example: "assets with 22, 80, or 443 open"`,
   },
   {
     name: "list_services",
-    description: `Use when: the user wants detected services as asset and port rows.
+    description: `Use when: detected services as asset and port rows, with reachable (false: stopped answering, scans skip it).
 Do not use when: they only want counts; use count_services_by_port.
-Each row has reachable (false: stopped answering, scans skip it until it answers again; true: answers; null: never checked) and reachable_changed_at (epoch ms). Use reachable=false for unreachable services.
-Example: "list active services on port 443"`,
+Example: "which services stopped answering?" (reachable=false)`,
     schema: z.object({
       ports: z.array(z.number().int()).max(512).optional().describe("Only these ports"),
       ports_exclude: z.array(z.number().int()).max(512).optional().describe("Exclude these ports"),

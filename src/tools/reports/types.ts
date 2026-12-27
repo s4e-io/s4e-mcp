@@ -90,6 +90,10 @@ export interface GetVulnerabilitiesParams {
   report_status?: ReportStatus[];
   scan_category_slug?: ScanCategorySlug[];
   name?: string;
+  /** Epoch ms lower bound of the latest scan start. */
+  started_at?: number;
+  /** Epoch ms upper bound of the latest scan finish. */
+  finished_at?: number;
   order_by?: "severity" | "finished_at" | "id";
   order_type?: "asc" | "desc";
   page?: number;
@@ -126,6 +130,8 @@ export interface ExportReportParams {
   severity?: Severity[];
   report_status?: ReportStatus[];
   output_type: ExportFormat;
+  /** Epoch ms lower bound of the latest scan start. */
+  started_at?: number;
   template?: ExportTemplate;
   delimiter?: "," | ";";
 }
