@@ -339,8 +339,8 @@ Token env'de **yoktur**. Her istek icin client `S4E-API-Token` header'i gonderme
 Dokuz tool public `/ai-analysis/*` uclarini sarar: `get_ai_analysis_options`, `start_ai_analysis`, `list_ai_analyses`, `get_ai_analysis_status`, `get_ai_analysis_result`, `stop_ai_analysis`, `review_finding_ai`, `plan_static_analysis`, `start_static_analysis`.
 
 - Yazan tool'lar (`start_ai_analysis`, `stop_ai_analysis`, `review_finding_ai`, `start_static_analysis`) once onizleme verir. Kartta tahmini kredi gorunur; `active`, `login` ve `consent` ayri satirlar olarak listelenir, varsayilan false'tur ve asla tahmin edilmez.
-- Statik analizde dosya modelden gecmez: sohbet istemcisi zip/APK'yi `/ai-analysis/static/upload` ile yukler, donen `archive_id` tool'a verilir (1 saat gecerli, yalniz yukleyen).
-- Fixture (`MCP_FIXTURE=1`) tum uclara cevap verir; bir kosu her durum okumasinda queued, running, finished diye ilerler.
+- Statik analizde dosya modelden gecmez: sohbet istemcisi zip/APK'yi `/ai-analysis/static/upload` ile yukler, donen `archive_id` tool'a verilir (1 saat gecerli, yalniz yukleyen, kabul edilen baslatma ile harcanir).
+- Fixture (`MCP_FIXTURE=1`) tum uclara cevap verir; bir kosu her durum okumasinda queued, running, done diye ilerler.
 
 ## Lisans
 

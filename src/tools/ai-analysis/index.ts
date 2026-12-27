@@ -48,12 +48,16 @@ export function getAiAnalysisPdf(client: S4EClient, runId: string) {
   return client.requestBinary("/ai-analysis/run/pdf", { run_id: runId });
 }
 
-/** Runs the AI check of one finding. Without `consent` the endpoint only reads the latest check. */
+/** The latest AI check of a finding; an empty object when it was never checked. */
+export function getFindingReview(client: S4EClient, findingSlug: string): Promise<S4EApiResponse<Obj>> {
+  return client.request<Obj>("/ai-analysis/finding/review", { finding_slug: findingSlug });
+}
+
 export function reviewFindingAi(
   client: S4EClient,
-  params: { slug: string; consent: boolean }
+  params: { finding_slug: string; consent: boolean }
 ): Promise<S4EApiResponse<Obj>> {
-  return client.request<Obj>("/ai-analysis/finding/review", params);
+  return client.request<Obj>("/ai-analysis/finding/review/start", params);
 }
 
 export function planStaticAnalysis(

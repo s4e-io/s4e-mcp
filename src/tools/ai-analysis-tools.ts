@@ -18,6 +18,7 @@ import {
   getAiAnalysisPdf,
   getAiAnalysisRun,
   getAiAnalysisRunning,
+  getFindingReview,
   listAiAnalyses,
   planStaticAnalysis,
   reviewFindingAi,
@@ -35,7 +36,15 @@ type ToolDefinition = {
 
 type Obj = Record<string, unknown>;
 
-const ENDED = /^(finished|done|completed|stopped|failed|error|interrupted|timeout|time_limit)$/i;
+// Run statuses: waiting, queued, running, done, failed. A stopped run is "failed" with error_code "stopped".
+const ENDED = new Set(["done", "failed"]);
+
+const ARCHIVE_ID = z
+  .string()
+  .max(32)
+  .regex(/^[0-9a-f]{32}$/, "archive_id is the 32 character id the upload returned")
+  .describe("Id the upload step returned");
+const RUN_ID = z.string().min(1).max(64);
 
 function obj(value: unknown): Obj {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Obj) : {};
@@ -50,47 +59,110 @@ function text(value: unknown, fallback = ""): string {
 }
 
 function isEnded(run: Obj): boolean {
-  return ENDED.test(text(run.status));
+  return ENDED.has(text(run.status));
 }
 
-function creditTerms(data: Obj): Obj {
-  return obj(data.credits ?? data);
+function statusText(run: Obj): string {
+  const code = text(run.error_code);
+  return `${text(run.status, "?")}${code ? ` (${code})` : ""}`;
 }
 
-function modelInfo(data: Obj): Obj {
-  const models = data.models;
-  return Array.isArray(models) ? data : obj(models ?? data);
-}
-
-/** Upper bound of the credits of a dynamic run, from the published rates; undefined when they are missing. */
+/** The most a dynamic run may need, as s4e-core counts it before a start; undefined when the rates are missing. */
 export function estimateDynamicCredits(
   terms: Obj,
-  flags: { agentic: boolean; review: boolean; author: boolean }
+  flags: { agentic: boolean; review: boolean; author: boolean },
+  model?: string
 ): number | undefined {
   const perFinding = num(terms.dynamic_per_finding);
-  const maxFindings = num(terms.dynamic_max_findings);
-  if (perFinding === undefined || maxFindings === undefined) return undefined;
-  let total = perFinding * maxFindings;
+  const findings = num(terms.dynamic_max_findings);
+  if (perFinding === undefined || findings === undefined) return undefined;
+  let total = perFinding * findings;
   if (flags.agentic) {
-    total += (num(terms.agent_per_finding) ?? 0) * Math.min(num(terms.agent_max_findings) ?? maxFindings, maxFindings);
-    if (flags.review) total += (num(terms.review_per_finding) ?? 0) * maxFindings;
-    if (flags.author) total += (num(terms.author_per_finding) ?? 0) * maxFindings;
+    const cap = num(terms.agent_findings_cap) || findings;
+    const investigated = Math.min(findings, cap);
+    const withLeads = investigated + (num(terms.max_leads) ?? 0);
+    total += (num(terms.agent_per_finding) ?? 0) * investigated + (num(terms.leads_credits) ?? 0);
+    if (flags.review) total += (num(terms.review_per_finding) ?? 0) * withLeads;
+    if (flags.author) total += (num(terms.author_per_finding) ?? 0) * withLeads;
   }
-  return Math.round(total * 100) / 100;
+  return Math.ceil(total * (num(obj(terms.model_factors)[model ?? ""]) ?? 1));
 }
 
 function runLine(run: Obj): string {
-  const id = text(run.run_id ?? run.id);
-  const kind = text(run.kind, "dynamic");
-  const target = text(run.asset ?? run.asset_name ?? run.archive_name ?? run.filename, "-");
-  const risk = text(run.overall_risk ?? run.risk, "-");
-  const findings = text(run.findings_count ?? (Array.isArray(run.findings) ? run.findings.length : undefined), "-");
-  return `- ${id} ${kind} ${text(run.status, "?")} ${target} risk=${risk} findings=${findings}`;
+  const target = text(run.asset_name ?? run.name, "-");
+  return (
+    `- ${text(run.run_id)} ${text(run.kind)} ${statusText(run)} ${target} ` +
+    `risk=${text(run.risk_level, "-")} findings=${text(run.finding_count, "-")} confirmed_or_likely=${text(run.confirmed_count, "-")}`
+  );
+}
+
+/** The findings of one run: outputs.validate.results of a dynamic run, outputs.static.findings of a static one. */
+function runFindings(run: Obj): { title: string; target: string; severity: string; verdict: string; reasoning: string }[] {
+  const outputs = obj(run.outputs);
+  if (run.kind === "static") {
+    return rowsOf(obj(outputs.static).findings).map((finding) => ({
+      title: text(finding.title, "?"),
+      target: `${text(finding.file)}:${text(finding.line)}`,
+      severity: text(finding.severity),
+      // Without a second look nobody judged the finding; under the threshold the look was not sure enough.
+      verdict: finding.below_threshold ? "below_threshold" : text(finding.verdict, "not_reviewed"),
+      reasoning: text(finding.verdict_reasoning) || text(finding.description),
+    }));
+  }
+  const validate = obj(outputs.validate);
+  // A result carries only its finding_id; the title is on the report section, the target on the evidence.
+  const titles = new Map(rowsOf(obj(outputs.report).sections).map((row) => [text(row.finding_id), text(row.title)]));
+  const evidence = obj(validate.evidence);
+  return rowsOf(validate.results).map((result) => {
+    const id = text(result.finding_id);
+    const seen = obj(evidence[id]);
+    return {
+      title: titles.get(id) || text(seen.scan_slug) || id,
+      target: text(seen.target),
+      severity: text(result.severity),
+      verdict: text(result.verdict),
+      reasoning: text(result.reasoning),
+    };
+  });
+}
+
+/** The live view without its pictures and step bodies: only what tells how far the run is. */
+function liveView(live: Obj): Obj {
+  const agent = live.agent ? obj(live.agent) : null;
+  const reading = live.reading ? obj(live.reading) : null;
+  return {
+    run_id: live.run_id,
+    status: live.status,
+    stage: live.stage,
+    kind: live.kind,
+    created_at: live.created_at,
+    agentic: live.agentic,
+    usage: live.usage ?? null,
+    ...(live.queue ? { queue: live.queue } : {}),
+    ...(reading ? { reading: { total: reading.total, read: reading.read, findings: reading.findings } } : {}),
+    events: rowsOf(live.events).slice(-5),
+    agent: agent && {
+      done: agent.done,
+      seconds: agent.seconds,
+      findings: rowsOf(agent.findings).map((finding) => ({
+        title: finding.title,
+        status: finding.status,
+        verdict: finding.verdict,
+        steps: rowsOf(finding.steps).length,
+      })),
+    },
+  };
+}
+
+function eventLine(event: Obj): string {
+  const details = Object.entries(obj(event.data))
+    .filter(([, value]) => typeof value === "string" || typeof value === "number")
+    .map(([key, value]) => `${key}=${value}`);
+  return [`- ${text(event.code)}`, ...details].join(" ");
 }
 
 function rowsOf(data: unknown): Obj[] {
-  const direct = Array.isArray(data) ? data : obj(data).runs ?? obj(data).data;
-  return Array.isArray(direct) ? (direct as unknown[]).map(obj) : [];
+  return Array.isArray(data) ? data.map(obj) : [];
 }
 
 function consentNeeded(what: string): Obj {
@@ -111,24 +183,24 @@ Example: "how many AI credits do I have for analysis"`,
     handler: async (client) => {
       const result = await getAiAnalysisOptions(client);
       if (!result.success || !result.data) return toToolError(result);
-      const terms = creditTerms(result.data);
-      const info = modelInfo(result.data);
+      const info = result.data;
+      const terms = obj(info.credits);
       const models = Array.isArray(info.models) ? (info.models as unknown[]).map(String) : [];
       const lines = [
         `balance: ${text(terms.balance, "?")} credits`,
         `can_start: ${terms.can_start === true}`,
-        `model: ${text(info.account ?? info.default, "?")}${info.account_error ? ` (problem: ${text(info.account_error)})` : ""}`,
+        `model: ${text(info.account, "?")}, static: ${text(info.static_account, "?")}${info.account_error ? ` (problem: ${text(info.account_error)})` : ""}`,
         models.length ? `models: ${models.join(", ")}` : "",
         `runs today: ${text(terms.runs_today, "?")} of ${text(terms.daily_limit, "no limit")}`,
         `dynamic: ${text(terms.dynamic_per_finding, "?")} credits per finding, up to ${text(terms.dynamic_max_findings, "?")} findings`,
-        `agentic: ${text(terms.agent_per_finding, "?")} per finding (max ${text(terms.agent_max_findings, "?")}), testers up to ${text(terms.max_testers, "?")}`,
+        `agentic: ${text(terms.agent_per_finding, "?")} per finding plus ${text(terms.leads_credits, "?")} for candidates, testers up to ${text(terms.max_testers, "?")}`,
         `static: ${text(terms.static_per_100kb, "?")} credits per 100 KB of code, verify x${text(terms.verify_multiplier, "?")}`,
       ].filter(Boolean);
       return {
         ok: true,
         message: `AI credits: ${text(terms.balance, "?")}`,
         formatted: lines.join("\n"),
-        data: { ...terms, models, model: info.account ?? info.default ?? null },
+        data: info,
       };
     },
   },
@@ -202,15 +274,16 @@ Example: "start an AI dynamic analysis on abc.com"`,
 
       if (!isConfirmed(params)) {
         const options = await getAiAnalysisOptions(client);
-        const terms = options.success && options.data ? creditTerms(options.data) : {};
+        if (!options.success || !options.data) return toToolError(options);
+        const terms = obj(options.data.credits);
         if (terms.can_start === false) {
           return {
             ok: false,
             code: "forbidden",
-            message: "This account may not start AI analyses (Use AI and Start scan privileges are needed).",
+            message: "This account may not start AI analyses (the Use AI privilege is needed).",
           };
         }
-        const estimate = estimateDynamicCredits(terms, flags);
+        const estimate = estimateDynamicCredits(terms, flags, text(options.data.account));
         const effectParts = [
           `starts an AI analysis of ${assetLabel}: its findings are validated and explained by the model; spends AI credits${
             estimate !== undefined ? ` (up to about ${estimate} of ${text(terms.balance, "?")} available)` : ""
@@ -262,12 +335,12 @@ Example: "start an AI dynamic analysis on abc.com"`,
       });
       if (!result.success) return toToolError(result);
       const run = obj(result.data);
-      const runId = text(run.run_id ?? run.id);
+      const runId = text(run.run_id);
       return {
         ok: true,
-        message: `AI analysis started: ${runId} (${text(run.status, "queued")})`,
-        formatted: [`run_id: ${runId}`, `status: ${text(run.status, "queued")}`, `asset: ${assetLabel}`].join("\n"),
-        data: { run_id: runId, status: run.status ?? "queued", kind: run.kind ?? "dynamic", asset: assetLabel },
+        message: `AI analysis started: ${runId} (${text(run.status, "?")})`,
+        formatted: [`run_id: ${runId}`, `status: ${text(run.status, "?")}`, `asset: ${assetLabel}`].join("\n"),
+        data: { run_id: runId, status: run.status, kind: run.kind, asset: assetLabel },
       };
     },
   },
@@ -310,7 +383,7 @@ Example: "list my AI analyses sorted by risk"`,
 Do not use when: they want the findings of a finished run; use get_ai_analysis_result.
 Example: "is my AI analysis on abc.com done"`,
     schema: z.object({
-      run_id: z.string().min(4).max(128).optional().describe("Run id; omit to see what is running now"),
+      run_id: RUN_ID.optional().describe("Run id; omit to see what is running now"),
     }),
     handler: async (client, params) => {
       const runId = typeof params.run_id === "string" ? params.run_id.trim() : "";
@@ -318,17 +391,28 @@ Example: "is my AI analysis on abc.com done"`,
         const live = await getAiAnalysisLive(client, runId);
         if (!live.success || !live.data) return toToolError(live);
         const row = obj(live.data);
-        const steps = Array.isArray(row.steps) ? (row.steps as unknown[]).slice(-5).map((s) => text(obj(s).text ?? s)) : [];
+        const usage = obj(row.usage);
+        const queue = obj(row.queue);
+        let status = text(row.status, "?");
+        if (row.status === "failed") {
+          // The live view does not carry the reason; the run does.
+          const run = await getAiAnalysisRun(client, runId);
+          if (run.success && run.data) status = statusText(run.data);
+        }
+        const events = rowsOf(row.events).slice(-5);
         return {
           ok: true,
-          message: `${runId}: ${text(row.status, "?")} (${text(row.stage, "no stage")})`,
+          message: `${runId}: ${status}, stage ${text(row.stage, "-")}`,
           formatted: [
             `run_id: ${runId}`,
-            `status: ${text(row.status, "?")}`,
+            `kind: ${text(row.kind)}`,
+            `status: ${status}`,
             `stage: ${text(row.stage, "-")}`,
-            ...(steps.length ? ["latest steps:", ...steps.map((s) => `- ${s}`)] : []),
+            ...(row.queue ? [`queue: ${text(queue.ahead, "0")} run(s) ahead`] : []),
+            ...(row.usage ? [`credits used: ${text(usage.credits, "0")}`] : []),
+            ...(events.length ? ["latest events:", ...events.map(eventLine)] : []),
           ].join("\n"),
-          data: row,
+          data: liveView(row),
         };
       }
       const [running, recent] = await Promise.all([
@@ -336,6 +420,7 @@ Example: "is my AI analysis on abc.com done"`,
         listAiAnalyses(client, { order_by: "started", order_type: "desc" }),
       ]);
       if (!running.success) return toToolError(running);
+      if (!recent.success) return toToolError(recent);
       const counts = obj(running.data);
       const active = rowsOf(recent.data).filter((run) => !isEnded(run));
       return {
@@ -355,7 +440,7 @@ Example: "is my AI analysis on abc.com done"`,
 Do not use when: they only ask whether it is still running; use get_ai_analysis_status.
 Example: "show the result of AI analysis run 9f2c"`,
     schema: z.object({
-      run_id: z.string().min(4).max(128),
+      run_id: RUN_ID,
       format: z.enum(["summary", "pdf"]).optional().default("summary"),
       max_findings: z.number().int().min(1).max(100).optional().default(20),
     }),
@@ -379,40 +464,35 @@ Example: "show the result of AI analysis run 9f2c"`,
       const result = await getAiAnalysisRun(client, runId);
       if (!result.success || !result.data) return toToolError(result);
       const run = obj(result.data);
-      const all = Array.isArray(run.findings) ? (run.findings as unknown[]).map(obj) : [];
+      const report = obj(obj(run.outputs).report);
+      const all = runFindings(run);
       const limit = typeof params.max_findings === "number" ? params.max_findings : 20;
-      const shown = all.slice(0, limit).map((finding) => ({
-        title: text(finding.title ?? finding.name, "?"),
-        severity: text(finding.severity, ""),
-        verdict: text(finding.verdict ?? finding.status, ""),
-        reasoning: text(finding.reasoning ?? finding.explanation, "").slice(0, 300),
-      }));
+      const shown = all.slice(0, limit).map((finding) => ({ ...finding, reasoning: finding.reasoning.slice(0, 300) }));
       const verdicts: Record<string, number> = {};
-      for (const finding of all) {
-        const key = text(finding.verdict ?? finding.status, "unknown");
-        verdicts[key] = (verdicts[key] ?? 0) + 1;
-      }
+      for (const { verdict } of all) verdicts[verdict] = (verdicts[verdict] ?? 0) + 1;
       const ended = isEnded(run);
       return {
         ok: true,
-        message: `${runId}: ${text(run.status, "?")}, ${all.length} finding(s)`,
+        message: `${runId}: ${statusText(run)}, ${all.length} finding(s)`,
         formatted: [
           `run_id: ${runId}`,
-          `kind: ${text(run.kind, "dynamic")}`,
-          `status: ${text(run.status, "?")}${ended ? "" : " (not finished, result may be partial)"}`,
-          `risk: ${text(run.overall_risk ?? run.risk, "-")}`,
+          `kind: ${text(run.kind)}`,
+          `target: ${text(run.asset_name ?? run.name, "-")}`,
+          `status: ${statusText(run)}${ended ? "" : " (not finished, result may be partial)"}`,
+          `risk_level: ${text(report.risk_level, "-")}`,
           `verdicts: ${Object.entries(verdicts).map(([k, v]) => `${k}=${v}`).join(", ") || "none"}`,
-          ...shown.map((f) => `- [${f.severity}] ${f.title} (${f.verdict})`),
+          ...shown.map((f) => `- [${f.severity}] ${f.title} (${f.verdict})${f.target ? ` ${f.target}` : ""}`),
           all.length > shown.length ? `... ${all.length - shown.length} more` : "",
         ]
           .filter(Boolean)
           .join("\n"),
         data: {
           run_id: runId,
-          kind: run.kind ?? "dynamic",
+          kind: run.kind,
           status: run.status,
-          risk: run.overall_risk ?? run.risk ?? null,
-          summary: run.summary ?? null,
+          error_code: run.error_code ?? null,
+          risk_level: report.risk_level ?? null,
+          summary: report.summary ?? null,
           verdicts,
           findings: shown,
           total_findings: all.length,
@@ -426,7 +506,7 @@ Example: "show the result of AI analysis run 9f2c"`,
 Do not use when: they only want to know its progress; use get_ai_analysis_status.
 Example: "stop AI analysis run 9f2c"`,
     schema: z.object({
-      run_id: z.string().min(4).max(128),
+      run_id: RUN_ID,
       confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
@@ -436,12 +516,12 @@ Example: "stop AI analysis run 9f2c"`,
         if (!current.success || !current.data) return toToolError(current);
         const run = obj(current.data);
         if (isEnded(run)) {
-          return { ok: false, code: "invalid_input", message: `Run ${runId} already ended (${text(run.status)}).` };
+          return { ok: false, code: "invalid_input", message: `Run ${runId} already ended: ${statusText(run)}.` };
         }
         return needsApproval(
           {
             action: "stop_ai_analysis",
-            target: { id: runId, name: text(run.asset ?? run.archive_name, runId) },
+            target: { id: runId, name: text(run.asset_name ?? run.name, runId) },
             params: { run_id: runId, stage: text(run.stage, "-") },
             effect: "stops the analysis; what it wrote so far stays on the run, and the AI credits already used are spent",
           },
@@ -454,7 +534,7 @@ Example: "stop AI analysis run 9f2c"`,
       return {
         ok: true,
         message: `AI analysis stopped: ${runId}`,
-        data: { run_id: runId, status: run.status ?? "stopped" },
+        data: { run_id: runId, status: run.status, error_code: run.error_code },
       };
     },
   },
@@ -464,7 +544,7 @@ Example: "stop AI analysis run 9f2c"`,
 Do not use when: they want a whole asset analysed; use start_ai_analysis.
 Example: "ask the AI whether finding sqli-1 is a false positive"`,
     schema: z.object({
-      finding_slug: z.string().min(2).max(300).describe("Finding slug"),
+      finding_slug: z.string().min(1).max(128).describe("Finding slug"),
       consent: z
         .boolean()
         .optional()
@@ -478,24 +558,37 @@ Example: "ask the AI whether finding sqli-1 is a false positive"`,
         return consentNeeded("the finding's evidence is sent (anonymised) to the S4E cloud for the AI check and spends AI credits.");
       }
       if (!isConfirmed(params)) {
+        // Shown on the card so nobody pays for a check that already exists; {} when there was none.
+        const latest = await getFindingReview(client, slug);
+        if (!latest.success) return toToolError(latest);
+        const last = obj(latest.data);
         return needsApproval(
           {
             action: "review_finding_ai",
             target: { name: slug },
-            params: { finding_slug: slug, consent: true },
+            params: {
+              finding_slug: slug,
+              consent: true,
+              last_check: last.verdict ? `${text(last.verdict)} (${text(last.created_at)})` : "none",
+            },
             effect:
               "the AI checks this finding against its evidence: confirmed, likely, false positive or needs manual review; the evidence is sent anonymised to the S4E cloud, the consent is logged, AI credits are spent; the finding status is not changed",
           },
           params
         );
       }
-      const result = await reviewFindingAi(client, { slug, consent: true });
+      const result = await reviewFindingAi(client, { finding_slug: slug, consent: true });
       if (!result.success) return toToolError(result);
       const review = obj(result.data);
       return {
         ok: true,
-        message: `AI check of ${slug}: ${text(review.verdict ?? review.status, "done")}`,
-        formatted: [`verdict: ${text(review.verdict ?? review.status, "?")}`, `reasoning: ${text(review.reasoning, "").slice(0, 600)}`].join("\n"),
+        message: `AI check of ${slug}: ${text(review.verdict, "?")}`,
+        formatted: [
+          `verdict: ${text(review.verdict, "?")} (confidence ${text(review.confidence, "?")})`,
+          `severity: ${text(review.severity, "?")}`,
+          `reasoning: ${text(review.reasoning)}`,
+          `remediation: ${text(review.remediation, "-")}`,
+        ].join("\n"),
         data: review,
       };
     },
@@ -504,9 +597,9 @@ Example: "ask the AI whether finding sqli-1 is a false positive"`,
     name: "plan_static_analysis",
     description: `Use when: the user wants the scope and credit estimate of a static analysis of an uploaded archive.
 Do not use when: no archive_id exists yet; the chat client must upload the zip or APK first.
-Example: "how much would a static analysis of archive a1b2c3d4 cost"`,
+Example: "how much would a static analysis of the archive I uploaded cost"`,
     schema: z.object({
-      archive_id: z.string().min(6).max(128).describe("Id the upload step returned"),
+      archive_id: ARCHIVE_ID,
       verify: z.boolean().optional().default(false),
       agentic: z.boolean().optional().default(false),
       fix: z.boolean().optional().default(false),
@@ -524,9 +617,10 @@ Example: "how much would a static analysis of archive a1b2c3d4 cost"`,
         ok: true,
         message: `Static analysis plan: ${text(plan.estimated_credits, "?")} credits`,
         formatted: [
-          `files: ${text(plan.files, "?")}, lines: ${text(plan.lines, "?")}`,
+          `files: ${text(plan.files_scanned, "?")} of ${text(plan.files_in_archive, "?")} in the archive, lines: ${text(plan.lines_scanned, "?")}, left out: ${text(plan.skipped_count, "?")}`,
           `model: ${text(plan.model, "?")}`,
           `estimated_credits: ${text(plan.estimated_credits, "?")} (balance ${text(plan.balance, "?")})`,
+          `estimates: ${Object.entries(obj(plan.estimates)).map(([mode, credits]) => `${mode}=${credits}`).join(", ") || "-"}`,
           `archive_sha256: ${text(plan.archive_sha256, "?")}`,
         ].join("\n"),
         data: plan,
@@ -537,9 +631,9 @@ Example: "how much would a static analysis of archive a1b2c3d4 cost"`,
     name: "start_static_analysis",
     description: `Use when: the user wants a static source code analysis of an uploaded archive (write, needs approval).
 Do not use when: they want a running asset tested; use start_ai_analysis.
-Example: "start a static analysis of archive a1b2c3d4"`,
+Example: "start a static analysis of the archive I uploaded"`,
     schema: z.object({
-      archive_id: z.string().min(6).max(128).describe("Id the upload step returned"),
+      archive_id: ARCHIVE_ID,
       consent: z
         .boolean()
         .optional()
@@ -567,14 +661,15 @@ Example: "start a static analysis of archive a1b2c3d4"`,
         return needsApproval(
           {
             action: "start_static_analysis",
-            target: { id: archiveId, name: text(plan.archive_name, archiveId) },
+            target: { id: archiveId, name: archiveId },
             params: {
               archive_id: archiveId,
               consent: true,
               verify: options.verify,
               agentic: options.agentic,
-              fix: options.fix,
-              files: plan.files ?? "unknown",
+              // The plan answers false where a patch cannot be made (an APK, or no agent).
+              fix: plan.fix === true,
+              files: plan.files_scanned ?? "unknown",
               archive_sha256: plan.archive_sha256 ?? "unknown",
               model: plan.model ?? "unknown",
               estimated_credits: plan.estimated_credits ?? "unknown",
@@ -589,12 +684,12 @@ Example: "start a static analysis of archive a1b2c3d4"`,
       const result = await startStaticAnalysis(client, { archive_id: archiveId, consent: true, ...options });
       if (!result.success) return toToolError(result);
       const run = obj(result.data);
-      const runId = text(run.run_id ?? run.id);
+      const runId = text(run.run_id);
       return {
         ok: true,
-        message: `Static analysis started: ${runId} (${text(run.status, "queued")})`,
-        formatted: [`run_id: ${runId}`, `status: ${text(run.status, "queued")}`].join("\n"),
-        data: { run_id: runId, status: run.status ?? "queued", kind: run.kind ?? "static" },
+        message: `Static analysis started: ${runId} (${text(run.status, "?")})`,
+        formatted: [`run_id: ${runId}`, `status: ${text(run.status, "?")}`].join("\n"),
+        data: { run_id: runId, status: run.status, kind: run.kind, name: run.name },
       };
     },
   },

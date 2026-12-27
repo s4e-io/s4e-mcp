@@ -480,8 +480,8 @@ still works for compatibility (and skips the store).
 Nine tools wrap the public `/ai-analysis/*` endpoints: `get_ai_analysis_options`, `start_ai_analysis`, `list_ai_analyses`, `get_ai_analysis_status`, `get_ai_analysis_result`, `stop_ai_analysis`, `review_finding_ai`, `plan_static_analysis`, `start_static_analysis`.
 
 - Write tools (`start_ai_analysis`, `stop_ai_analysis`, `review_finding_ai`, `start_static_analysis`) preview first. The card shows the estimated credits and lists `active`, `login` and `consent` as separate rows; they default to false and are never inferred.
-- Static analysis never sends a file through the model: the chat client uploads the zip or APK to `/ai-analysis/static/upload` and passes the returned `archive_id` (valid one hour, uploader only).
-- The fixture (`MCP_FIXTURE=1`) answers every endpoint; a run moves queued, running, finished with each status read.
+- Static analysis never sends a file through the model: the chat client uploads the zip or APK to `/ai-analysis/static/upload` and passes the returned `archive_id` (valid one hour, uploader only, spent by an accepted start).
+- The fixture (`MCP_FIXTURE=1`) answers every endpoint; a run moves queued, running, done with each status read, in the shapes s4e-core sends.
 
 ## Eval
 
