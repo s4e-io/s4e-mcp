@@ -92,6 +92,10 @@ export function suggestTopic(keyword: string): HelpTopic | null {
     "quick scan": "scan:light_scan",
     crawler: "scan:crawler_scan",
     "link discovery": "scan:crawler_scan",
+    schedule: "scan:schedules",
+    schedules: "scan:schedules",
+    "skip window": "scan:schedules",
+    "skip dates": "scan:schedules",
 
     // Assets
     asset: "asset:overview",

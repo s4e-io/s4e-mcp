@@ -10,8 +10,12 @@ import {
   VulnerabilityReport,
   SeveritySummary,
   ExportReportParams,
+  ExportReportResponse,
   ReportHistoryParams,
   ReportHistoryResponse,
+  FindingStatusNamesResponse,
+  UpdateFindingStatusParams,
+  UpdateFindingStatusResponse,
   SEVERITY_LABELS,
   REPORT_STATUS_LABELS,
   Severity,
@@ -34,8 +38,6 @@ export async function getVulnerabilities(
     report_status,
     scan_category_slug,
     name,
-    started_at,
-    finished_at,
     order_by = "severity",
     order_type = "desc",
     page = 1,
@@ -49,8 +51,6 @@ export async function getVulnerabilities(
     ...(report_status && { report_status }),
     ...(scan_category_slug && { scan_category_slug }),
     ...(name && { name }),
-    ...(started_at !== undefined && { started_at }),
-    ...(finished_at !== undefined && { finished_at }),
     order_by,
     order_type,
     page,
@@ -58,16 +58,14 @@ export async function getVulnerabilities(
   });
 }
 
-/**
- * Full detail of one finding (evidence, description, solution) by the
- * `slug` of a /report/list row.
- */
+/** Full finding detail for one scan output slug. */
 export async function getFindingOutput(
   client: S4EClient,
-  scan_output_slug: string
+  params: { scan_output_slug: string; lang?: "en" | "tr" }
 ): Promise<S4EApiResponse<Record<string, unknown>>> {
   return client.request<Record<string, unknown>>("/report/single-scan-result", {
-    scan_output_slug,
+    scan_output_slug: params.scan_output_slug,
+    ...(params.lang ? { lang: params.lang } : {}),
   });
 }
 
@@ -84,26 +82,55 @@ export async function getSeveritySummary(
 }
 
 /**
- * Export report. /report/export answers with the file itself, not JSON.
+ * Export report
  */
-export async function exportReport(client: S4EClient, params: ExportReportParams) {
+export async function exportReport(
+  client: S4EClient,
+  params: ExportReportParams
+): Promise<S4EApiResponse<ExportReportResponse>> {
   const {
     asset,
     asset_id,
     severity,
     report_status,
-    started_at,
     output_type,
     template = "short",
     delimiter = ",",
   } = params;
 
-  return client.requestFile("/report/export", {
+  return client.request<ExportReportResponse>("/report/export", {
     ...(asset && { asset }),
     ...(asset_id && { asset_id }),
     ...(severity && { severity }),
     ...(report_status && { report_status }),
-    ...(started_at !== undefined && { started_at }),
+    output_type,
+    template,
+    delimiter,
+  });
+}
+
+export async function exportReportBinary(
+  client: S4EClient,
+  params: ExportReportParams
+): Promise<
+  | { kind: "binary"; contentType: string; bytes: Uint8Array; filename?: string }
+  | { kind: "json"; response: S4EApiResponse<unknown> }
+> {
+  const {
+    asset,
+    asset_id,
+    severity,
+    report_status,
+    output_type,
+    template = "short",
+    delimiter = ",",
+  } = params;
+
+  return client.requestBinary("/report/export", {
+    ...(asset && { asset }),
+    ...(asset_id && { asset_id }),
+    ...(severity && { severity }),
+    ...(report_status && { report_status }),
     output_type,
     template,
     delimiter,
@@ -135,6 +162,23 @@ export async function getReportHistory(
   });
 }
 
+export async function listFindingStatuses(
+  client: S4EClient
+): Promise<S4EApiResponse<FindingStatusNamesResponse>> {
+  return client.request<FindingStatusNamesResponse>("/report/status-names", {});
+}
+
+export async function updateFindingStatus(
+  client: S4EClient,
+  params: UpdateFindingStatusParams
+): Promise<S4EApiResponse<UpdateFindingStatusResponse>> {
+  return client.request<UpdateFindingStatusResponse>("/report/update-status", {
+    scan_output_slugs: params.scan_output_slugs,
+    report_status: params.report_status,
+    ...(params.description ? { description: params.description } : {}),
+  });
+}
+
 /**
  * Format vulnerability list
  */
@@ -147,7 +191,7 @@ export function formatVulnerabilityList(reports: VulnerabilityReport[]): string 
     const severityLabel = SEVERITY_LABELS[r.severity as Severity] || "Unknown";
     const statusLabel = REPORT_STATUS_LABELS[r.report_status as keyof typeof REPORT_STATUS_LABELS] || "Unknown";
     const severityIcon = getSeverityIcon(r.severity as Severity);
-    return `${i + 1}. ${severityIcon} [${severityLabel}] ${r.name}\n   Asset: ${r.asset} | Status: ${statusLabel} | slug: ${r.slug}`;
+    return `${i + 1}. ${severityIcon} [${severityLabel}] ${r.name}\n   Asset: ${r.asset} | Status: ${statusLabel}`;
   });
 
   return lines.join("\n\n");

@@ -16,6 +16,35 @@ import {
 /**
  * Start a single scan - Specific vulnerability check
  */
+export async function startScanWithRequest(
+  client: S4EClient,
+  params: {
+    scan_slug: string;
+    url?: string;
+    method?: string;
+    headers?: Record<string, string> | string;
+    body?: string;
+    http_version?: string;
+    port?: number;
+    raw_request?: string;
+    target?: string;
+  }
+): Promise<S4EApiResponse<Record<string, unknown>>> {
+  return client.request<Record<string, unknown>>("/scan/start-with-request", {
+    scan_slug: params.scan_slug,
+    ...(params.raw_request
+      ? { raw_request: params.raw_request, target: params.target }
+      : {
+          url: params.url,
+          method: params.method,
+          headers: params.headers,
+          ...(params.body !== undefined ? { body: params.body } : {}),
+          ...(params.http_version ? { http_version: params.http_version } : {}),
+          ...(params.port !== undefined ? { port: params.port } : {}),
+        }),
+  });
+}
+
 export async function startSingleScan(
   client: S4EClient,
   params: SingleScanParams

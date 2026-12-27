@@ -54,35 +54,60 @@ export interface CrawlerHeaderResponse {
   headers?: Record<string, string>;
 }
 
-// List crawled URLs params (/crawler/list-alls)
+export const HTTP_METHODS = ["GET", "POST", "PUT", "DELETE", "PATCH"] as const;
+export type HttpMethod = (typeof HTTP_METHODS)[number];
+
 export interface ListCrawledUrlsParams {
   asset?: string;
-  endpoint?: string;
-  method?: string[];
-  status_code?: number[];
+  asset_ids?: number[];
+  tag_ids?: number[];
   port?: number[];
+  endpoint?: string;
+  method?: HttpMethod[];
+  status_code?: number[];
+  crawler_slug?: string;
+  until_date?: number;
   page?: number;
   per_page?: number;
   order_by?: "status_code" | "method" | "asset" | "total_url" | "finished_at" | "started_at";
   order_type?: "asc" | "desc";
 }
 
-// One crawled URL row
-export interface CrawledUrl {
-  id: number;
-  endpoint?: string;
-  method?: string;
-  status_code?: number;
+export interface CrawledUrlRow {
+  id?: number;
   asset?: string;
   asset_id?: number;
   port?: number;
-  started_at?: number;
+  endpoint?: string;
+  method?: string;
+  status_code?: number;
+  if_enrichment?: boolean;
+  enrichment_result?: unknown;
   finished_at?: number;
+  started_at?: number;
   [key: string]: unknown;
 }
 
-// List crawled URLs response
 export interface ListCrawledUrlsResponse {
-  data: CrawledUrl[];
-  count: number;
+  data: CrawledUrlRow[];
+  count?: number;
+  scope?: string;
+}
+
+export interface ExtensionSurfaceStats {
+  capture_enabled?: boolean;
+  scanable_url_count?: number;
+  [key: string]: unknown;
+}
+
+export interface MonthlyUrlStat {
+  total_url?: number;
+  month?: string;
+  [key: string]: unknown;
+}
+
+export interface MonthlyUniqueRequestStat {
+  total_uniq_request?: number;
+  month?: string;
+  [key: string]: unknown;
 }
