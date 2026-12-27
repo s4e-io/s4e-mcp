@@ -20,6 +20,10 @@ function writeArgsByTool(): Record<string, Record<string, unknown>> {
     create_ai_scan: {
       description: "Detect exposed backup.zip files on web roots",
     },
+    start_ai_analysis: { asset },
+    stop_ai_analysis: { run_id: "run_seed01" },
+    review_finding_ai: { finding_slug: "sqli-1", consent: true },
+    start_static_analysis: { archive_id: "arch_fixture01", consent: true },
     add_assets: { assets: ["delta.example.test"] },
     add_excluded_urls: { asset, urls: ["/logout"] },
     add_included_urls: { asset, urls: ["https://alpha.example.test/admin"] },

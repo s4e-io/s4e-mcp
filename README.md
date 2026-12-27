@@ -61,7 +61,7 @@ S4E MCP Server starting...
   Mode:    api
   API URL: https://api.s4e.io/api
   Listen:  http://0.0.0.0:8000
-Registered 119 tools
+Registered 127 tools
 MCP endpoint: http://0.0.0.0:8000/mcp
 ```
 
@@ -71,7 +71,7 @@ Quick health check:
 
 ```bash
 curl http://localhost:8787/health
-# → {"status":"ok","env":"local","mode":"api","apiUrl":"...","tools":119}
+# → {"status":"ok","env":"local","mode":"api","apiUrl":"...","tools":127}
 ```
 
 ### Platform Notes
@@ -241,7 +241,7 @@ After adding the client, try simple prompts:
 - "Show my asset list"
 - "Start a full scan for example.com"
 
-If the first request doesn't return `/health` 200 + `tools: 119`, see **Troubleshooting** below.
+If the first request doesn't return `/health` 200 + `tools: 127`, see **Troubleshooting** below.
 
 ---
 
@@ -326,7 +326,7 @@ src/
 │   └── index.ts
 │
 ├── tools/                 # Domain modules
-│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (119 tools)
+│   ├── registry.ts        # TOOL_DEFINITIONS — SINGLE SOURCE (127 tools)
 │   ├── user/              # Token verify, user info
 │   ├── scans/             # Full / light / crawler scan
 │   ├── assets/            # Domain, IP, CIDR asset management
@@ -474,6 +474,14 @@ still works for compatibility (and skips the store).
 - `get_branding` / `set_branding` (company_name only; logo upload out of scope)
 - `list_technology_tags`
 - Finding detail: pass `finding` / `finding_id` to `get_vulnerabilities` (calls `/report/single-scan-result`)
+
+## AI analysis
+
+Nine tools wrap the public `/ai-analysis/*` endpoints: `get_ai_analysis_options`, `start_ai_analysis`, `list_ai_analyses`, `get_ai_analysis_status`, `get_ai_analysis_result`, `stop_ai_analysis`, `review_finding_ai`, `plan_static_analysis`, `start_static_analysis`.
+
+- Write tools (`start_ai_analysis`, `stop_ai_analysis`, `review_finding_ai`, `start_static_analysis`) preview first. The card shows the estimated credits and lists `active`, `login` and `consent` as separate rows; they default to false and are never inferred.
+- Static analysis never sends a file through the model: the chat client uploads the zip or APK to `/ai-analysis/static/upload` and passes the returned `archive_id` (valid one hour, uploader only).
+- The fixture (`MCP_FIXTURE=1`) answers every endpoint; a run moves queued, running, finished with each status read.
 
 ## Eval
 

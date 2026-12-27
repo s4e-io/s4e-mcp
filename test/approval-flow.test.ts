@@ -108,7 +108,7 @@ afterEach(() => {
 describe("approval-flow", () => {
   it("relaxed shape parse of approval_id alone adds no extra defined keys", () => {
     const approvalId = "00000000-0000-4000-8000-0000000000aa";
-    expect(WRITE_TOOL_NAMES).toHaveLength(51);
+    expect(WRITE_TOOL_NAMES).toHaveLength(55);
     for (const name of WRITE_TOOL_NAMES) {
       const tool = getToolByName(name);
       expect(tool, name).toBeDefined();

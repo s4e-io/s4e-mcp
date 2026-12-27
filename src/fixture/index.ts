@@ -513,6 +513,14 @@ export class FixtureClient {
         filename: "fixture-report.pdf",
       };
     }
+    if (endpoint === "/ai-analysis/run/pdf") {
+      return {
+        kind: "binary",
+        contentType: "application/pdf",
+        bytes: new TextEncoder().encode("%PDF-1.4\n%fixture-ai-analysis\n"),
+        filename: "ai-analysis.pdf",
+      };
+    }
     return {
       kind: "json",
       response: {
@@ -521,6 +529,158 @@ export class FixtureClient {
         error: `fixture has no binary ${endpoint}`,
       },
     };
+  }
+
+  // ---- AI analysis fixture: a run moves queued -> running -> finished with one read per step ----
+  private readonly aiRuns = new Map<string, Record<string, unknown>>([
+    ["run_seed01", { run_id: "run_seed01", kind: "dynamic", asset_id: 1, asset: "alpha.example.test", options: {} }],
+  ]);
+  private readonly aiReads = new Map<string, number>();
+  private readonly aiArchives = new Map<string, { bytes: number; sha256: string; name: string; expires_at: number }>([
+    [
+      "arch_fixture01",
+      {
+        bytes: 482_304,
+        sha256: "9f2c1b7a5d3e4c8b0a6f1e2d3c4b5a69788796a5b4c3d2e1f00112233445566",
+        name: "shop-source.zip",
+        expires_at: Date.parse("2099-01-01T00:00:00Z"),
+      },
+    ],
+  ]);
+
+  private aiFindings(): Record<string, unknown>[] {
+    return [
+      { title: "SQL injection in /search", severity: "high", verdict: "confirmed", reasoning: "The q parameter reaches the query unescaped; a quote returns a database error." },
+      { title: "Reflected XSS in /login", severity: "medium", verdict: "likely", reasoning: "The next parameter is echoed without encoding in the error banner." },
+      { title: "Missing X-Frame-Options", severity: "low", verdict: "false_positive", reasoning: "The header is set by the edge proxy; the scanner saw the origin only." },
+    ];
+  }
+
+  private aiRunView(run: Record<string, unknown>): Record<string, unknown> {
+    const reads = this.aiReads.get(String(run.run_id)) ?? 0;
+    const stopped = run.stopped === true;
+    const status = stopped ? "stopped" : reads <= 0 ? "queued" : reads === 1 ? "running" : "finished";
+    const finished = status === "finished";
+    return {
+      ...run,
+      status,
+      stage: finished ? "report" : status === "running" ? "validating" : "waiting",
+      ...(finished ? { overall_risk: "high", findings: this.aiFindings(), findings_count: 3, summary: "One confirmed SQL injection, one likely XSS." } : {}),
+    };
+  }
+
+  private answerAiAnalysis(endpoint: string, body: Record<string, unknown>): unknown {
+    const runId = typeof body.run_id === "string" ? body.run_id : "";
+    const known = (): Record<string, unknown> | undefined => this.aiRuns.get(runId);
+    const missing = { success: false, message: "Analysis not found", error: "Analysis not found" };
+    switch (endpoint) {
+      case "/ai-analysis/options":
+        return {
+          balance: 1200,
+          can_start: this.profile !== "restricted",
+          static_per_100kb: 5,
+          verify_multiplier: 2,
+          dynamic_per_finding: 3,
+          dynamic_max_findings: 25,
+          agent_per_finding: 12,
+          agent_max_findings: 10,
+          review_per_finding: 4,
+          author_per_finding: 3,
+          max_testers: 3,
+          daily_limit: 20,
+          runs_today: 1,
+          models: ["best", "medium", "low"],
+          account: "best",
+        };
+      case "/ai-analysis/start": {
+        const id = `run_fixture_${this.aiRuns.size + 1}`;
+        this.aiRuns.set(id, {
+          run_id: id,
+          kind: "dynamic",
+          asset_id: body.asset_id,
+          asset: FIXTURE_EVAL_ENV.asset,
+          options: { ...body },
+        });
+        this.aiReads.set(id, 0);
+        return { run_id: id, status: "queued", kind: "dynamic" };
+      }
+      case "/ai-analysis/list": {
+        const rows = [...this.aiRuns.values()]
+          .filter((run) => body.asset_id === undefined || run.asset_id === body.asset_id)
+          .map((run) => this.aiRunView(run));
+        return { runs: rows, count: rows.length };
+      }
+      case "/ai-analysis/running": {
+        const open = [...this.aiRuns.values()].map((run) => this.aiRunView(run)).filter((run) => run.status === "queued" || run.status === "running");
+        return {
+          dynamic: open.filter((run) => run.kind === "dynamic").length,
+          static: open.filter((run) => run.kind === "static").length,
+        };
+      }
+      case "/ai-analysis/run": {
+        const run = known();
+        return run ? this.aiRunView(run) : missing;
+      }
+      case "/ai-analysis/run/live": {
+        const run = known();
+        if (!run) return missing;
+        // Each live read moves the run one step forward.
+        this.aiReads.set(runId, (this.aiReads.get(runId) ?? 0) + 1);
+        const view = this.aiRunView(run);
+        return { run_id: runId, status: view.status, stage: view.stage, steps: [{ text: "Replayed the request with a quote" }, { text: "Database error seen in the response" }] };
+      }
+      case "/ai-analysis/run/stop": {
+        const run = known();
+        if (!run) return missing;
+        run.stopped = true;
+        return { run_id: runId, status: "stopped" };
+      }
+      case "/ai-analysis/finding/review":
+        if (body.consent !== true) {
+          return { success: false, message: "Confirm that this finding's evidence may be sent to the S4E cloud for the AI check.", error: "Confirm that this finding's evidence may be sent to the S4E cloud for the AI check." };
+        }
+        return { verdict: "likely", reasoning: "The response differs with a quote and shows a database error string." };
+      case "/ai-analysis/static/upload": {
+        const id = `arch_fixture_${this.aiArchives.size + 1}`;
+        const bytes = typeof body.size === "number" ? body.size : 123_456;
+        this.aiArchives.set(id, {
+          bytes,
+          sha256: "ab".repeat(32),
+          name: typeof body.filename === "string" ? body.filename : "source.zip",
+          expires_at: Date.parse("2099-01-01T00:00:00Z"),
+        });
+        return { archive_id: id, archive_bytes: bytes, archive_sha256: "ab".repeat(32), expires_in_seconds: 3600 };
+      }
+      case "/ai-analysis/static/plan":
+      case "/ai-analysis/static/start": {
+        const archive = this.aiArchives.get(String(body.archive_id));
+        if (!archive) {
+          return { success: false, message: "The archive was not found or has expired. Upload it again.", error: "The archive was not found or has expired. Upload it again." };
+        }
+        if (endpoint === "/ai-analysis/static/plan") {
+          const factor = body.agentic === true ? 3 : body.verify === true ? 2 : 1;
+          return {
+            archive_name: archive.name,
+            archive_bytes: archive.bytes,
+            archive_sha256: archive.sha256,
+            files: 142,
+            lines: 18_400,
+            model: "best",
+            estimated_credits: Math.round((archive.bytes / 102_400) * 5 * factor),
+            balance: 1200,
+          };
+        }
+        if (body.consent !== true) {
+          return { success: false, message: "Confirm that the source archive may be sent to the S4E cloud for analysis.", error: "Confirm that the source archive may be sent to the S4E cloud for analysis." };
+        }
+        const id = `run_fixture_${this.aiRuns.size + 1}`;
+        this.aiRuns.set(id, { run_id: id, kind: "static", archive_name: archive.name, options: { ...body } });
+        this.aiReads.set(id, 0);
+        return { run_id: id, status: "queued", kind: "static" };
+      }
+      default:
+        return { success: false, message: `fixture has no ${endpoint}`, error: `fixture has no ${endpoint}` };
+    }
   }
 
   private answer(endpoint: string, body: Record<string, unknown>): unknown {
@@ -1754,91 +1914,8 @@ export class FixtureClient {
       }
       return { scans: filtered, count: filtered.length };
     }
-    if (endpoint === "/awareness/list") {
-      const bulletins = [
-        {
-          id: 1,
-          title: "Phishing Awareness Bulletin",
-          slug: "bulletin-phishing",
-          category: "phishing",
-          date: "2026-01-15",
-          score: 3,
-        },
-        {
-          id: 2,
-          title: "Password Hygiene Bulletin",
-          slug: "bulletin-passwords",
-          category: "passwords",
-          date: "2026-02-01",
-          score: 2,
-        },
-        {
-          id: 3,
-          title: "Safe Browsing Bulletin",
-          slug: "bulletin-browsing",
-          category: "browsing",
-          date: "2026-03-01",
-          score: 1,
-        },
-      ];
-      const quizzes = [
-        {
-          id: 11,
-          question: "Which link looks safer?",
-          options: ["https://example.test/login", "http://examp1e.test/login"],
-          difficulty: "easy",
-          tags: ["phishing"],
-        },
-        {
-          id: 12,
-          question: "What should you do with an unexpected attachment?",
-          options: ["Open it", "Report it", "Forward it"],
-          difficulty: "medium",
-          tags: ["email"],
-        },
-        {
-          id: 13,
-          question: "A strong password should be:",
-          options: ["Short and memorable", "Long and unique", "Shared with the team"],
-          difficulty: "easy",
-          tags: ["passwords"],
-        },
-      ];
-      const kind = body.kind === "quizzes" ? "quizzes" : "bulletins";
-      const rows = kind === "quizzes" ? quizzes : bulletins;
-      return { data: rows, count: rows.length, kind };
-    }
-    if (endpoint === "/awareness/bulletins/detail") {
-      const slug = typeof body.slug === "string" ? body.slug : "";
-      const bulletins: Record<string, Record<string, unknown>> = {
-        "bulletin-phishing": {
-          title: "Phishing Awareness Bulletin",
-          slug: "bulletin-phishing",
-          category: "phishing",
-          date: "2026-01-15",
-          security_bulletin:
-            "Placeholder bulletin text about recognizing suspicious messages. No real vendor names.",
-        },
-        "bulletin-passwords": {
-          title: "Password Hygiene Bulletin",
-          slug: "bulletin-passwords",
-          category: "passwords",
-          date: "2026-02-01",
-          security_bulletin: "Placeholder bulletin text about unique passwords per service.",
-        },
-        "bulletin-browsing": {
-          title: "Safe Browsing Bulletin",
-          slug: "bulletin-browsing",
-          category: "browsing",
-          date: "2026-03-01",
-          security_bulletin: "Placeholder bulletin text about checking certificate warnings.",
-        },
-      };
-      const hit = bulletins[slug];
-      if (!hit) {
-        return { success: false, message: "Bulletin not found", error: "Bulletin not found" };
-      }
-      return hit;
+    if (endpoint.startsWith("/ai-analysis/")) {
+      return this.answerAiAnalysis(endpoint, body);
     }
     if (endpoint === "/crawler/diff") {
       if (this.profile === "restricted") {

@@ -135,6 +135,7 @@ import { OPS_TOOL_DEFINITIONS } from "./ops-tools.js";
 import { TASK31_TOOL_DEFINITIONS } from "./task31-tools.js";
 import { TASK33_TOOL_DEFINITIONS } from "./task33-tools.js";
 import { TASK39_TOOL_DEFINITIONS } from "./task39-tools.js";
+import { AI_ANALYSIS_TOOL_DEFINITIONS } from "./ai-analysis-tools.js";
 
 // Tool definition type
 export interface ToolDefinition {
@@ -4541,6 +4542,7 @@ Example: "which ports changed in the last week?"`,
   ...(TASK31_TOOL_DEFINITIONS as ToolDefinition[]),
   ...(TASK33_TOOL_DEFINITIONS as ToolDefinition[]),
   ...(TASK39_TOOL_DEFINITIONS as ToolDefinition[]),
+  ...(AI_ANALYSIS_TOOL_DEFINITIONS as ToolDefinition[]),
 ];
 
 // Find tool by name
