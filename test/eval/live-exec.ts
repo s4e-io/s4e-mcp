@@ -92,7 +92,7 @@ export async function executeLivePlan(options: ExecuteLivePlanOptions): Promise<
       try {
         const result = await clients.get(key)!.callTool({
           name: sentence.expect.tool as string,
-          arguments: sentence.expect.args ?? {},
+          arguments: sentence.expect.run_args ?? sentence.expect.args ?? {},
         });
         actual = classifyOutcome(result, false);
       } catch {

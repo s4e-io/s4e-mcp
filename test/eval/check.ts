@@ -26,6 +26,8 @@ export interface EvalSentence {
     outcome: EvalOutcome;
     args?: Record<string, unknown>;
     accept?: string[];
+    args_forbidden?: string[];
+    run_args?: Record<string, unknown>;
   };
 }
 
