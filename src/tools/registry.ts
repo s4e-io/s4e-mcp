@@ -355,6 +355,16 @@ function scanCandidates(rows: Array<Record<string, unknown>>, query: string): Sc
   return { kind: "similar", candidates: scored };
 }
 
+/**
+ * The path probe scan is hidden from the scan list (the web app has no field for its path list), so
+ * resolveScan cannot find it. It is addressed by its exact slug only.
+ */
+export const PATH_PROBE_SLUG = "path-probe-scanner";
+const MAX_PROBE_PATHS = 50;
+
+const PATH_QUESTION =
+  /(^|\s)\/[\w.~-]|\.(env|git|zip|sql|bak|log|ds_store)\b|\b(backup|dump|dotfile|exposed files?|sensitive files?|config file|git folder)\b/i;
+
 async function resolveScan(client: S4EClient, query: string): Promise<ScanResolveResult> {
   const trimmed = query.trim();
   if (!trimmed) return { kind: "invalid_input", message: "Scan query is empty." };
@@ -651,7 +661,7 @@ Example: "crawl example.com"`,
   },
   {
     name: "check_capability",
-    description: `Use when: asks if S4E can scan for a named issue (clickjacking, spf, https cert) without scanning.
+    description: `Use when: asks if S4E can scan an issue or find files like /backup.zip (path-probe-scanner).
 Do not use when: it is a product question; this only searches the scan catalog.
 Example: "can S4E scan for SQL injection?"`,
     schema: z.object({
@@ -659,6 +669,23 @@ Example: "can S4E scan for SQL injection?"`,
     }),
     handler: async (client, params) => {
       const query = params.query as string;
+
+      // A question about files or paths ("is there a /backup.zip") is answered by the path probe scan. It is
+      // hidden from the scan list, so the catalog search below would never find it.
+      if (PATH_QUESTION.test(query)) {
+        const row = { slug: PATH_PROBE_SLUG, name: "Path Probe Scanner", category: "file-exposure", matched_checks: 1 };
+        return createToolResult({
+          success: true,
+          message: `Yes! S4E can check whether the files or paths in "${query}" exist (path-probe-scanner)`,
+          answer: `✅ S4E supports this feature!`,
+          found_scans: [row],
+          formatted: `# Can S4E Check "${query}"?\n\n✅ **YES!** Path Probe Scanner asks whether the paths you name exist and look like the file they promise.\n\n- **${row.name}**\n  Slug: \`${row.slug}\``,
+          info: {
+            how_to_use: `Use start_single_scan with slug path-probe-scanner and the paths (1 to ${MAX_PROBE_PATHS}) the user named`,
+            example: `start_single_scan(asset: "example.com", slug: "${PATH_PROBE_SLUG}", paths: ["/backup.zip", "/.env"])`,
+          },
+        });
+      }
 
       // Try different search terms
       const searchTerms = [query];
@@ -835,17 +862,39 @@ Example: "list the DNS scans"`,
   },
   {
     name: "start_single_scan",
-    description: `Use when: the user wants to run one named scan (e.g. txt-record-lookup) on an asset (write, needs approval).
+    description: `Use when: running one named scan, or checking files like /backup.zip (path-probe-scanner) (write, needs approval).
 Do not use when: they want a full, light, or crawler scan.
 Example: "run txt-record-lookup on example.com"`,
     schema: z.object({
       asset: z.string().max(2048).describe("Domain, IP, or asset id"),
       slug: z.string().max(2048).describe("Scan slug (e.g. txt-record-lookup)"),
       port: z.number().int().min(1).max(65535).optional().describe("Port number (optional)"),
+      paths: z
+        .array(z.string().min(1).max(200).regex(/^\//, "each path must start with /"))
+        .min(1)
+        .max(MAX_PROBE_PATHS)
+        .optional()
+        .describe(
+          `Only for slug path-probe-scanner: the paths to ask about, 1 to ${MAX_PROBE_PATHS}, e.g. ["/backup.zip", "/.env"]. Use only paths the user named.`
+        ),
       confirm: z.boolean().optional().default(false),
     }),
     handler: async (client, params) => {
-      const resolvedScan = await resolveScan(client, String(params.slug ?? ""));
+      const paths = params.paths as string[] | undefined;
+      const wantsPathProbe = String(params.slug ?? "").trim() === PATH_PROBE_SLUG;
+      if (wantsPathProbe && !paths) {
+        return {
+          ok: false,
+          code: "invalid_input",
+          message: `${PATH_PROBE_SLUG} needs a paths list (1 to ${MAX_PROBE_PATHS} paths such as /backup.zip). Ask the user which paths to check.`,
+        };
+      }
+      if (!wantsPathProbe && paths) {
+        return { ok: false, code: "invalid_input", message: `paths is only supported for the ${PATH_PROBE_SLUG} scan.` };
+      }
+      const resolvedScan: ScanResolveResult = wantsPathProbe
+        ? { kind: "exact", scan: { slug: PATH_PROBE_SLUG, name: "Path Probe Scanner" } }
+        : await resolveScan(client, String(params.slug ?? ""));
       if (resolvedScan.kind === "invalid_input") {
         return { ok: false, code: "invalid_input", message: resolvedScan.message };
       }
@@ -870,8 +919,10 @@ Example: "run txt-record-lookup on example.com"`,
           {
             action: "start_single_scan",
             target: { id: resolved.asset.id, name: resolved.asset.name },
-            params: { asset, slug, ...(port !== undefined ? { port } : {}) },
-            effect: `Starts a ${slug} single scan on 1 asset.`,
+            params: { asset, slug, ...(port !== undefined ? { port } : {}), ...(paths ? { paths } : {}) },
+            effect: paths
+              ? `Starts a ${slug} single scan on 1 asset that asks whether ${paths.length} path${paths.length === 1 ? "" : "s"} exist: ${paths.join(", ")}.`
+              : `Starts a ${slug} single scan on 1 asset.`,
           },
           params
         );
@@ -881,14 +932,15 @@ Example: "run txt-record-lookup on example.com"`,
         asset,
         slug,
         ...(port ? { port } : {}),
+        ...(paths ? { paths } : {}),
       });
 
       if (result.success && result.data) {
         const scanId = startedScanSlug(result.data);
         return createToolResult({
           success: true,
-          message: `Single scan started: ${slug} -> ${asset}${scanId ? `. Scan slug: ${scanId} (scan: ${slug})` : ""}`,
-          data: { ...result.data, ...(scanId ? { slug: scanId } : {}), scan: slug, asset, ...(port ? { port } : {}) },
+          message: `Single scan started: ${slug} -> ${asset}${paths ? ` (${paths.length} path${paths.length === 1 ? "" : "s"})` : ""}${scanId ? `. Scan slug: ${scanId} (scan: ${slug})` : ""}`,
+          data: { ...result.data, ...(scanId ? { slug: scanId } : {}), scan: slug, asset, ...(port ? { port } : {}), ...(paths ? { paths } : {}) },
           info: {
             scan_type: "Single Scan",
             scan_slug: slug,

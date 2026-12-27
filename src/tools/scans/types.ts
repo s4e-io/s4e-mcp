@@ -79,6 +79,8 @@ export interface SingleScanParams {
   slug: string; // Specific scan slug (e.g. "txt-record-lookup", "cve-2021-44228")
   port?: number;
   protocol_id?: number;
+  /** Only for the path-probe-scanner scan: 1 to 50 paths to ask about, e.g. ["/backup.zip", "/.env"] */
+  paths?: string[];
 }
 
 // Single scan response

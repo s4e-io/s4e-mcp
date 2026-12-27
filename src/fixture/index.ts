@@ -468,6 +468,32 @@ function aiRefused(code: string, message: string) {
   return { success: false, message, data: { error_code: code } };
 }
 
+// Path probe answers (K24): planted files per path, so the fixture reports found, none found and protected like the scan.
+const PATH_PROBE_FIXTURE: Record<string, { status: number; type: string; size: number; match: string }> = {
+  "/.env": { status: 200, type: "text/plain", size: 214, match: "env-text" },
+  "/backup.zip": { status: 200, type: "application/zip", size: 10485760, match: "archive-signature" },
+  "/admin/backup.sql": { status: 403, type: "text/html", size: 0, match: "protected" },
+};
+const probeRuns = new Map<string, { asset: string; paths: string[] }>();
+
+export function pathProbeFixtureResult(paths: string[]) {
+  const found = paths.filter((p) => PATH_PROBE_FIXTURE[p]?.status === 200);
+  const protectedPaths = paths.filter((p) => PATH_PROBE_FIXTURE[p] && PATH_PROBE_FIXTURE[p].status !== 200);
+  const detail = found.map((p) => {
+    const row = PATH_PROBE_FIXTURE[p];
+    return `${p} ${row.status} ${row.type} size=${row.size} ${row.match}`;
+  });
+  const summary = `Paths asked: ${paths.length}, found: ${found.length}, protected: ${protectedPaths.length}`;
+  return {
+    compact: found.length > 0 ? ["Found"] : [],
+    detail: [...detail, summary],
+    video: [summary, ...protectedPaths.map((p) => `protected: ${p}`)].join("\n"),
+    asked: paths.length,
+    found: found.length,
+    protected: protectedPaths.length,
+  };
+}
+
 export interface RecordedCall {
   endpoint: string;
   body: Record<string, unknown>;
@@ -1088,6 +1114,19 @@ export class FixtureClient {
     if (endpoint === "/scan/start-single-scan") {
       if (body.slug === "no-such-check") {
         return { success: false, message: "Scan not found", error: "Scan not found" };
+      }
+      if (body.slug === "path-probe-scanner") {
+        const paths = body.paths;
+        if (!Array.isArray(paths) || paths.length === 0) {
+          return { success: false, message: "paths_required", error: "paths_required" };
+        }
+        if (paths.length > 50) return { success: false, message: "too_many_paths", error: "too_many_paths" };
+        const slug = nextFixtureScanSlug();
+        probeRuns.set(slug, { asset: String(body.asset ?? ""), paths: paths.map(String) });
+        return { slug };
+      }
+      if (body.paths !== undefined) {
+        return { success: false, message: "paths_not_supported_for_scan", error: "paths_not_supported_for_scan" };
       }
       return { slug: nextFixtureScanSlug() };
     }
@@ -1869,6 +1908,19 @@ export class FixtureClient {
         };
       }
       const slug = String(body.scan_output_slug ?? "");
+      const probe = probeRuns.get(slug);
+      if (probe) {
+        const result = pathProbeFixtureResult(probe.paths);
+        return {
+          name: "Path Probe Scanner",
+          asset: probe.asset,
+          severity: result.found > 0 ? 3 : 0,
+          slug,
+          scan_output_slug: slug,
+          scan_status: 1,
+          result,
+        };
+      }
       const hit = FIXTURE_FINDINGS.find((row) => row.slug === slug || row.scan_output_slug === slug);
       if (!hit) {
         return { success: false, message: "Report not found", error: "Report not found" };
