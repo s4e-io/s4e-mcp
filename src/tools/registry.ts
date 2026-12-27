@@ -3757,6 +3757,7 @@ Example: "assets with 22, 80, or 443 open"`,
     name: "list_services",
     description: `Use when: the user wants detected services as asset and port rows.
 Do not use when: they only want counts; use count_services_by_port.
+Each row has reachable (false: stopped answering, scans skip it until it answers again; true: answers; null: never checked) and reachable_changed_at (epoch ms). Use reachable=false for unreachable services.
 Example: "list active services on port 443"`,
     schema: z.object({
       ports: z.array(z.number().int()).max(512).optional().describe("Only these ports"),
@@ -3764,13 +3765,26 @@ Example: "list active services on port 443"`,
       protocol_ids: z.array(z.number().int()).max(512).optional().describe("Only these protocol ids"),
       protocol_ids_exclude: z.array(z.number().int()).max(512).optional().describe("Exclude these protocol ids"),
       presence_state: z.enum(["active", "passive"]).optional().describe("active or passive services"),
+      reachable: z
+        .boolean()
+        .optional()
+        .describe("false: services that stopped answering (scans skip them), true: services that answer"),
       asset_ids: z.array(z.number().int()).max(512).optional().describe("Only these asset ids"),
       assets: z.array(z.string().max(2048)).max(512).optional().describe("Only these asset names (e.g. example.com)"),
       tag_ids: z.array(z.number().int()).max(512).optional().describe("Only assets with these tag ids"),
       order_by: z
-        .enum(["port", "protocol_id", "seen_count", "missing_count", "first_seen_at", "last_seen_at", "last_updated_at"])
+        .enum([
+          "port",
+          "protocol_id",
+          "seen_count",
+          "missing_count",
+          "first_seen_at",
+          "last_seen_at",
+          "last_updated_at",
+          "reachable",
+        ])
         .optional()
-        .describe("Sort field (default last_updated_at)"),
+        .describe("Sort field (default last_updated_at); reachable with asc puts the unreachable services first"),
       order_type: z.enum(["asc", "desc"]).optional().describe("Sort direction (default desc)"),
       page: z.number().int().min(1).max(100).optional().default(1).describe("Page number"),
       per_page: z.number().int().min(1).max(100).optional().default(20).describe("Results per page (max 500)"),
@@ -3800,6 +3814,10 @@ Do not use when: they want service rows; use list_services instead.
 Example: "which ports are most common?"`,
     schema: z.object({
       presence_state: z.enum(["active", "passive"]).optional().describe("active or passive services"),
+      reachable: z
+        .boolean()
+        .optional()
+        .describe("false: services that stopped answering (scans skip them), true: services that answer"),
       ports: z.array(z.number().int()).max(512).optional().describe("Only these ports"),
       ports_exclude: z.array(z.number().int()).max(512).optional().describe("Exclude these ports"),
       protocol_ids: z.array(z.number().int()).max(512).optional().describe("Only these protocol ids"),
@@ -3832,6 +3850,10 @@ Do not use when: they want service rows; use list_services instead.
 Example: "how many HTTPS services do I have?"`,
     schema: z.object({
       presence_state: z.enum(["active", "passive"]).optional().describe("active or passive services"),
+      reachable: z
+        .boolean()
+        .optional()
+        .describe("false: services that stopped answering (scans skip them), true: services that answer"),
       ports: z.array(z.number().int()).max(512).optional().describe("Only these ports"),
       ports_exclude: z.array(z.number().int()).max(512).optional().describe("Exclude these ports"),
       protocol_ids: z.array(z.number().int()).max(512).optional().describe("Only these protocol ids"),
