@@ -25,6 +25,7 @@ export async function startSingleScan(
     slug: params.slug,
     ...(params.port && { port: params.port }),
     ...(params.protocol_id && { protocol_id: params.protocol_id }),
+    ...(params.paths && { paths: params.paths }),
   });
 }
 

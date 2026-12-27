@@ -576,21 +576,43 @@ Categories: dns-controls, ssl-controls, misconfiguration, network-vulnerabilitie
     name: "start_single_scan",
     description: `Start a single vulnerability check (Single Scan).
 Runs a specific security check. Find the slug using list_scans.
-Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228`,
+Examples: txt-record-lookup, ssl-certificate-check, cve-2021-44228
+To ask whether specific files or paths exist (e.g. /backup.zip, /.env, /.git/HEAD), use slug path-probe-scanner and give the paths.`,
     schema: z.object({
       asset: z.string().describe("Domain or IP to scan (e.g. example.com)"),
       slug: z.string().describe("Scan slug (e.g. txt-record-lookup, ssl-certificate-check)"),
       port: z.number().optional().describe("Port number (optional)"),
+      paths: z
+        .array(z.string().regex(/^\//, "each path must start with /"))
+        .min(1)
+        .max(50)
+        .optional()
+        .describe("Only for slug path-probe-scanner: the paths to ask about, 1 to 50, e.g. [\"/backup.zip\", \"/.env\"]. Use only paths the user named."),
     }),
     handler: async (client, params) => {
       const asset = params.asset as string;
       const slug = params.slug as string;
       const port = params.port as number | undefined;
+      const paths = params.paths as string[] | undefined;
+
+      if (slug === "path-probe-scanner" && !paths) {
+        return createToolResult({
+          success: false,
+          message: "path-probe-scanner needs a paths list (1 to 50 paths such as /backup.zip).",
+        });
+      }
+      if (slug !== "path-probe-scanner" && paths) {
+        return createToolResult({
+          success: false,
+          message: "paths is only supported for the path-probe-scanner scan.",
+        });
+      }
 
       const result = await startSingleScan(client, {
         asset,
         slug,
         ...(port ? { port } : {}),
+        ...(paths ? { paths } : {}),
       });
 
       if (result.success && result.data) {
