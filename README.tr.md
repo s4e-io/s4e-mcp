@@ -60,7 +60,7 @@ S4E MCP Server starting...
   Env:     local
   API URL: https://api.s4e.io/api
   Listen:  http://0.0.0.0:8000
-Registered 119 tools
+Registered 127 tools
 MCP endpoint: http://0.0.0.0:8000/mcp
 ```
 
@@ -70,7 +70,7 @@ Hizli saglik kontrolu:
 
 ```bash
 curl http://localhost:8787/health
-# → {"status":"ok","env":"local","apiUrl":"...","tools":119}
+# → {"status":"ok","env":"local","apiUrl":"...","tools":127}
 ```
 
 ### Platform Notlari
@@ -200,7 +200,7 @@ Istemci eklendikten sonra basit komutlarla dene:
 - "Asset listemi goster"
 - "example.com icin full scan baslat"
 
-Ilk istek `/health` 200 + `tools: 119` dondurmuyorsa **Hata Durumunda** bolumune bak (asagida).
+Ilk istek `/health` 200 + `tools: 127` dondurmuyorsa **Hata Durumunda** bolumune bak (asagida).
 
 ---
 
@@ -272,7 +272,7 @@ src/
 │   └── index.ts           # Barrel export
 │
 ├── tools/                 # Domain modulleri
-│   ├── registry.ts        # TOOL_DEFINITIONS - TEK KAYNAK (119 tool)
+│   ├── registry.ts        # TOOL_DEFINITIONS - TEK KAYNAK (127 tool)
 │   ├── user/              # Token verify, user info
 │   ├── scans/             # Full / light / crawler scan
 │   ├── assets/            # Domain, IP, CIDR varlik yonetimi
@@ -333,6 +333,14 @@ Token env'de **yoktur**. Her istek icin client `S4E-API-Token` header'i gonderme
 | `GET`  | `/health` | Saglik kontrolu — `{ status, env, apiUrl, tools }` |
 
 ---
+
+## AI analizi
+
+Dokuz tool public `/ai-analysis/*` uclarini sarar: `get_ai_analysis_options`, `start_ai_analysis`, `list_ai_analyses`, `get_ai_analysis_status`, `get_ai_analysis_result`, `stop_ai_analysis`, `review_finding_ai`, `plan_static_analysis`, `start_static_analysis`.
+
+- Yazan tool'lar (`start_ai_analysis`, `stop_ai_analysis`, `review_finding_ai`, `start_static_analysis`) once onizleme verir. Kartta tahmini kredi gorunur; `active`, `login` ve `consent` ayri satirlar olarak listelenir, varsayilan false'tur ve asla tahmin edilmez.
+- Statik analizde dosya modelden gecmez: sohbet istemcisi zip/APK'yi `/ai-analysis/static/upload` ile yukler, donen `archive_id` tool'a verilir (1 saat gecerli, yalniz yukleyen, kabul edilen baslatma ile harcanir).
+- Fixture (`MCP_FIXTURE=1`) tum uclara cevap verir; bir kosu her durum okumasinda queued, running, done diye ilerler.
 
 ## Lisans
 

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { S4EClient } from "../core/client.js";
 import { evaluateAssetQuery, type FixtureAssetRow } from "./asset-query.js";
 import { FIXTURE_ACTION_CATALOG } from "./action-catalog.js";
@@ -449,6 +449,25 @@ const FIXTURE_SERVICES = [
   },
 ];
 
+export const FIXTURE_AI_RUN_ID = "a1".repeat(16);
+export const FIXTURE_AI_ARCHIVE_ID = "b2".repeat(16);
+const FIXTURE_AI_TIME = "2026-12-20T10:00:00Z";
+
+interface FixtureAiRun {
+  run_id: string;
+  kind: "dynamic" | "static";
+  name: string | null;
+  asset_id: number | null;
+  options: Record<string, unknown>;
+  step: number;
+  stopped: boolean;
+}
+
+/** A refused AI analysis request: the message, with its code in the value. */
+function aiRefused(code: string, message: string) {
+  return { success: false, message, data: { error_code: code } };
+}
+
 export interface RecordedCall {
   endpoint: string;
   body: Record<string, unknown>;
@@ -513,6 +532,14 @@ export class FixtureClient {
         filename: "fixture-report.pdf",
       };
     }
+    if (endpoint === "/ai-analysis/run/pdf") {
+      return {
+        kind: "binary",
+        contentType: "application/pdf",
+        bytes: new TextEncoder().encode("%PDF-1.4\n%fixture-ai-analysis\n"),
+        filename: "ai-analysis.pdf",
+      };
+    }
     return {
       kind: "json",
       response: {
@@ -521,6 +548,283 @@ export class FixtureClient {
         error: `fixture has no binary ${endpoint}`,
       },
     };
+  }
+
+  // ---- AI analysis fixture ----
+  // The shapes are the ones s4e-core answers (core/controllers/api/ai_analysis.py over core/helpers/ai_analysis.py and the
+  // run rows of s4e-base). A run moves queued, running, done with one live read per step.
+  private readonly aiRuns = new Map<string, FixtureAiRun>([
+    [
+      FIXTURE_AI_RUN_ID,
+      { run_id: FIXTURE_AI_RUN_ID, kind: "dynamic", name: null, asset_id: ASSETS[0].id, options: { agentic: false }, step: 0, stopped: false },
+    ],
+  ]);
+  private readonly aiReviews = new Map<string, Record<string, unknown>>();
+  private readonly aiArchives = new Map<string, { filename: string; size: number; sha256: string }>([
+    [FIXTURE_AI_ARCHIVE_ID, { filename: "shop-source.zip", size: 482_304, sha256: "9f2c".repeat(16) }],
+  ]);
+
+  private aiOutputs(run: FixtureAiRun): Record<string, unknown> {
+    if (run.step < 2) return { events: [] };
+    const report = (sections: Record<string, unknown>[], riskLevel: string) => ({
+      summary: "One confirmed SQL injection and one likely cross-site scripting.",
+      risk_level: riskLevel,
+      sections,
+      model: "model-a",
+    });
+    if (run.kind === "static") {
+      const findings = [
+        { file: "app/search.py", line: 42, title: "SQL query built from user input", severity: "high", category: "injection", confidence: 0.9, description: "The q parameter is joined into the query.", remediation: "Use bound parameters.", cwe: 89, verdict: "confirmed", verdict_reasoning: "The value reaches execute() unescaped.", below_threshold: false },
+        { file: "app/login.py", line: 17, title: "Weak password hash", severity: "medium", category: "crypto", confidence: 0.6, description: "MD5 is used for passwords.", remediation: "Use a password hash.", cwe: 327, verdict: null, verdict_reasoning: "", below_threshold: false },
+      ];
+      return {
+        events: [{ code: "report_done", at: FIXTURE_AI_TIME, data: { risk_level: "high" } }],
+        static: { findings, agentic: run.options.agentic === true, files_scanned: 142, lines_scanned: 18_400, model: "model-a", findings_total: 2 },
+        report: report(findings.map((f, i) => ({ finding_id: `${i + 1}:${f.file}:${f.line}`, title: f.title, severity: f.severity, verdict: f.verdict ?? "likely", text: f.description })), "high"),
+      };
+    }
+    const rows = [
+      { id: "sqli-1", title: "SQL injection in /search", severity: "high", verdict: "confirmed", confidence: 0.95, reasoning: "A quote in q returns a database error.", target: "https://alpha.example.test/search" },
+      { id: "xss-1", title: "Reflected XSS in /login", severity: "medium", verdict: "likely", confidence: 0.6, reasoning: "The next parameter is echoed without encoding.", target: "https://alpha.example.test/login" },
+      { id: "hdr-1", title: "Missing X-Frame-Options", severity: "low", verdict: "false_positive", confidence: 0.9, reasoning: "The header is set by the edge proxy.", target: "https://alpha.example.test/" },
+    ];
+    return {
+      events: [
+        { code: "validate_done", at: FIXTURE_AI_TIME, data: { confirmed: 1, likely: 1, false_positive: 1, needs_manual: 0 } },
+        { code: "report_done", at: FIXTURE_AI_TIME, data: { risk_level: "high" } },
+      ],
+      validate: {
+        results: rows.map(({ id, severity, verdict, confidence, reasoning }) => ({
+          finding_id: id, verdict, confidence, severity, reasoning, chained_with: [], remediation: "", cwe: null, owasp: "", pci: "",
+        })),
+        model: "model-a",
+        evidence: Object.fromEntries(rows.map(({ id, target }) => [id, { target, scan_slug: id.split("-")[0], description: "", evidence: "" }])),
+        agentic: run.options.agentic === true,
+        review: false,
+        agent: null,
+        leads: [],
+      },
+      report: report(rows.map(({ id, title, severity, verdict, reasoning }) => ({ finding_id: id, title, severity, verdict, text: reasoning })), "high"),
+    };
+  }
+
+  private aiRun(run: FixtureAiRun): Record<string, unknown> {
+    const status = run.stopped ? "failed" : run.step === 0 ? "queued" : run.step === 1 ? "running" : "done";
+    const ended = status === "done" || status === "failed";
+    return {
+      run_id: run.run_id,
+      kind: run.kind,
+      name: run.name,
+      asset_id: run.asset_id,
+      status,
+      stage: run.step === 0 ? null : run.step === 1 ? (run.kind === "static" ? "static" : "validate") : "report",
+      options: run.options,
+      outputs: this.aiOutputs(run),
+      error_code: run.stopped ? "stopped" : null,
+      created_at: FIXTURE_AI_TIME,
+      updated_at: FIXTURE_AI_TIME,
+      finished_at: ended ? FIXTURE_AI_TIME : null,
+      asset_name: ASSETS.find((row) => row.id === run.asset_id)?.asset ?? null,
+    };
+  }
+
+  /** A list row: the run without its outputs, with the counts of the results. */
+  private aiListRow(run: FixtureAiRun): Record<string, unknown> {
+    const full = this.aiRun(run);
+    const outputs = full.outputs as { validate?: { results: { verdict: string }[] }; static?: { findings: unknown[] }; report?: { risk_level: string; model: string; sections: { verdict: string }[] } };
+    const sections = outputs.report?.sections ?? [];
+    const judged = outputs.validate?.results ?? sections;
+    return {
+      ...full,
+      outputs: null,
+      risk_level: outputs.report?.risk_level ?? null,
+      model: outputs.report?.model ?? null,
+      finding_count: outputs.validate?.results.length ?? outputs.static?.findings.length ?? 0,
+      report_count: sections.length,
+      confirmed_count: judged.filter((row) => row.verdict === "confirmed" || row.verdict === "likely").length,
+      false_positive_count: judged.filter((row) => row.verdict === "false_positive").length,
+    };
+  }
+
+  private newAiRun(kind: "dynamic" | "static", assetId: number | null, name: string | null, options: Record<string, unknown>) {
+    const run: FixtureAiRun = { run_id: randomUUID().replaceAll("-", ""), kind, name, asset_id: assetId, options, step: 0, stopped: false };
+    this.aiRuns.set(run.run_id, run);
+    // A start answers the row as it was created: no asset_name yet.
+    const { asset_name: _unset, ...created } = this.aiRun(run);
+    return { ...created, outputs: {} };
+  }
+
+  /** The multipart upload the chat client makes outside MCP: fields "token" and "archive". */
+  async uploadArchive(form: FormData): Promise<{ success: boolean; data?: Record<string, unknown>; message: string }> {
+    this.calls.push({ endpoint: "/ai-analysis/static/upload", body: {} });
+    const token = form.get("token");
+    if (typeof token !== "string" || token.length < 3) return { success: false, message: "Invalid API token" };
+    const archive = form.get("archive");
+    const bytes = archive instanceof File ? Buffer.from(await archive.arrayBuffer()) : Buffer.alloc(0);
+    if (!(archive instanceof File) || bytes.subarray(0, 2).toString("latin1") !== "PK") {
+      return aiRefused("invalid_archive", "Upload a zip archive of your source code, or an Android APK.");
+    }
+    const archiveId = randomUUID().replaceAll("-", "");
+    const staged = { sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length, filename: archive.name || "archive.zip" };
+    this.aiArchives.set(archiveId, staged);
+    return { success: true, message: "", data: { archive_id: archiveId, ...staged, expires_in: 3600 } };
+  }
+
+  private answerAiAnalysis(endpoint: string, body: Record<string, unknown>): unknown {
+    const run = this.aiRuns.get(String(body.run_id));
+    const notFound = { success: false, message: "Analysis not found." };
+    const slug = String(body.finding_slug);
+    switch (endpoint) {
+      case "/ai-analysis/options":
+        return {
+          default: "model-a",
+          static_default: "model-a",
+          labels: { "model-a": "Best", "model-b": "Medium" },
+          models: ["model-a", "model-b"],
+          account: "model-a",
+          static_account: "model-a",
+          account_error: null,
+          credits: {
+            balance: 1200,
+            can_start: this.profile !== "restricted",
+            static_per_100kb: 5,
+            verify_multiplier: 2,
+            dynamic_per_finding: 3,
+            dynamic_max_findings: 25,
+            agent_per_finding: 12,
+            agent_max_findings: 25,
+            agent_findings_cap: 0,
+            static_agent_findings: 10,
+            hunt_credits: 90,
+            leads_credits: 303,
+            review_per_finding: 3,
+            author_per_finding: 3,
+            max_testers: 3,
+            max_leads: 25,
+            agent_available: true,
+            fix_available: true,
+            fix_per_finding: 14,
+            fix_max_findings: 10,
+            model_factors: {},
+            daily_limit: 20,
+            runs_today: 1,
+          },
+        };
+      case "/ai-analysis/start": {
+        const { asset_id: assetId, ...options } = body;
+        return this.newAiRun("dynamic", Number(assetId), null, options);
+      }
+      case "/ai-analysis/list":
+        return [...this.aiRuns.values()]
+          .filter((row) => body.asset_id === undefined || row.asset_id === body.asset_id)
+          .map((row) => this.aiListRow(row));
+      case "/ai-analysis/running": {
+        const open = [...this.aiRuns.values()].filter((row) => !row.stopped && row.step < 2);
+        return {
+          dynamic: open.filter((row) => row.kind === "dynamic").length,
+          static: open.filter((row) => row.kind === "static").length,
+        };
+      }
+      case "/ai-analysis/run":
+        return run ? this.aiRun(run) : notFound;
+      case "/ai-analysis/run/live": {
+        if (!run) return notFound;
+        const before = this.aiRun(run);
+        // Each live read moves the run one step forward for the next one.
+        if (!run.stopped && run.step < 2) run.step += 1;
+        return {
+          run_id: run.run_id,
+          status: before.status,
+          stage: before.stage,
+          kind: run.kind,
+          created_at: FIXTURE_AI_TIME,
+          agentic: run.options.agentic === true,
+          review: run.options.review === true,
+          author: run.options.author === true,
+          testers: run.options.testers ?? 1,
+          agent: null,
+          limits: null,
+          events: (before.outputs as { events: unknown[] }).events,
+          usage: { calls: 2, answered: 2, input_tokens: 9000, output_tokens: 1200, credits: 14 },
+          ...(before.status === "queued" ? { queue: { ahead: 0, running: 1 } } : {}),
+          fix: run.options.fix === true,
+        };
+      }
+      case "/ai-analysis/run/stop": {
+        if (!run || run.stopped || run.step >= 2) return { success: false, message: "Analysis not found or already ended." };
+        run.stopped = true;
+        const { asset_name: _unset, ...stopped } = this.aiRun(run);
+        return stopped;
+      }
+      case "/ai-analysis/finding/review":
+        return this.aiReviews.get(slug) ?? {};
+      case "/ai-analysis/finding/review/start": {
+        if (body.consent !== true) {
+          return aiRefused("review_consent_required", "Confirm that this finding's evidence may be sent to the S4E cloud for the AI check.");
+        }
+        if (!FIXTURE_FINDINGS.some((row) => row.slug === slug)) return aiRefused("finding_not_found", "This finding could not be found.");
+        const review = {
+          uniq_report_value: `uniq-${slug}`,
+          scan_output_slug: slug,
+          verdict: "likely",
+          confidence: 0.7,
+          severity: "high",
+          reasoning: "The response differs with a quote and shows a database error.",
+          remediation: "Use bound parameters.",
+          cwe: 89,
+          model: "model-a",
+          user_id: 4,
+          created_at: FIXTURE_AI_TIME,
+        };
+        this.aiReviews.set(slug, review);
+        return review;
+      }
+      case "/ai-analysis/static/plan":
+      case "/ai-analysis/static/start": {
+        const archiveId = String(body.archive_id);
+        const archive = this.aiArchives.get(archiveId);
+        if (!archive) {
+          return aiRefused("archive_not_found", "This archive was not found. It may have expired, been used or belong to another account. Upload it again.");
+        }
+        if (endpoint === "/ai-analysis/static/plan") {
+          const estimates = { workflow: 30, verify: 60, agentic: 270, workflow_fix: 170, verify_fix: 200, agentic_fix: 410 };
+          const mode = body.agentic === true ? "agentic" : body.verify === true ? "verify" : "workflow";
+          return {
+            run_id: "plan",
+            model: "model-a",
+            files_in_archive: 180,
+            file_types: { ".py": 120, ".js": 22 },
+            unread_types: { ".png": 30 },
+            lines_scanned: 18_400,
+            files_scanned: 142,
+            windows: 150,
+            batches: 12,
+            windowed_files: 4,
+            chars: 640_000,
+            estimated_input_tokens: 210_000,
+            windows_not_read: 0,
+            skipped_count: 38,
+            skipped: [],
+            archive_bytes: archive.size,
+            archive_sha256: archive.sha256,
+            fix: body.fix === true,
+            apk: false,
+            estimated_credits: estimates[body.fix === true ? (`${mode}_fix` as const) : mode],
+            estimates,
+            balance: 1200,
+          };
+        }
+        if (body.consent !== true) {
+          return aiRefused("consent_required", "Confirm that the source archive may be sent to the S4E cloud for analysis.");
+        }
+        // A start that was accepted spends the staged archive.
+        this.aiArchives.delete(archiveId);
+        const { archive_id: _spent, consent: _consent, ...options } = body;
+        return this.newAiRun("static", null, archive.filename, { stages: ["static", "report"], archive_sha256: archive.sha256, ...options });
+      }
+      default:
+        return { success: false, message: `fixture has no ${endpoint}` };
+    }
   }
 
   private answer(endpoint: string, body: Record<string, unknown>): unknown {
@@ -1754,91 +2058,8 @@ export class FixtureClient {
       }
       return { scans: filtered, count: filtered.length };
     }
-    if (endpoint === "/awareness/list") {
-      const bulletins = [
-        {
-          id: 1,
-          title: "Phishing Awareness Bulletin",
-          slug: "bulletin-phishing",
-          category: "phishing",
-          date: "2026-01-15",
-          score: 3,
-        },
-        {
-          id: 2,
-          title: "Password Hygiene Bulletin",
-          slug: "bulletin-passwords",
-          category: "passwords",
-          date: "2026-02-01",
-          score: 2,
-        },
-        {
-          id: 3,
-          title: "Safe Browsing Bulletin",
-          slug: "bulletin-browsing",
-          category: "browsing",
-          date: "2026-03-01",
-          score: 1,
-        },
-      ];
-      const quizzes = [
-        {
-          id: 11,
-          question: "Which link looks safer?",
-          options: ["https://example.test/login", "http://examp1e.test/login"],
-          difficulty: "easy",
-          tags: ["phishing"],
-        },
-        {
-          id: 12,
-          question: "What should you do with an unexpected attachment?",
-          options: ["Open it", "Report it", "Forward it"],
-          difficulty: "medium",
-          tags: ["email"],
-        },
-        {
-          id: 13,
-          question: "A strong password should be:",
-          options: ["Short and memorable", "Long and unique", "Shared with the team"],
-          difficulty: "easy",
-          tags: ["passwords"],
-        },
-      ];
-      const kind = body.kind === "quizzes" ? "quizzes" : "bulletins";
-      const rows = kind === "quizzes" ? quizzes : bulletins;
-      return { data: rows, count: rows.length, kind };
-    }
-    if (endpoint === "/awareness/bulletins/detail") {
-      const slug = typeof body.slug === "string" ? body.slug : "";
-      const bulletins: Record<string, Record<string, unknown>> = {
-        "bulletin-phishing": {
-          title: "Phishing Awareness Bulletin",
-          slug: "bulletin-phishing",
-          category: "phishing",
-          date: "2026-01-15",
-          security_bulletin:
-            "Placeholder bulletin text about recognizing suspicious messages. No real vendor names.",
-        },
-        "bulletin-passwords": {
-          title: "Password Hygiene Bulletin",
-          slug: "bulletin-passwords",
-          category: "passwords",
-          date: "2026-02-01",
-          security_bulletin: "Placeholder bulletin text about unique passwords per service.",
-        },
-        "bulletin-browsing": {
-          title: "Safe Browsing Bulletin",
-          slug: "bulletin-browsing",
-          category: "browsing",
-          date: "2026-03-01",
-          security_bulletin: "Placeholder bulletin text about checking certificate warnings.",
-        },
-      };
-      const hit = bulletins[slug];
-      if (!hit) {
-        return { success: false, message: "Bulletin not found", error: "Bulletin not found" };
-      }
-      return hit;
+    if (endpoint.startsWith("/ai-analysis/")) {
+      return this.answerAiAnalysis(endpoint, body);
     }
     if (endpoint === "/crawler/diff") {
       if (this.profile === "restricted") {

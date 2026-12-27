@@ -153,56 +153,8 @@ describe("create_ai_scan", () => {
   });
 });
 
-describe("get_awareness_content", () => {
-  it("formats bulletin list and detail", async () => {
-    const tool = getToolByName("get_awareness_content")!;
-    const listed = unwrapToolResult(
-      await tool.handler(
-        asClient(new FixtureClient()),
-        tool.schema.parse({ kind: "bulletins" })
-      )
-    );
-    expect(listed.success).toBe(true);
-    expect(String(listed.formatted)).toMatch(/Phishing Awareness Bulletin/);
-    expect(String(listed.formatted)).toMatch(/bulletin-phishing/);
-
-    const detail = unwrapToolResult(
-      await tool.handler(
-        asClient(new FixtureClient()),
-        tool.schema.parse({ slug: "bulletin-phishing" })
-      )
-    );
-    expect(detail.success).toBe(true);
-    expect(String(detail.formatted)).toMatch(/title: Phishing Awareness Bulletin/);
-    expect(String(detail.formatted)).toMatch(/category: phishing/);
-  });
-
-  it("formats quizzes without answer fields", async () => {
-    const tool = getToolByName("get_awareness_content")!;
-    const body = unwrapToolResult(
-      await tool.handler(
-        asClient(new FixtureClient()),
-        tool.schema.parse({ kind: "quizzes" })
-      )
-    );
-    expect(body.success).toBe(true);
-    expect(String(body.formatted)).toMatch(/a\.\s/);
-    const blob = JSON.stringify(body);
-    expect(blob).not.toMatch(/"answer"|correct_answer|"correct"/);
-  });
-});
-
 describe("task39 restricted profile", () => {
-  it("allows awareness reads and forbids writes", async () => {
-    const awareness = getToolByName("get_awareness_content")!;
-    const read = unwrapToolResult(
-      await awareness.handler(
-        asClient(new FixtureClient("restricted")),
-        awareness.schema.parse({ kind: "bulletins" })
-      )
-    );
-    expect(read.success).toBe(true);
-
+  it("forbids writes for a restricted token", async () => {
     for (const name of ["scan_http_request", "create_ai_scan"] as const) {
       const tool = getToolByName(name)!;
       const args =

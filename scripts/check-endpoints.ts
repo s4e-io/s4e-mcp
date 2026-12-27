@@ -65,7 +65,6 @@ const MINIMAL_ARGS: Record<string, Record<string, unknown>> = {
     headers: { Accept: "text/html" },
   },
   create_ai_scan: { description: "Detect exposed backup.zip files on web roots" },
-  get_awareness_content: { kind: "bulletins", per_page: 5 },
   add_assets: { assets: ["delta.example.test"] },
   set_finding_status: { findings: ["sqli-1"], status: "fixed" },
   generate_report: { report: "exec-risk" },
