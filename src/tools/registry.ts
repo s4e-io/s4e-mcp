@@ -23,8 +23,7 @@ import {
   // Help tools
   getHelp,
   listTopics,
-  ALL_TOPICS,
-  HelpTopic,
+  resolveTopic,
   // Scan tools
   startFullScan,
   startLightScan,
@@ -502,18 +501,19 @@ Example: "how do I start a scan?" (topic "list" lists topics)`,
       topic: z.string().max(2048).optional().default("overview").describe("Help topic"),
     }),
     handler: async (_client, params) => {
-      const topic = (params.topic as string) || "overview";
-      if (topic === "list") {
+      const requested = (params.topic as string) || "overview";
+      if (requested === "list") {
         return createToolResult({ success: true, topics: listTopics() });
       }
-      if (!(topic in ALL_TOPICS)) {
+      const topic = resolveTopic(requested);
+      if (!topic) {
         return {
           ok: false,
           code: "not_found",
-          message: `Topic "${topic}" not found.`,
+          message: `Topic "${requested}" not found. Use topic "list" to see the topics.`,
         };
       }
-      const helpText = getHelp(topic as HelpTopic);
+      const helpText = getHelp(topic);
       return createToolResult({
         success: true,
         topic,

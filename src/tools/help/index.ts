@@ -41,6 +41,44 @@ ${Object.entries(TOPIC_DESCRIPTIONS)
 Example: "help about user:verify_token"`;
 }
 
+const FILLER_WORDS = new Set(["the", "a", "of", "and", "to", "how"]);
+
+function topicWords(name: string): string[] {
+  return name.split(/[:_]/).filter((word) => word !== "" && !FILLER_WORDS.has(word));
+}
+
+/**
+ * Resolves a topic name that is close to a real one: "scan:full" is scan:full_scan and
+ * "remediation:sql_injection" is remediation. Returns null when nothing is close, so an unknown
+ * topic is still reported as unknown.
+ */
+export function resolveTopic(requested: string): HelpTopic | null {
+  const has = (name: string): name is HelpTopic => Object.hasOwn(ALL_TOPICS, name);
+  const name = requested.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (has(name)) return name;
+
+  const [base = "", ...rest] = name.split(":");
+  const wanted = topicWords(rest.join(":"));
+  if (wanted.length > 0) {
+    // The longest overlap wins; on a tie the topic with the fewest extra words.
+    let best: { topic: HelpTopic; hits: number; extra: number } | null = null;
+    for (const topic of Object.keys(ALL_TOPICS)) {
+      if (!has(topic) || !topic.startsWith(`${base}:`)) continue;
+      const words = topicWords(topic.slice(base.length + 1));
+      // The word of the category itself ("scan" in scan:full_scan) says nothing about the match.
+      const hits = wanted.filter((word) => word !== base && words.includes(word)).length;
+      if (hits === 0) continue;
+      const extra = words.length - hits;
+      if (!best || hits > best.hits || (hits === best.hits && extra < best.extra)) best = { topic, hits, extra };
+    }
+    if (best) return best.topic;
+  }
+  for (const candidate of [base, `${base}s`, base.replace(/s$/, ""), `${base}:overview`, `${base.replace(/s$/, "")}:overview`]) {
+    if (has(candidate)) return candidate;
+  }
+  return null;
+}
+
 /**
  * Lists all topics
  */

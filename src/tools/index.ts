@@ -11,6 +11,7 @@ export { USER_TOPICS } from "./user/topics.js";
 export {
   getHelp,
   listTopics,
+  resolveTopic,
   suggestTopic,
   ALL_TOPICS,
   TOPIC_CATEGORIES,
