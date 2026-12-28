@@ -90,9 +90,9 @@ export interface GetVulnerabilitiesParams {
   report_status?: ReportStatus[];
   scan_category_slug?: ScanCategorySlug[];
   name?: string;
-  /** Epoch ms. Keeps findings whose latest scan started at or after this time. */
+  /** Epoch ms lower bound of the latest scan start. */
   started_at?: number;
-  /** Epoch ms. Keeps findings whose latest scan finished at or before this time. */
+  /** Epoch ms upper bound of the latest scan finish. */
   finished_at?: number;
   order_by?: "severity" | "finished_at" | "id";
   order_type?: "asc" | "desc";
@@ -129,11 +129,18 @@ export interface ExportReportParams {
   asset_id?: number[];
   severity?: Severity[];
   report_status?: ReportStatus[];
-  /** Epoch ms. Same meaning as in GetVulnerabilitiesParams. */
-  started_at?: number;
   output_type: ExportFormat;
+  /** Epoch ms lower bound of the latest scan start. */
+  started_at?: number;
   template?: ExportTemplate;
   delimiter?: "," | ";";
+}
+
+// Export response
+export interface ExportReportResponse {
+  download_url?: string;
+  file_name?: string;
+  [key: string]: unknown;
 }
 
 // ============================================
@@ -170,4 +177,35 @@ export interface ReportHistoryResponse {
   total_count?: number;
   page?: number;
   per_page?: number;
+}
+
+export interface FindingStatusName {
+  id: number;
+  name: string;
+}
+
+export interface FindingStatusNamesResponse {
+  statuses?: FindingStatusName[];
+  data?: FindingStatusName[];
+  value?: FindingStatusName[];
+  [key: string]: unknown;
+}
+
+export interface UpdateFindingStatusParams {
+  scan_output_slugs: string[];
+  report_status: number;
+  description?: string;
+}
+
+export interface UpdateFindingStatusItem {
+  scan_output_slug: string;
+  status: string;
+  report_status?: number;
+  [key: string]: unknown;
+}
+
+export interface UpdateFindingStatusResponse {
+  results?: UpdateFindingStatusItem[];
+  data?: UpdateFindingStatusItem[];
+  [key: string]: unknown;
 }

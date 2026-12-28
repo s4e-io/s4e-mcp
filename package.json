@@ -11,10 +11,16 @@
     "start": "node dist/http.js",
     "dev": "tsx watch src/http.ts",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:eval": "vitest run test/eval",
     "docker:build": "docker build -t s4e-mcp:local .",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "test:eval:live": "tsx test/eval/live.ts",
+    "dataset": "tsx scripts/build-dataset.ts",
+    "check:endpoints": "tsx scripts/check-endpoints.ts",
+    "check:dataset-fixture": "tsx scripts/check-dataset-fixture.ts"
   },
   "keywords": [
     "mcp",
@@ -41,6 +47,8 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "tsx": "^4.19.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   }
 }

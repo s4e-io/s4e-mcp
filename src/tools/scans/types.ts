@@ -63,6 +63,7 @@ export interface GroupScanParams {
 // Group scan response
 export interface GroupScanResponse {
   scan_id?: string;
+  slug?: string;
   status?: string;
   message?: string;
   [key: string]: unknown;
@@ -83,6 +84,7 @@ export interface SingleScanParams {
 // Single scan response
 export interface SingleScanResponse {
   scan_id?: string;
+  slug?: string;
   status?: string;
   message?: string;
   [key: string]: unknown;

@@ -191,6 +191,35 @@ LINKS:
 - Dashboard: ${APP_ORIGIN}
 - Documentation: https://docs.s4e.io
 - Support: https://app.s4e.io/support`,
+  ports: `Open ports show which services on your assets are reachable from the internet.
+Use get_open_ports for the ports across your assets, and list services per asset from the Service Manager.
+High risk ports such as 23, 445, 3389, and 5900 should not be public.`,
+
+  scans: `A full scan runs every check, a light scan runs the basic checks, and a crawler scan only maps URLs.
+A single scan runs one named check. Scans run only on assets in your account.
+Start one with start_full_scan, start_light_scan, start_crawler_scan, or start_single_scan.`,
+
+  ownership: `You can only scan assets that are in your account.
+Add an asset with add_assets, verify it from the Asset Manager, and only then scan it.
+Domains owned by another account cannot be added or scanned.`,
+
+  reports: `Reports list the findings from your scans, grouped by severity from 1 (info) to 5 (critical).
+Use get_vulnerabilities for finding rows, get_severity_summary for counts, and get_report_history for past reports.`,
+
+  api: `The API uses a token sent in the S4E-API-Token header.
+Call verify_token to check a token and get_user_info for the account behind it.
+Keep tokens secret and never paste them into a public page or repository.`,
+
+  remediation: `To close a finding, fix the underlying issue on the asset, then rescan it.
+For a SQL injection, use parameterized queries and validate input; the finding closes when a new scan no longer sees it.
+Use get_vulnerabilities to track which findings are still open.`,
+
+  custom_scans: `Custom scans are checks you design yourself in the custom scan builder.
+The operator cannot author scans here; use request_custom_scan to get the link to the builder at ${APP_ORIGIN}/scans/custom.`,
+
+  availability: `Availability means your web page answers requests.
+Use get_asset_detail for the current state of one asset, or request a recurring availability check in the custom scan builder.`,
+
 } as const;
 
 // Combine all topics
@@ -208,6 +237,7 @@ export const ALL_TOPICS = {
   "scan:full_scan": SCAN_TOPICS.full_scan,
   "scan:light_scan": SCAN_TOPICS.light_scan,
   "scan:crawler_scan": SCAN_TOPICS.crawler_scan,
+  "scan:schedules": SCAN_TOPICS.schedules,
 
   // Asset topics (with prefix)
   "asset:overview": ASSET_TOPICS.overview,
@@ -216,6 +246,7 @@ export const ALL_TOPICS = {
   "asset:verify_asset": ASSET_TOPICS.verify_asset,
   "asset:add_assets": ASSET_TOPICS.add_assets,
   "asset:check_ownership": ASSET_TOPICS.check_ownership,
+  "asset:query_language": ASSET_TOPICS.query_language,
 
   // Report topics (with prefix)
   "report:overview": REPORT_TOPICS.overview,
@@ -259,10 +290,10 @@ export type HelpTopic = keyof typeof ALL_TOPICS;
 
 // Topic categories
 export const TOPIC_CATEGORIES = {
-  general: ["overview", "quickstart", "asset_guide", "troubleshooting", "about"],
+  general: ["overview", "quickstart", "asset_guide", "troubleshooting", "about", "ports", "scans", "ownership", "reports", "api", "remediation", "custom_scans", "availability"],
   user: ["user:verify_token", "user:info", "user:api_token"],
-  scan: ["scan:overview", "scan:full_scan", "scan:light_scan", "scan:crawler_scan"],
-  asset: ["asset:overview", "asset:list_assets", "asset:asset_detail", "asset:verify_asset", "asset:add_assets", "asset:check_ownership"],
+  scan: ["scan:overview", "scan:full_scan", "scan:light_scan", "scan:crawler_scan", "scan:schedules"],
+  asset: ["asset:overview", "asset:list_assets", "asset:asset_detail", "asset:verify_asset", "asset:add_assets", "asset:check_ownership", "asset:query_language"],
   report: ["report:overview", "report:get_vulnerabilities", "report:severity_summary", "report:export_report", "report:vulnerability_categories"],
   dashboard: ["dashboard:overview", "dashboard:security_summary", "dashboard:scan_history", "dashboard:open_ports", "dashboard:monthly_stats", "dashboard:terminal"],
   crawler: ["crawler:overview", "crawler:get_settings", "crawler:excluded_urls", "crawler:included_urls", "crawler:custom_headers"],
@@ -278,6 +309,14 @@ export const TOPIC_DESCRIPTIONS: Record<HelpTopic, string> = {
   asset_guide: "Asset addition and verification guide",
   troubleshooting: "Common issues and solutions",
   about: "About S4E.io",
+  ports: "Open ports and service exposure",
+  scans: "Scan types and how to start them",
+  ownership: "Asset ownership and verification",
+  reports: "Findings and report history",
+  api: "Using the API with a token",
+  remediation: "How to fix a finding",
+  custom_scans: "Designing your own scan",
+  availability: "Web page availability checks",
 
   // User
   "user:verify_token": "API token verification guide",
@@ -289,6 +328,7 @@ export const TOPIC_DESCRIPTIONS: Record<HelpTopic, string> = {
   "scan:full_scan": "Full scan - comprehensive security scan",
   "scan:light_scan": "Light scan - quick security scan",
   "scan:crawler_scan": "Crawler scan - URL and link discovery",
+  "scan:schedules": "Skip windows: cron schedules that pause scanning",
 
   // Asset
   "asset:overview": "Asset management overview",
@@ -297,6 +337,7 @@ export const TOPIC_DESCRIPTIONS: Record<HelpTopic, string> = {
   "asset:verify_asset": "Asset verification methods",
   "asset:add_assets": "Asset addition guide",
   "asset:check_ownership": "Asset ownership check",
+  "asset:query_language": "Asset Manager query language fields and operators",
 
   // Report
   "report:overview": "Vulnerability reports overview",

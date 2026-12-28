@@ -43,22 +43,12 @@ export interface GetAssetRiskScoreV2Params {
   if_unique?: boolean;
 }
 
-export interface AssetScoreHistoryItem {
-  asset_id: number;
-  asset: string;
-  risk_score: number;
-  calculated_at: number;
-}
-
-export interface AssetScoreHistoryResponse {
-  data: AssetScoreHistoryItem[];
+export interface RiskyAssetsResponse {
+  risky_assets: AssetRiskItem[];
   count: number;
 }
 
-export interface GetAssetScoreHistoryParams {
-  asset_ids?: number[];
-  assets?: string[];
-  tag?: string;
+export interface ListRiskyAssetsParams {
   page?: number;
   per_page?: number;
   order_type?: "asc" | "desc";
