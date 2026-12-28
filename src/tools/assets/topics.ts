@@ -104,7 +104,7 @@ Verification Methods:
    - Click "Verify"
 
 3. DNS TXT Record
-   - Add TXT record: asset-verify=YOUR_TOKEN
+   - Add TXT record: s4e-site-verification=YOUR_TOKEN (copy the full value from the Verify dialog)
    - Wait for DNS propagation
    - Click "Verify"
 

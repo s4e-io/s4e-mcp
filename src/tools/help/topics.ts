@@ -113,7 +113,7 @@ Verification Methods:
    - Upload to site root
 
 3. DNS Record
-   - Add TXT record: asset-verify=YOUR_TOKEN
+   - Add TXT record: s4e-site-verification=YOUR_TOKEN (copy the full value from the Verify dialog)
    - Save to DNS
 
 4. DNS Connect
